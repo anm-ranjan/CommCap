@@ -1,6 +1,6 @@
 # CommCap handover
 
-State on 26 December 2026. This file describes where the project stands and what comes next, so it goes out of date. Update it when a stage or an open problem is finished. Lasting rules for working here are in `CLAUDE.md`.
+State on 27 December 2026. This file describes where the project stands and what comes next, so it goes out of date. Update it when a stage or an open problem is finished. Lasting rules for working here are in `CLAUDE.md`.
 
 ## Goal
 
@@ -12,7 +12,7 @@ The plan has seven stages. Each one must be playable and pass its test before th
 | --- | --- | --- |
 | 1. One town | Trade, building, twelve characters | Done |
 | 2. Two economies | The same town under capitalism or communism | Done, last fixes not yet played by Tommie |
-| 3. People and power | Families, schooling, press, elections, opposition | **In progress on branch `stage-3`: step 1 built, waits for Tommie's playtest** |
+| 3. People and power | Families, schooling, press, elections, opposition | **In progress on branch `stage-3`: families and the opponent are built. Schooling is next** |
 | 4. A trading world | 15 territories, exchange rates, research, stock market, climate | Planned |
 | 5. The contest | Diplomacy, security deals, war | Planned |
 | 6. Dynasty | 150 years, succession | Planned |
@@ -31,13 +31,25 @@ The game in `commcap-town/` is one port town, Port Selwa, played over eight-year
 
 - Each group of households has children by age. They are born, go to school, grow up and found households of their own. If they find no home or work, they leave. Pensioners now die of old age. The rules are in `js/people.js`.
 - The twelve characters age. They stop working at 65 and a son, daughter or nephew takes over. When the pensioners' speaker dies, a character who has retired takes that place.
-- A campaign has four terms. After a lost vote you may stay on, and lenders trust you less. This is a stand-in until step 4 brings the opposition. An uprising on the communist side still ends the game.
+- A campaign has four terms. After a lost vote the opponent governs, see below. An uprising on the communist side still ends the game.
 - The clock runs at half the old speed: 1× is four seconds a week. The old speeds are now 2×, 6× and 16×. A campaign takes about 100 minutes at 1×.
 - Expectations on the capitalist side rise a little faster (22 instead of 19), because families had made it easier.
 
 - The communist side used to fade after two terms, for two reasons. Savings piled up with nothing to buy, and work settled into a routine that nothing could undo. The player can now sell factory goods at home instead of abroad, which costs foreign money. Better pay for skill together with a say for workers now reverses the routine.
 
 - Every need now has a remedy in all test games. A fever ward halves the length of a fever, which the game had promised without doing it. Doctors from abroad cost 2,500 and end a fever six weeks sooner.
+
+## Stage 3, step 2: the opponent and opposition
+
+Tommie played step 1 and found it no big leap from stage 2, because the player's decisions had hardly changed. So the opponent came forward, ahead of schooling. The rules are in `js/politics.js`.
+
+- **Four opponents:** Corin Ashby (low taxes) and Edda Marlow (services on credit) on the capitalist side, Bruno Tarn (order) and Selma Idris (reform) inside the party. The start number decides which one you meet.
+- **The campaign:** the opponent picks a large group with a great need and wins support there. Support is kept apart from trust and counts against it in a vote. The player can solve the problem, promise to solve it within a year, or answer in public. Answering needs facts, and the screen lists them.
+- **Losing the vote:** the opponent governs through the same `act()` and the same remedies the player sees, for the rest of the term or until a vote of no confidence. That needs three years in office and 65% for you.
+- **In opposition:** visit people, expose what got worse, and publish a programme of up to three promises, which are due within two years of returning. Years pass three times as fast.
+- **In the town:** rallies, posters, strikers at the gate and a crowd at the town hall.
+
+The computer player on the communist side now follows two pieces of advice from the screen that it used to ignore: order a factory when savings are useless, and print a little money when wages are only partly paid. Without them, about half of its long campaigns collapsed.
 
 ## Earlier changes
 
@@ -49,26 +61,29 @@ Tommie played the capitalist side on 25 December. These points came out of it, a
 
 ## Test results
 
-Measured on 26 December from a fresh copy of this folder, with computer players on the Normal level. The samples are small. The same code gives the same numbers every time, but small rule changes can shift them a lot.
+Measured on 27 December with computer players on the Normal level. The samples are small. The same code gives the same numbers every time, but small rule changes can shift them a lot.
 
 | Check | Result |
 | --- | --- |
 | `test.mjs` | All checks pass, including whole campaigns and two games saved in stage 2 |
-| Adapting capitalist player | Wins 10 of 10 towns, 74% to 97% of the vote |
-| Adapting communist player | Wins 8 of 8 towns, 51% to 93% |
+| Adapting capitalist player | Wins 10 of 10 towns, 59% to 90% of the vote |
+| Adapting communist player | Wins 8 of 8 towns, 58% to 90% |
 | Best fixed recipe, capitalist | Wins 3 of 10 towns |
-| Four terms, capitalist, adapting player | Wins all four votes in 3 of 3 towns, the last with 51%, 74% and 54% |
-| Four terms, communist, adapting player | Wins all four votes in 6 of 6 towns, 60% to 73% in the last and 51% at the lowest |
+| Four terms, capitalist, adapting player | Wins all four votes in 3 of 3 towns, the last with 71%, 88% and 68% |
+| Four terms, communist, adapting player | Wins all four votes in 7 of 7 towns, 60% to 74% in the last and 58% at the lowest |
 | Best fixed recipe, communist | Wins 0 of 8 towns |
+| Return from opposition, capitalist | After 3 to 7 years, in one of six cases not within the term |
+| Return from opposition, communist | After 3 years in 6 of 6 cases, the earliest moment allowed |
 
 ## Open problems
 
-1. **Careful play is still easy.** An adapting player wins every town tested. Stage 3 should help, because schooling costs money now and pays back years later.
+1. **Careful play is still easy.** An adapting player wins every town tested, and the opponent costs such a player only a few points. The opponent punishes neglect, not good government. Schooling should help, because it costs money now and pays back years later.
 2. **The bridge is still the best opening** in the town that starts with a river in the way. In the other three starts it has no real advantage.
 3. **New looms need only money, machines and time.** Tommie finds this too simple. See stages 3 and 4 below.
 4. **Some files are still dense.** `rules.js` and `ui.js` were split into short lines on 26 December without changing behaviour. The other files in `commcap-town/js/` still have very long lines.
 5. **No outside player has tested stage 1's goal**, that a newcomer can say why a character is unhappy and fix it without help.
 6. **One strategy leads in the long-term models.** Schools for all with a strong army won too often. A mild drop in volunteers among the highly educated (25%) gave the best balance. Details are in `docs/strength-check.md`.
+7. **The communist opponents govern worse than the capitalist ones.** Life declines slowly under them, so returning is easy on that side.
 
 Most numbers in the game, such as prices, the eight-year term and the 60/40 weight of streets and party in the congress, are Claude's guesses. Tommie has not confirmed them.
 
@@ -89,12 +104,12 @@ Design sections to read in `docs/concept-plan.md`: "Winning and holding power", 
 - New looms run below their capacity without trained people.
 - The campaign ends with an open question. The player sees their own fortune beside how the twelve characters live, and says whether they consider themselves the winner. The game gives no verdict.
 
-**Order, agreed on 26 December**
+**Order, changed on 27 December after Tommie's playtest**
 
-1. Families: ages, births, deaths, and children who later become workers and voters.
-2. Schooling levels, with trained people required for new machines.
-3. Press freedom and polls.
-4. Elections against an opponent, then opposition and return.
+1. Families: ages, births, deaths, and children who later become workers and voters. Done.
+2. An opponent, then opposition and return. Done.
+3. Schooling levels, with trained people required for new machines.
+4. Press freedom and polls.
 5. Favours and scandals.
 
 **The stage passes when** players feel tempted to cut schools and regret it later. Schooling pays back after ten years or more, and the campaign of four terms leaves room for that.

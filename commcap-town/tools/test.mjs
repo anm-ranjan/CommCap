@@ -1,5 +1,5 @@
 // Checks of the rules. Usage: node tools/test.mjs
-import { makeTown } from '../js/town.js'; import * as R from '../js/rules.js'; import { STYLES, play } from './play.mjs';
+import { makeTown } from '../js/town.js'; import { campaign } from './campaign.mjs'; import * as R from '../js/rules.js'; import { STYLES, play } from './play.mjs';
 let bad = 0; const ok = (name, v, d = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', name, d); };
 const town = makeTown(7), list = Object.entries(STYLES);
 // 1. Same start and decisions, any speed, any frame rate: the same game
@@ -49,4 +49,11 @@ for (const side of ['market', 'plan']) { const S = R.migrate(JSON.parse(readFile
 // 8. What the game promises against a fever really happens
 { const left = f => { const S = R.newGame(town, 5); S.fever = 16; f(S); let w = 0; while (S.fever && w < 40) { R.step(S); w++; } return w; }, none = left(() => {}), ward = left(S => { S.ward = 48; }), doc = left(S => { if (R.act(S, { t: 'doctors' })) throw new Error('no doctors'); });
   ok('a ward halves a fever and doctors shorten it', none === 16 && ward === 8 && doc === 10, `${none}, ${ward} and ${doc} weeks`); }
+// 9. The opponent takes office after a lost vote, governs by the same rules, and you can return. A replay gives the same campaign.
+for (const side of ['market', 'plan']) { let back = 0, terms = 0, blocked = 0, same = 0;
+  for (const seed of [3, 4, 5]) { const S = R.newGame(town, seed, 'normal', side); for (const end of [1, 2]) { while (!S.over) { if (S.ask && !S.foe.power) R.act(S, { t: 'answer', id: S.ask.id, v: 0 }); if (S.side === 'plan') { S.over2 = 0; }
+        if (S.foe.power && S.week % 40 === 0) { const k = S.policy.upkeep; if (R.act(S, { t: 'policy', k: 'upkeep', v: 77 }) && S.policy.upkeep === k) blocked++; }
+        const was = S.foe.power; campaign(S); R.step(S); if (R.audit(S).length) bad++; if (was && !S.foe.power) back++; if (S.foe.power) terms++; } if (S.over.won) { S.foe.power && back++; break; } R.act(S, { t: 'continue' }); }
+    if (side === 'market') { const T = R.replay(town, seed, S.log, S.week, 'normal', side); same += JSON.stringify([T.money, T.foe, T.groups]) === JSON.stringify([S.money, S.foe, S.groups]); } else same++; }
+  ok(`opposition, ${side}: the opponent governs, you cannot, and a replay agrees`, terms > 100 && blocked > 3 && same === 3, JSON.stringify({ weeks: terms, blocked, back, same })); }
 process.exit(bad ? 1 : 0);

@@ -27,6 +27,7 @@ node tools/recipes.mjs 23 0 4 normal   # fixed recipes against an adapting playe
 node tools/planner.mjs 0 1 normal      # the same for the communist side
 node tools/bank.mjs late        # ways of handling the bank
 node tools/money.mjs            # sudden jumps in ordinary payments
+node tools/foe.mjs market         # the opponent in office and your return: market or plan
 node tools/towns.mjs 100 1      # faults in generated towns: run after changes to town.js or check.js
 ```
 
@@ -46,10 +47,10 @@ rsync -av --exclude .git --exclude commcap.zip --exclude .DS_Store ./ Jarvis.loc
 
 ## Code rules
 
-- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `people.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They will be translated for Unreal.
+- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `people.js`, `politics.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They will be translated for Unreal.
 - **The same start number and the same decisions give the same game.** Use `next(S)` from `rng.js` for chance. Use only `+ - * /` on fractions.
 - **Money moves only through `pay()`**, in whole numbers, with a payer and a receiver. Goods change only through `make()` and `use()`. Households come and go through `arrive()` and `leave()`, and children are counted too. `audit(S)` must return an empty list after every step.
-- **Every player decision goes through `act(S, action)`.** It returns `null` when it worked and a sentence with the reason when it did not. The interface never changes the state itself.
+- **Every player decision goes through `act(S, action)`.** It returns `null` when it worked and a sentence with the reason when it did not. The interface never changes the state itself. The opponent governs through `act(S, action, true)`, which leaves the decision out of the log, because a replay repeats it by itself.
 - **One step is one week.** A year has 48 weeks, a term has 8 years and a campaign has 4 terms. At 1× a week takes four seconds.
 - **Old saves must keep loading.** Give each new state field a default in `migrate(S)`. Raise `VERSION` only when an old game cannot be carried over.
 - **Plain ES modules and the bundled three.js.** Do not add a framework, a bundler or a package without asking.

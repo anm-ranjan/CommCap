@@ -1,6 +1,6 @@
 // Is there one recipe that always wins? Plays many fixed recipes, then a player who looks and adapts.
 // Usage: node tools/recipes.mjs [recipes] [part] [parts] [calm|normal|stormy]
-import { makeTown } from '../js/town.js'; import { SEEDS } from '../js/seeds.js'; import * as R from '../js/rules.js';
+import { campaign } from './campaign.mjs'; import { makeTown } from '../js/town.js'; import { SEEDS } from '../js/seeds.js'; import * as R from '../js/rules.js';
 const PACE = process.argv[5] || 'normal';
 const N = +process.argv[2] || 40, part = +process.argv[3] || 0, parts = +process.argv[4] || 1, towns = SEEDS.slice(0, 10).map(s => [s, makeTown(s)]);
 const B = (plan, d, bid = 'solid') => ({ t: 'build', plan, bid, d });
@@ -22,6 +22,7 @@ const copy = S => structuredClone({ ...S, hist: [], log: [], news: [] }), look =
 export function adapt(seed, town, watch, pace = PACE, terms = 1, lender = null) {
   const S = R.newGame(town, seed, pace);
   while (!S.over || (S.term < terms && !R.act(S, { t: 'continue' }))) {
+    if (campaign(S)) { R.step(S); const e = R.audit(S); if (e.length) throw new Error(S.week + ' ' + e); watch?.(S); continue; }
     if (S.ask) { const id = S.ask.id, o = R.ASKS[id].opts.map((_, v) => [look(S, { t: 'answer', id, v }, 45), v]).sort((a, b) => b[0] - a[0]); R.act(S, { t: 'answer', id, v: o[0][1] }); }
     if (lender && S.week > 20 && S.week % 6 === 0 && S.money.state < 9000 && S.week < 320 * terms) { const z = R.LENDERS[lender].sizes; R.act(S, { t: 'borrow', who: lender, size: z[Math.min(1, z.length - 1)][0] }); }
     if (lender === 'fund') for (const l of S.loans) for (const o of l.open) if (o.c && !R.meets(S, o.c)) { if (o.c.k === 'build') { if (!S.projects.some(p => p.plan === o.c.plan && p.d === o.c.d)) R.act(S, { t: 'build', plan: o.c.plan, bid: 'solid', d: o.c.d }); } else if (l.open[0] === o) R.act(S, { t: 'policy', k: o.c.k, v: o.c.max ?? o.c.min }); }

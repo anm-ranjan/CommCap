@@ -6,6 +6,7 @@ import * as R from './rules.js';
 import * as C from './planned.js';
 import * as K from './capital.js';
 import * as F from './people.js';
+import * as O from './politics.js';
 import { ASK, WHY, voice, feeling, portrait } from './stories.js';
 const $ = id => document.getElementById(id),
   num = v => Math.round(v).toLocaleString('en'),
@@ -64,7 +65,7 @@ const cap1 = t => t[0].toUpperCase() + t.slice(1),
     return d ? `You promised ${R.PARTNERS[d.who].name} at most ${d.cap}%. ` : '';
   };
 const unit = (n, g) => (n === 1 && g === 'machines' ? 'machine' : g);
-const TABS = { people: 'People', build: 'Build', trade: 'Trade', budget: 'Budget', news: 'News' },
+const TABS = { people: 'People', build: 'Build', trade: 'Trade', budget: 'Budget', rival: 'Rival', news: 'News' },
   planned = () => S.side === 'plan',
   who = id => F.who(S, id),
   face = (id, trust) => portrait(who(id).k, trust),
@@ -180,7 +181,7 @@ const PANEL = {
     const g = S.groups.find(g => g.id === ui.who);
     if (!g) {
       const list = S.groups.slice().sort((a, b) => a.trust - b.trust);
-      return `<h2>Who needs you most</h2><p class="soft">Each person stands for a group of households. The number is their trust in you, out of 100.</p>${townsfolk()}<div class="folk">${list
+      return `<h2>${S.foe.power ? 'Who has it hardest' : 'Who needs you most'}</h2><p class="soft">Each person stands for a group of households. The number is their trust in ${S.foe.power ? O.foe(S).name + ', who governs now' : 'you'}, out of 100.</p>${townsfolk()}<div class="folk">${list
         .map(g => {
           const w = R.worst(S, g)[0];
           return btn(
@@ -215,28 +216,30 @@ const PANEL = {
         : ''
     }
     ${
-      fix.length
-        ? `<h3>What would help</h3><div class="acts">${fix
-            .map((x, i) =>
-              btn(
-                'fix',
-                i,
-                `<b>${x.text}</b>${x.gain > 0 ? `<em>+${x.gain}</em>` : ''}${
-                  x.no
-                    ? `<small>${x.no}</small>`
-                    : x.busy
-                      ? '<small>Under construction</small>'
-                      : x.slow && !(x.gain > 0)
-                        ? `<small>${x.slow === true ? 'Works slowly, over many months' : x.slow}</small>`
-                        : ''
-                }`,
-                x.no ? 'disabled' : '',
-              ),
-            )
-            .join('')}</div><p class="soft">+ shows how much this person’s daily life improves, out of 100.</p>`
-        : top
-          ? '<p class="soft">You have done what can be done about this. Now it needs time.</p>'
-          : ''
+      S.foe.power
+        ? `<h3>What you can do for them</h3>${campaigning(g, top)}`
+        : fix.length
+          ? `<h3>What would help</h3><div class="acts">${fix
+              .map((x, i) =>
+                btn(
+                  'fix',
+                  i,
+                  `<b>${x.text}</b>${x.gain > 0 ? `<em>+${x.gain}</em>` : ''}${
+                    x.no
+                      ? `<small>${x.no}</small>`
+                      : x.busy
+                        ? '<small>Under construction</small>'
+                        : x.slow && !(x.gain > 0)
+                          ? `<small>${x.slow === true ? 'Works slowly, over many months' : x.slow}</small>`
+                          : ''
+                  }`,
+                  x.no ? 'disabled' : '',
+                ),
+              )
+              .join('')}</div><p class="soft">+ shows how much this person’s daily life improves, out of 100.</p>`
+          : top
+            ? '<p class="soft">You have done what can be done about this. Now it needs time.</p>'
+            : ''
     }
     <h3>All needs</h3><div class="bars">${all
       .map(
@@ -714,6 +717,7 @@ const PANEL = {
         : '<p class="soft">The first figures arrive next week.</p>'
     }<p class="soft">Without a loan, the town can overdraw 8,000 at 20% interest. From 5,000 on it pays wages and pensions only in part, and building sites wait.</p>`;
   },
+  rival: rivalPanel,
   news() {
     return `<h2>What happened</h2><div class="news">${S.news
       .map(n => {
@@ -722,13 +726,157 @@ const PANEL = {
       })
       .join(
         '',
-      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 3 of 7, step 1: families and a campaign of 32 years. Still to come: schooling, press and opposition (3), the world map with exchange rates (4), diplomacy and war (5), 150 years (6), and Unreal (7).</p>${btn(
+      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 3 of 7, with families, a campaign of 32 years, and an opponent. Still to come: schooling, the press, favours (3), the world map with exchange rates (4), diplomacy and war (5), 150 years (6), and Unreal (7).</p>${btn(
       'new',
       '',
       ui.stop === 'new' ? 'Really start a new town?' : 'Start a new town',
     )}`;
   },
 };
+const monthsOf = w => {
+  const m = Math.max(1, Math.ceil(w / 4));
+  return plural(m, 'month');
+};
+const need = k => low1(R.NEEDS[k]);
+/** Visiting a group or adding it to the programme, while the other side governs */
+function campaigning(g, top) {
+  const F = S.foe,
+    off = S.week < F.busy ? 'disabled' : '',
+    vow = F.vows.find(w => w.id === g.id);
+  return `<div class="acts">${btn('visit', g.id, `<b>Visit them</b><small>Takes ${O.DAYS} weeks. Support that you win fades with time.</small>`, off)}${
+    vow
+      ? `<p class="soft">Your programme promises them: ${need(vow.k)}.</p>`
+      : top
+        ? btn(
+            'plank',
+            `${g.id}:${top.k}`,
+            `<b>Promise them: ${need(top.k)}</b><small>Goes into your programme. Once you govern, you have two years to deliver.</small>`,
+            off || (F.vows.length >= O.PLANKS ? 'disabled' : ''),
+          )
+        : ''
+  }</div>${off ? `<p class="soft">You are on the road for ${plural(F.busy - S.week, 'more week', 'more weeks')}.</p>` : ''}`;
+}
+/** How each group would vote today */
+const backers = () => {
+  const mine = g => Math.round((S.foe.power ? 1 - O.share(S, g) : O.share(S, g)) * 100);
+  return `<div class="bars">${S.groups
+    .map(g => [g, mine(g)])
+    .sort((a, b) => a[1] - b[1])
+    .map(
+      ([g, v]) =>
+        `<span>${who(g.id).name}</span><div><i style="width:${v}%;--c:${v >= 50 ? '#4d7f35' : '#b8432f'}"></i></div><b>${v}</b>`,
+    )
+    .join('')}</div>`;
+};
+function rivalPanel() {
+  const F = S.foe,
+    f = O.foe(S),
+    head = `<div class="who">${portrait(F.k, 55)}<div><h2>${f.name}</h2><p class="soft">${f.role}. ${f.text}</p><p><b style="color:${tone(R.votes(S))}">${R.votes(S)}% would choose you today</b></p></div></div>`;
+  if (F.power) {
+    const list = O.failures(S),
+      no = O.noRecall(S),
+      off = S.week < F.busy ? 'disabled' : '';
+    return `${head}<p class="hold">${f.name} has governed since year ${R.date(F.since).year}. You lead the opposition, and the years pass faster.</p>
+    <h3>What they have done</h3>${
+      F.done.length
+        ? `<div class="news">${F.done
+            .slice(0, 5)
+            .map(
+              d => `<p><time>Year ${R.date(d.w).year}, ${R.date(d.w).season.toLowerCase()}</time><b>${d.text}</b></p>`,
+            )
+            .join('')}</div>`
+        : '<p class="soft">Nothing yet.</p>'
+    }<p class="soft">Daily life was ${Math.round(F.then.approval)} out of 100 when they started. It is ${Math.round(R.approval(S))} now.</p>
+    <h3>Expose a failure</h3>${
+      list.length
+        ? `<div class="acts">${list
+            .slice(0, 4)
+            .map(x =>
+              btn(
+                'expose',
+                `${x.id}:${x.k}`,
+                `<b>${who(x.id).name}: ${need(x.k)}</b><small>${
+                  x.vow ? 'They promised to solve this. ' : ''
+                }It was ${x.was} and is ${x.now} now. Takes ${O.DAYS} weeks.</small>`,
+                off,
+              ),
+            )
+            .join('')}</div>`
+        : '<p class="soft">Nothing has got clearly worse yet. After two years, promises they did not keep count too.</p>'
+    }
+    <h3>Your programme</h3>${
+      F.vows.map(w => `<p>${who(w.id).name}: ${need(w.k)}</p>`).join('') ||
+      `<p class="soft">Up to ${O.PLANKS} promises. Tap a face to make one.</p>`
+    }${
+      planned()
+        ? `<div class="acts">${btn('visit', 'party', `<b>Win over officials</b><small>The congress counts them too. Takes ${O.DAYS} weeks.</small>`, off)}</div>`
+        : ''
+    }${off ? `<p class="soft">You are on the road for ${plural(F.busy - S.week, 'more week', 'more weeks')}.</p>` : ''}
+    <h3>Vote of no confidence</h3><div class="acts">${btn(
+      'recall',
+      '',
+      `<b>Bring the government down</b><small>${no || 'You have the support. You would govern the rest of this term.'}</small>`,
+      no ? 'disabled' : '',
+    )}</div><h3>Who would choose you</h3>${backers()}`;
+  }
+  const c = F.focus,
+    g = c && S.groups.find(g => g.id === c.id),
+    part = c && R.needs(S, g).list.find(n => n.k === c.k),
+    facts = O.facts(S),
+    wait = 40 - S.week + F.debated,
+    vow = c && F.vows.find(w => w.id === c.id),
+    line = {
+      building: () => 'You are already building something against this.',
+      better: x => `It has improved from ${x.from} to ${x.to}.`,
+      trust: () => `${who(c.id).name} trusts you more than when this term began.`,
+      record: x => `When ${f.name} governed, daily life fell from ${x.from} to ${x.to}.`,
+    };
+  return `${head}${
+    c
+      ? `<div class="why"><span>Campaigns with ${who(c.id).name} on</span><b>${R.NEEDS[c.k]}</b><p>“${O.SLOGAN[c.k]}”</p><p>${
+          part.parts.length ? WHY[part.parts[0].why](part.parts[0].v) : ''
+        }</p></div><h3>Your answer</h3><div class="acts">${btn(
+          'who',
+          c.id,
+          `<b>Solve it</b><small>See what would help. It stands at ${Math.round(part.v)}. At ${O.goal(c.v)} the subject is gone.</small>`,
+        )}${btn(
+          'vow',
+          `${c.id}:${c.k}`,
+          `<b>Promise to solve it within a year</b><small>${
+            vow
+              ? `Promised. ${monthsOf(vow.by - S.week)} left.`
+              : F.broken
+                ? `You broke ${plural(F.broken, 'promise')}, so this one counts for less.`
+                : 'Calms them at once. If you fail, you lose more than you won.'
+          }</small>`,
+          vow || F.vows.length >= O.VOWS ? 'disabled' : '',
+        )}${btn(
+          'debate',
+          '',
+          `<b>Answer in public</b><small>${
+            wait > 0
+              ? `The last debate is still fresh. ${cap1(monthsOf(wait))} to wait.`
+              : facts.length
+                ? facts.map(x => line[x.t](x)).join(' ')
+                : 'You have nothing to show on this subject yet.'
+          }</small>`,
+          wait > 0 || !facts.length ? 'disabled' : '',
+        )}</div>`
+      : `<p>${F.rest > S.week ? `${f.name} is listening to people and looking for a subject.` : `${f.name} finds nothing to campaign on.`}</p>`
+  }${
+    F.vows.length
+      ? `<h3>What you promised</h3>${F.vows
+          .map(w => {
+            const v = R.needs(
+              S,
+              S.groups.find(g => g.id === w.id),
+            ).list.find(n => n.k === w.k).v;
+            return `<p>${who(w.id).name}: ${need(w.k)}. Now ${Math.round(v)}, promised ${O.goal(w.v)}. ${monthsOf(w.by - S.week)} left.</p>`;
+          })
+          .join('')}`
+      : ''
+  }<h3>Who would vote for you</h3>${backers()}<p class="soft">Two things decide this: how people live, and what ${f.name} has told them. If you lose, ${f.name} governs and you lead the opposition.</p>`;
+}
 const unitOf = (g, n) => `${n} ${n === 1 && g === 'machines' ? 'machine' : g}`;
 /** The last eight weeks, split: what comes and goes every week, and what was paid only now and then. Mixed together, one bill hides the trend. */
 function weekly() {
@@ -1281,7 +1429,10 @@ function draw(force) {
         `<button role="tab" id="tab-${k}" data-go="tab" data-v="${k}" aria-selected="${ui.tab === k}">${n}</button>`,
     )
     .join('');
-  $('panel').innerHTML = PANEL[ui.tab]();
+  $('panel').innerHTML =
+    (S.foe.power && ['build', 'trade', 'budget'].includes(ui.tab)
+      ? `<p class="reply no">${O.foe(S).name} governs now. You can look, and decide nothing until you are back.</p>`
+      : '') + PANEL[ui.tab]();
   if (mine)
     (mine[2]
       ? $(mine[2])
@@ -1604,6 +1755,12 @@ const GO = {
     else
       for (const b of $('card').querySelectorAll('[data-go=pace]')) b.setAttribute('aria-pressed', b.dataset.v === v);
   },
+  visit: id => tell({ t: 'visit', id }),
+  plank: v => tell({ t: 'plank', id: v.split(':')[0], k: v.split(':')[1] }),
+  expose: v => tell({ t: 'expose', id: v.split(':')[0], k: v.split(':')[1] }),
+  vow: v => tell({ t: 'vow', id: v.split(':')[0], k: v.split(':')[1] }),
+  debate: () => tell({ t: 'debate' }),
+  recall: () => tell({ t: 'recall' }),
   onward: () => {
     const e = R.act(S, { t: 'continue' });
     close();
@@ -1611,7 +1768,7 @@ const GO = {
     news();
     store.set(S);
     speed = 1;
-    draw(true);
+    open({ tab: S.foe.power ? 'rival' : 'people', who: null });
   },
   answer: v => {
     const id = S.ask?.id;
@@ -1675,7 +1832,8 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const k = e.target.dataset.k;
   if (k) {
-    R.act(S, { t: 'policy', k, v: +e.target.value });
+    const no = R.act(S, { t: 'policy', k, v: +e.target.value });
+    if (no) toast(no, 'bad');
     news();
     held = false;
     draw(true);
@@ -1740,7 +1898,7 @@ function intro(old) {
   card(
     old
       ? `<h2>Welcome back</h2><p>Port Selwa waited for you in year ${R.date(S.week).year}.</p>${btn('resume', '', 'Continue', 'class="main"')}${btn('fresh', '', 'Start a new town')}`
-      : `<h2>Port Selwa needs a leader</h2><p>You decide what gets paid for. The town builds itself. A campaign lasts 32 years. Every eight years you are judged, and you need half of the votes.</p><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div><h3>Which system?</h3><div class="acts">${[
+      : `<h2>Port Selwa needs a leader</h2><p>You decide what gets paid for. The town builds itself. A campaign lasts 32 years. Every eight years you are judged, and you need half of the votes. An opponent waits for your mistakes. If you lose, the opponent governs, and you can win the town back.</p><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div><h3>Which system?</h3><div class="acts">${[
           ['market', 'Capitalism', 'Firms are private. You tax, trade and build, and voters judge you.'],
           [
             'plan',
@@ -1790,7 +1948,7 @@ function review() {
   card(
     `<h2>Year ${y} is over</h2><p>${
       f >= 0 ? `The town earned ${num(f)} more than it spent.` : `The town spent ${num(-f)} more than it earned.`
-    } ${voted} ${R.votes(S)}%.</p><div class="two">${P(g.id)}<p><b>${who(g.id).name}</b> trusts you least. ${w ? WHY[w.parts[0].why](w.parts[0].v) : ''}</p></div><p>${
+    } ${voted} ${R.votes(S)}%.</p><div class="two">${P(g.id)}<p><b>${who(g.id).name}</b> ${S.foe.power ? 'has the hardest life now' : 'trusts you least'}. ${w ? WHY[w.parts[0].why](w.parts[0].v) : ''}</p></div><p>${
       S.rival.life > R.approval(S)
         ? `Life is better in ${R.RIVAL} now, ${Math.round(S.rival.life)} against ${Math.round(R.approval(S))}.`
         : `Life is better here than in ${R.RIVAL}, ${Math.round(R.approval(S))} against ${Math.round(S.rival.life)}.`
@@ -1819,13 +1977,23 @@ function record() {
         ? '<p>Your 32 years are over. The children who were born in your first years now have children of their own.</p>'
         : o.won
           ? ''
-          : '<p class="hold">Nobody else can form a government, so you may stay on. Lenders will trust you less.</p>'
+          : o.foe
+            ? `<p class="hold">${O.foe(S).name} stays in office, and you stay in opposition.</p>`
+            : `<p class="hold">${O.foe(S).name} will govern now. You lead the opposition, and you can win the town back.</p>`
   }`;
 }
+const nextStep = () =>
+  S.over.won
+    ? S.over.foe
+      ? 'Take office again'
+      : 'Govern eight more years'
+    : S.over.foe
+      ? 'Stay in opposition'
+      : 'Go into opposition';
 function ending() {
   if (planned()) return endingPlan();
   const o = S.over,
-    s = S.groups.slice().sort((a, b) => b.trust - a.trust),
+    s = S.groups.slice().sort((a, b) => (o.foe ? a.trust - b.trust : b.trust - a.trust)),
     a = s[0],
     z = s[s.length - 1],
     wz = R.worst(S, z)[0];
@@ -1833,17 +2001,22 @@ function ending() {
   else store.clear();
   card(
     `<h2>${
-      o.won ? `You stay. ${o.votes}% voted for you.` : `You lose the vote with ${o.votes}%.`
-    }</h2><div class="two">${P(a.id)}<p><b>${who(a.id).name}</b> spoke for you. “${say(a, null)}”</p>${P(z.id)}<p><b>${who(z.id).name}</b> spoke against you. “${say(z, wz)}”</p></div><p>The mill has ${S.mill.jobs} jobs left of 82. ${S.lots.filter(l => l.on > 1).length} new buildings stand, and ${
+      o.foe
+        ? o.won
+          ? `You win the town back with ${o.votes}%.`
+          : `Not yet. You got ${o.votes}%.`
+        : o.won
+          ? `You stay. ${o.votes}% voted for you.`
+          : `You lose the vote with ${o.votes}%.`
+    }</h2><div class="two">${P(a.id)}<p><b>${who(a.id).name}</b> spoke for you. “${say(a, o.foe ? R.worst(S, a)[0] : null)}”</p>${P(z.id)}<p><b>${who(z.id).name}</b> spoke against you. “${say(z, o.foe ? null : wz)}”</p></div><p>The mill has ${S.mill.jobs} jobs left of 82. ${S.lots.filter(l => l.on > 1).length} new buildings stand, and ${
       S.folk.left ? `${S.folk.left} ${S.folk.left === 1 ? 'household has' : 'households have'} left` : 'nobody has left'
     }.${
       S.folk.dead ? ` The fever took ${S.folk.dead}.` : ''
     } The town has ${num(Math.max(0, S.money.state))} in cash and owes ${num(R.debt(S))}.${
-      R.goesOn(S) && R.debt(S) > 5000 ? ' If you govern on, that debt is yours to repay.' : ''
+      R.goesOn(S) && o.won && R.debt(S) > 5000 ? ' If you govern on, that debt is yours to repay.' : ''
     }</p>${record()}${
       R.goesOn(S)
-        ? btn('onward', '', o.won ? 'Govern eight more years' : 'Stay on for eight more years', 'class="main"') +
-          btn('fresh', '', 'Play a new town')
+        ? btn('onward', '', nextStep(), 'class="main"') + btn('fresh', '', 'Play a new town')
         : btn('fresh', '', 'Play a new town', 'class="main"')
     }${btn('look', '', 'Look around')}`,
   );
@@ -1860,7 +2033,7 @@ function loop(t) {
   last = t;
   let n = 0;
   if (speed && !S.over) {
-    clock.speed = speed;
+    clock.speed = speed * (S.foe.power ? 3 : 1); // years in opposition pass faster
     n = clock.weeks(ms);
     while (n-- > 0 && speed) week();
   }
@@ -1873,7 +2046,7 @@ function loop(t) {
 }
 function endingPlan() {
   const o = S.over,
-    s = S.groups.slice().sort((a, b) => b.trust - a.trust),
+    s = S.groups.slice().sort((a, b) => (o.foe ? a.trust - b.trust : b.trust - a.trust)),
     a = s[0],
     z = s[s.length - 1];
   if (R.goesOn(S)) store.set(S);
@@ -1882,21 +2055,22 @@ function endingPlan() {
     `<h2>${
       o.rising
         ? 'The square is full, and this time nobody goes home.'
-        : o.won
-          ? `You stay. The congress gives you ${o.votes}%.`
-          : `The party replaces you. You got ${o.votes}%.`
+        : o.foe
+          ? o.won
+            ? `The congress calls you back with ${o.votes}%.`
+            : `Not yet. The congress gives you ${o.votes}%.`
+          : o.won
+            ? `You stay. The congress gives you ${o.votes}%.`
+            : `The party replaces you. You got ${o.votes}%.`
     }</h2><p>${
       o.rising
         ? 'The people have ended your government themselves. The party says it never supported you.'
         : `The mood in the streets was ${R.streets(S)}, the mood in the party ${Math.round(S.party)}.`
-    }</p><div class="two">${P(a.id)}<p><b>${who(a.id).name}</b> trusts you most.${
-      a.trust >= 45 ? ` “${say(a, null)}”` : ' It is not much.'
-    }</p>${P(z.id)}<p><b>${who(z.id).name}</b> trusts you least. “${say(z, R.worst(S, z)[0])}”</p></div><p>Everyone had work. ${
+    }</p><div class="two">${P(a.id)}<p><b>${who(a.id).name}</b> ${o.foe ? `wants you back. “${say(a, R.worst(S, a)[0])}”` : `trusts you most.${a.trust >= 45 ? ` “${say(a, null)}”` : ' It is not much.'}`}</p>${P(z.id)}<p><b>${who(z.id).name}</b> ${o.foe ? `would keep ${O.foe(S).name}. “${say(z, null)}”` : `trusts you least. “${say(z, R.worst(S, z)[0])}”`}</p></div><p>Everyone had work. ${
       S.queue.food > 0.1 || S.queue.cloth > 0.1 ? 'Not everyone found something to buy.' : 'The shops were full.'
     } ${S.lots.filter(l => l.on > 1).length} new buildings stand, and ${S.folk.left} households have left. The gap between rich and poor is ${pct(R.gini(S))} of 100. You carried out ${Object.keys(S.reforms).length} of 4 reforms.</p>${record()}${
       R.goesOn(S)
-        ? btn('onward', '', o.won ? 'Govern eight more years' : 'Stay on for eight more years', 'class="main"') +
-          btn('fresh', '', 'Play a new town')
+        ? btn('onward', '', nextStep(), 'class="main"') + btn('fresh', '', 'Play a new town')
         : btn('fresh', '', 'Play a new town', 'class="main"')
     }${btn('look', '', 'Look around')}`,
   );
@@ -1916,6 +2090,8 @@ function week() {
   if (sg > signed && speed > 1) speed = 1;
   signed = sg;
   if (S.week % 8 === 0) store.set(S);
+  if (ui.power && !S.foe.power) open({ tab: 'rival', who: null }); // called back before the vote
+  ui.power = S.foe.power;
   if (S.over) {
     speed = 0;
     if (!ended) {
@@ -1926,11 +2102,11 @@ function week() {
     return;
   }
   ended = false;
-  if (S.week >= 7 && !S.asked && !planned()) {
+  if (S.week >= 7 && !S.asked && !planned() && !S.foe.power) {
     S.asked = true;
     if (!S.deals.some(d => d.who === 'maluwa')) offer();
   } else if (S.week % 48 === 0) review();
-  else if (S.ask) question();
+  else if (S.ask && !S.foe.power) question();
 }
 function place() {
   const w = $('stage').clientWidth,

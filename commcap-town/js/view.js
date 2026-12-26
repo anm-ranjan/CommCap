@@ -99,7 +99,7 @@ export function makeView(host, town, on) {
   let built = null, sig = ''; const live = new Map();
   function refresh(S) {
     const on = S.lots.filter(l => l.on || l.rise), sites = S.projects.filter(p => typeof p.lot === 'number'), s = on.map(l => l.id + 'u' + (l.up || 0) + (l.rise ? 'r' + (l.rise >> 1) : '')).join() + '|' + sites.map(p => p.lot + ':' + Math.floor(p.done * 3)).join();
-    const bp = S.projects.find(p => p.plan === 'bridge'); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); boat.visible = !linked(S); boat2.visible = boat.visible && S.ferry2; rails(S.tram);
+    const bp = S.projects.find(p => p.plan === 'bridge'); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); boat.visible = !linked(S); boat2.visible = boat.visible && S.ferry2; rails(S.tram); meet(S);
     if (s === sig) return; sig = s; const k = new Kit(); live.clear();
     for (const l of on) { const b = town.lots[l.id]; if (l.rise) drawSite(k, b, 1 - l.rise / (b.kind === 'works' ? 20 : 10)); else { drawLot(k, b, l.up || 0, S.firms.find(f => f.lot === l.id)?.k); live.set(l.id, b); } } for (const p of sites) { const l = S.lots.find(l => l.id === p.lot); drawSite(k, town.lots[p.lot], p.done / 4, !!l.on, l.up || 0); }
     if (built) { scene.remove(built); built.geometry.dispose(); } k.at(0, 0, 0); scene.add(built = k.mesh(mat)); gl.shadowMap.needsUpdate = true;
@@ -116,6 +116,22 @@ export function makeView(host, town, on) {
   const figure = inst(one(k => k.cyl(0, 0, 0, .13, .09, .34, C.white, 6).cyl(0, .34, 0, .09, .07, .16, '#a06a48', 6)), new T.MeshLambertMaterial({ vertexColors: true }), 90), carts = inst(one(k => k.box(0, .16, 0, .5, .26, .8, C.wood).box(0, .42, .05, .42, .16, .6, C.brick).box(0, .1, .85, .26, .42, .55, C.roof2).cyl(0, .5, 1.05, .1, .08, .2, C.roof2, 5)), mat, 14);
   const tint = ['#c8452f', '#2d6f8a', '#edb33c', '#4d7a4a', '#f3e8d2', '#7b5a8c'].map(c => new T.Color(c)); for (let i = 0; i < 90; i++) figure.setColorAt(i, tint[i % 6]);
   const walkers = Array.from({ length: 90 }, (_, i) => ({ r: town.roads[(i * 7) % town.roads.length], s: (i * 37) % 60, v: (.5 + (i % 5) * .09) * (i % 2 ? 1 : -1), o: (i % 2 ? 1 : -1) * (.42 + (i % 3) * .12) }));
+  // Politics in the street: a rally where the opponent campaigns, pickets at the gate, a crowd at the town hall, posters
+  const crowd = inst(one(k => k.cyl(0, 0, 0, .13, .09, .34, C.white, 6).cyl(0, .34, 0, .09, .07, .16, '#a06a48', 6)), new T.MeshLambertMaterial({ vertexColors: true }), 72), boards = inst(one(k => k.cyl(0, 0, 0, .03, .03, 1, C.wood, 4).box(0, .75, 0, .62, .4, .05, C.white)), new T.MeshLambertMaterial({ vertexColors: true }), 24); crowd.count = boards.count = 0;
+  const SIDE = { cutter: '#2f5f9a', spender: '#8a4a9a', hard: '#a82a24', reform: '#2f8a5a' }, PROTEST = '#e0a02f'; let gather = '';
+  const street = (x, z) => { let r = null, j = 0, d = 1e9; for (const q of town.roads) q.pts.forEach((p, i) => { const e = Math.hypot(p[0] - x, p[1] - z); if (e < d) { d = e; r = q; j = i; } }); return [r, j]; };
+  function meet(S) {
+    const F = S.foe, at = [], hall = town.lots.find(b => b.kind === 'hall'), mill = town.lots.find(b => b.kind === 'mill'), sum = Object.values(F.pull).reduce((a, b) => a + b, 0) / 12;
+    if (F.focus && !F.power) { const b = spot[F.focus.id]; at.push([b.x, b.z, 8 + Math.min(20, Math.round(F.pull[F.focus.id])), SIDE[F.k], 3]); }
+    if (S.strike) { const b = S.strike.at === 'mill' ? mill : town.lots.find(l => l.kind === S.strike.at) || mill; at.push([b.x, b.z, 18, PROTEST, 4]); }
+    if (S.over2 > 4 && hall) at.push([hall.x, hall.z, 24, PROTEST, 5]);
+    if (F.power && S.week < F.busy) { const g = S.groups.find(g => F.pull[g.id] === Math.max(...Object.values(F.pull))); if (g) at.push([spot[g.id].x, spot[g.id].z, 12, '#edb33c', 2]); }
+    const posters = F.power ? 3 : Math.min(6, Math.round(sum * .6)), key = JSON.stringify([at, posters, F.k]); if (key === gather) return; gather = key;
+    let n = 0, m = 0; const put = (mesh, i, r, j, o, s, turn) => { const a = r.pts[Math.max(0, Math.min(r.pts.length - 2, j))], q = Math.max(0, Math.min(r.pts.length - 2, j)), b = r.pts[q + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; D.position.set(a[0] - dz / l * o, r.y[q] + .05, a[1] + dx / l * o); D.rotation.set(0, Math.atan2(dx, dz) + turn, 0); D.scale.setScalar(s); D.updateMatrix(); mesh.setMatrixAt(i, D.matrix); };
+    for (const [x, z, size, color, signs] of at) { const [r, j] = street(x, z), w = Math.ceil(size / 4); for (let i = 0; i < size && n < 72; i++) { put(crowd, n, r, j + Math.floor(i / 4) - (w >> 1), (i % 4 - 1.5) * .26 + (i * 7 % 5 - 2) * .03, 1.15, i); crowd.setColorAt(n++, i % 3 ? tint[i % 6] : new T.Color(color)); } for (let i = 0; i < signs && m < 24; i++) { put(boards, m, r, j + Math.round((i + .5) * w / signs) - (w >> 1), i % 2 ? .3 : -.3, 1.3, 1.57); boards.setColorAt(m++, new T.Color(color)); } }
+    ['harbour', 'old', 'quarry'].forEach((d, q) => { const [r, j] = street(...town.heart[d]); for (let i = 0; i < Math.ceil((posters - q) / 3) && m < 24; i++) { put(boards, m, r, j + 4 + i * 5 - (j > r.pts.length / 2 ? 14 : 0), .85, 1.1, 0); boards.setColorAt(m++, new T.Color(SIDE[F.k])); } });
+    for (const q of [crowd, boards]) { q.count = q === crowd ? n : m; q.instanceMatrix.needsUpdate = true; if (q.instanceColor) q.instanceColor.needsUpdate = true; }
+  }
   const m1 = town.roads[0], trunk = [...m1.pts.map((p, i) => [p[0], m1.y[i], p[1]]), ...m2.pts.slice(1).map((p, i) => [p[0], m2.y[i + 1], p[1]])], cut0 = m1.pts.length + link.from - 4, cut1 = m1.pts.length + link.to + 3;
   const hauls = Array.from({ length: 14 }, (_, i) => ({ s: i * trunk.length / 14, v: (1.5 + (i % 3) * .2) * (i % 2 ? 1 : -1) }));
   const hull = (k, c, l) => { k.box(0, -.25, 0, 1.5, .8, l, c).box(0, -.25, l / 2 + .35, .9, .8, .75, c).box(0, .5, 0, 1.6, .1, l + .1, C.white); };

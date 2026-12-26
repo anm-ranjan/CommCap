@@ -1,4 +1,4 @@
-# CommCap, first town (stages 1 and 2)
+# CommCap, first town (stages 1 to 3)
 
 Real-time town and trade game in the browser. The player funds and signs; the town builds itself.
 
@@ -7,6 +7,7 @@ Real-time town and trade game in the browser. The player funds and signs; the to
 | `js/rules.js` | Every rule. Plain JSON state in and out, one step is one week. Whole-number money, own random numbers. | Port this |
 | `js/capital.js` | The capitalist side only: small businesses, bank credit, big firms and the court. | Port this |
 | `js/people.js` | Children by age, births, growing up, old age, and the characters who retire, hand over or die. | Port this |
+| `js/politics.js` | The opponent on both sides: campaign, promises, taking office, governing, and your work in opposition. | Port this |
 | `js/trade.js` | What partners make and how that changes, tariffs on both sides, the home market for factory goods, and the four starting towns. | Port this |
 | `js/planned.js` | The communist side: its weekly step, needs, events and orders. Shares the rest with `rules.js`. | Port this |
 | `js/town.js`, `js/rng.js` | Town generator. Reserves the ground for everything first, including future buildings. | Port this |

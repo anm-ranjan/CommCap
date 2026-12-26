@@ -2,6 +2,7 @@
 // What a market shows as a price, a planned town shows as a queue. Managers report what you want to hear, so your figures can be wrong.
 import { eats, leave } from './people.js';
 import { next } from './rng.js';
+import { change } from './politics.js';
 import * as R from './rules.js';
 
 const { round } = Math, sum = (a, f) => a.reduce((t, x) => t + f(x), 0), clamp = (v, a, b) => v < a ? a : v > b ? b : v, all = S => sum(S.groups, g => g.n), G = (S, id) => S.groups.find(g => g.id === id);
@@ -149,13 +150,13 @@ export function stepPlan(S) {
   if (S.broke) R.tell(S, 'broke', `The treasury is empty. Wages are paid at ${round(part * 100)}%.`, 'bad', null, 24);
   // If the streets have had enough, no congress can save you
   S.over2 = R.approval(S) < 23 ? S.over2 + 1 : Math.max(0, S.over2 - 1); if (S.over2 === 4) R.say(S, 'Crowds stand in front of the town hall every evening. If life does not improve soon, they will not go home.', 'bad');
-  R.finishWeek(S); if (!S.over && S.over2 > 26) { S.over = { votes: congress(S), won: false, rising: true }; S.past.push({ term: S.term, ...S.over }); } return S;
+  R.finishWeek(S); if (!S.over && S.over2 > 26 && S.foe.power) { R.say(S, `The square is full. ${R.foe(S).name} has resigned, and you are called back.`, 'good'); change(S, false); } if (!S.over && S.over2 > 26) { S.over = { votes: congress(S), won: false, rising: true }; S.past.push({ term: S.term, ...S.over }); } return S;
 }
 /** Other countries do not take the town's own money. What is earned abroad can be spent abroad, and nothing else. */
 export const FOREIGN = { Upkeep: 0.4, 'Bricks sold abroad': 0.75, Repairs: 0.5, 'Clinics and schools': 0.5, 'State factories': 0.5, Inspections: 0, Harbour: 0.2 };
 const count = (S, k, d) => R.count(S, k, d), linked = S => R.linked(S);
 /** The congress weighs the mood in the streets a little more than its own comfort */
-export const congress = S => round(0.6 * R.streets(S) + 0.4 * clamp((S.party - 25) * 2, 0, 100));
+export const congress = S => round(0.6 * R.streets(S) + 0.4 * clamp((S.party - (S.foe?.inner || 0) - 25) * 2, 0, 100));
 
 // ---------- Needs that only a planned town knows ----------
 export function planNeeds(S, g, L, net) {

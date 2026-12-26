@@ -56,6 +56,8 @@ import {
   applyStart,
   TARIFFS,
 } from './trade.js';
+import { setupFoe, politics, govern, share, actFoe, handOver, foe } from './politics.js';
+export { foe };
 export { CAN, SIZES, FEELS, sellers, wantText, offerText, STARTS, TARIFFS };
 
 export const VERSION = 4,
@@ -505,6 +507,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
   S.used = zero();
   measure(S);
   for (const g of S.groups) g.trust = g.was = R(g.mood * 0.9 - 7);
+  setupFoe(S);
   say(
     S,
     side === 'plan'
@@ -551,6 +554,7 @@ export function migrate(S) {
     f.rest ??= 0;
   }
   for (const g in GOODS) for (const k of ['goods', 'stock', 'made', 'used']) S[k][g] ??= 0;
+  setupFoe(S);
   return S;
 }
 const zero = () => ({ food: 0, timber: 0, bricks: 0, cloth: 0, machines: 0, fish: 0, furniture: 0, engines: 0 });
@@ -1048,6 +1052,7 @@ export function remedies(S, g, only) {
 // ---------- One week ----------
 export function step(S) {
   if (S.over) return S;
+  govern(S);
   if (S.side === 'plan') return stepPlan(S);
   S.week++;
   const n = all(S),
@@ -1401,6 +1406,7 @@ export function people(S) {
   if (S.week % 12 === 0) for (const g of S.groups) g.was = g.trust;
 }
 export function finishWeek(S) {
+  politics(S);
   if (S.side !== 'plan') warn(S);
   if (S.week % 4 === 0) S.hist.push([S.week, R(approval(S)), S.money.state, S.mill.jobs, R(S.price.cloth * 10) / 10]);
   {
@@ -1420,14 +1426,17 @@ export function finishWeek(S) {
   }
   if (S.week >= TERM * S.term) {
     const v = votes(S);
-    S.over = { votes: v, won: v >= 50 };
-    S.past.push({ term: S.term, votes: v, won: v >= 50 });
+    S.over = { votes: v, won: v >= 50, foe: S.foe.power };
+    S.past.push({ term: S.term, votes: v, won: v >= 50, foe: S.foe.power });
   }
   return S;
 }
 export const approval = S => sum(S.groups, g => g.trust * g.n) / all(S);
-export const votes = S => (S.side === 'plan' ? congress(S) : streets(S));
-export const streets = S => R((sum(S.groups, g => clamp((g.trust - 22) / 56, 0, 1) * g.n) / all(S)) * 100);
+/** Your share if people voted today. In opposition it is what the government does not get. */
+export const votes = S => (S.foe?.power ? 100 - backing(S) : backing(S));
+/** Support for whoever governs now */
+export const backing = S => (S.side === 'plan' ? congress(S) : streets(S));
+export const streets = S => R((sum(S.groups, g => share(S, g) * g.n) / all(S)) * 100);
 export const population = all;
 /** A lost vote does not end the campaign. An uprising does, and so does the end of the last term. */
 export const goesOn = S => !!S.over && !S.over.rising && S.term < TERMS;
@@ -2654,16 +2663,15 @@ function answer(S, i) {
 }
 
 // ---------- Decisions. The game is the start number plus this list, so every game can be replayed. ----------
-export function act(S, a) {
+export function act(S, a, byFoe = false) {
   const done = () => {
-    S.log.push([S.week, a]);
+    if (!byFoe) S.log.push([S.week, a]); // the opponent's orders follow from the rules, so a replay repeats them
     return null;
   };
   if (a.t === 'continue') {
     if (!S.over) return 'The term is not over yet.';
     if (!goesOn(S)) return S.over.rising ? 'The people have ended your government.' : 'The campaign is over.';
-    const lost = !S.over.won;
-    if (lost) S.credit = Math.max(0, S.credit - 10);
+    const won = S.over.won;
     S.over = null;
     S.term++;
     S.nextAsk = Math.max(S.nextAsk, S.week + 20);
@@ -2675,10 +2683,21 @@ export function act(S, a) {
         : 'A new term begins.',
       'note',
     );
-    if (lost) say(S, 'Nobody else could form a government, so you stay on. Lenders trust you less.', 'bad');
+    if (handOver(S, won))
+      say(
+        S,
+        won
+          ? 'You are back in office. What you promised is now due.'
+          : `${foe(S).name} governs now. You lead the opposition.`,
+        won ? 'good' : 'bad',
+      );
     return done();
   }
   if (S.over) return 'The vote is over.';
+  if (a.t !== 'pace') {
+    const r = actFoe(S, a, byFoe);
+    if (r !== undefined) return r === null ? done() : r;
+  }
   if (a.t === 'doctors') {
     const no = noDoctors(S);
     if (no) return no;
