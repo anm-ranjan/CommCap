@@ -46,4 +46,7 @@ import { readFileSync } from 'node:fs'; import * as F from '../js/people.js';
   ok('whole campaigns: nobody and nothing lost', !Object.keys(bad3).length && seen.heirs > 0 && seen.lost > 0, JSON.stringify({ ...seen, ...bad3 })); }
 // 7. Games saved before families existed still load and can be played to the end of the term
 for (const side of ['market', 'plan']) { const S = R.migrate(JSON.parse(readFileSync(new URL(`./saves/stage2-${side}.json`, import.meta.url)))), e = new Set(R.audit(S)); while (!S.over) { R.step(S); for (const x of R.audit(S)) e.add(x); } ok(`a ${side} game saved in stage 2 still plays`, !e.size && S.week > 200, [...e].join(', ')); }
+// 8. What the game promises against a fever really happens
+{ const left = f => { const S = R.newGame(town, 5); S.fever = 16; f(S); let w = 0; while (S.fever && w < 40) { R.step(S); w++; } return w; }, none = left(() => {}), ward = left(S => { S.ward = 48; }), doc = left(S => { if (R.act(S, { t: 'doctors' })) throw new Error('no doctors'); });
+  ok('a ward halves a fever and doctors shorten it', none === 16 && ward === 8 && doc === 10, `${none}, ${ward} and ${doc} weeks`); }
 process.exit(bad ? 1 : 0);

@@ -37,6 +37,8 @@ The game in `commcap-town/` is one port town, Port Selwa, played over eight-year
 
 - The communist side used to fade after two terms, for two reasons. Savings piled up with nothing to buy, and work settled into a routine that nothing could undo. The player can now sell factory goods at home instead of abroad, which costs foreign money. Better pay for skill together with a say for workers now reverses the routine.
 
+- Every need now has a remedy in all test games. A fever ward halves the length of a fever, which the game had promised without doing it. Doctors from abroad cost 2,500 and end a fever six weeks sooner.
+
 ## Earlier changes
 
 Tommie played the capitalist side on 25 December. These points came out of it, and all are fixed:
@@ -64,10 +66,9 @@ Measured on 26 December from a fresh copy of this folder, with computer players 
 1. **Careful play is still easy.** An adapting player wins every town tested. Stage 3 should help, because schooling costs money now and pays back years later.
 2. **The bridge is still the best opening** in the town that starts with a river in the way. In the other three starts it has no real advantage.
 3. **New looms need only money, machines and time.** Tommie finds this too simple. See stages 3 and 4 below.
-4. **Fever sometimes shows no remedy.** `ways.mjs` reported 35 such cases on 26 December, all with fever.
-5. **Some files are still dense.** `rules.js` and `ui.js` were split into short lines on 26 December without changing behaviour. The other files in `commcap-town/js/` still have very long lines.
-6. **No outside player has tested stage 1's goal**, that a newcomer can say why a character is unhappy and fix it without help.
-7. **One strategy leads in the long-term models.** Schools for all with a strong army won too often. A mild drop in volunteers among the highly educated (25%) gave the best balance. Details are in `docs/strength-check.md`.
+4. **Some files are still dense.** `rules.js` and `ui.js` were split into short lines on 26 December without changing behaviour. The other files in `commcap-town/js/` still have very long lines.
+5. **No outside player has tested stage 1's goal**, that a newcomer can say why a character is unhappy and fix it without help.
+6. **One strategy leads in the long-term models.** Schools for all with a strong army won too often. A mild drop in volunteers among the highly educated (25%) gave the best balance. Details are in `docs/strength-check.md`.
 
 Most numbers in the game, such as prices, the eight-year term and the 60/40 weight of streets and party in the congress, are Claude's guesses. Tommie has not confirmed them.
 

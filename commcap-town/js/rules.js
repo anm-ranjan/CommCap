@@ -441,6 +441,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
     dredged: false,
     quarantine: 0,
     fever: 0,
+    doctors: 0,
     drought: 0,
     water: 0,
     rival: { life: 44, taken: {} },
@@ -523,6 +524,7 @@ export function migrate(S) {
   S.side ??= 'market';
   setupPeople(S);
   S.past ??= [];
+  S.doctors ??= 0;
   if (S.side === 'plan') {
     S.fx ??= 10000;
     S.wear ??= { farm: 85, mill: 85, kiln: 85 };
@@ -747,6 +749,10 @@ export const worst = (S, g) =>
     .list.filter(r => r.parts.length)
     .sort((a, b) => b.pain - a.pain);
 
+export const DOCTOR_TEXT = 'Bring in doctors from abroad for 2,500, and end the fever sooner',
+  doctorsHelp = T => {
+    T.fever = Math.max(0, T.fever - DOCTORS.weeks);
+  };
 /** Try a change on a copy and measure the same needs again. Every "what would help" number comes from here. */
 export function whatIf(S, g, change) {
   const T = structuredClone(S),
@@ -755,6 +761,21 @@ export function whatIf(S, g, change) {
   change(T);
   return R(needs(T, h).mood - before);
 }
+/** A fever burns out by itself, and twice as fast once the sick are kept apart in a ward */
+export function feverWeek(S) {
+  S.fever = Math.max(0, S.fever - (S.ward ? 2 : 1));
+  if (S.doctors > 0) S.doctors--;
+}
+/** Doctors from abroad: dear and quick. They shorten a fever by six weeks and stay for eight. */
+export const DOCTORS = { cost: 2500, weeks: 6, stay: 8 };
+export const noDoctors = S =>
+  !S.fever
+    ? 'Nobody is ill with fever now.'
+    : S.doctors > 0
+      ? `The doctors are already here, for ${S.doctors} more weeks.`
+      : S.money.state < DOCTORS.cost
+        ? `This costs ${DOCTORS.cost.toLocaleString('en')}, and the town does not have it.`
+        : null;
 /** What a finished project changes. The builders, the previews and the test players all use this one place. */
 export function finished(T, plan, d, lot) {
   if (plan === 'bridge') Object.assign(T.bridge, { open: true, shut: 0 });
@@ -877,6 +898,7 @@ export function remedies(S, g, only) {
               preview('ward')(T);
               T.fever = R(T.fever / 2);
             });
+            add('doctors', DOCTOR_TEXT, ['act', 'doctors'], doctorsHelp, 'Works at once');
             add('clinic', `Fund a clinic in ${DISTRICTS[d]}`, ['build', 'clinic', d], plus('clinic', d));
             break;
           case 'profit':
@@ -1007,9 +1029,11 @@ export function remedies(S, g, only) {
     no = x =>
       x.go[0] === 'build' && PLANS[x.go[1]]
         ? block(S, x.go[1], x.go[2])
-        : x.go[0] === 'trade' && S.shut[x.go[1]]
-          ? 'Its harbour is closed to you now.'
-          : null;
+        : x.go[1] === 'doctors'
+          ? noDoctors(S)
+          : x.go[0] === 'trade' && S.shut[x.go[1]]
+            ? 'Its harbour is closed to you now.'
+            : null;
   // what can be done now comes first, and a remedy that is blocked says why
   return o
     .filter(x => !seen.has(x.id) && seen.add(x.id) && (x.gain > 0 || x.slow))
@@ -1047,7 +1071,8 @@ export function step(S) {
   market(S);
   worldPrices(S);
   if (S.week % 4 === 0 && !S.quarantine) traffic += ships(S);
-  for (const k of ['dump', 'aid', 'quarantine', 'fever', 'drought', 'water', 'ward']) if (S[k] > 0) S[k]--;
+  for (const k of ['dump', 'aid', 'quarantine', 'drought', 'water', 'ward']) if (S[k] > 0) S[k]--;
+  feverWeek(S);
   for (const k in S.shut)
     if (--S.shut[k] <= 0) {
       delete S.shut[k];
@@ -2654,6 +2679,23 @@ export function act(S, a) {
     return done();
   }
   if (S.over) return 'The vote is over.';
+  if (a.t === 'doctors') {
+    const no = noDoctors(S);
+    if (no) return no;
+    pay(S, 'state', 'nandi', 1000, 'Fever');
+    pay(S, 'state', 'abroad', DOCTORS.cost - 1000, 'Fever');
+    doctorsHelp(S);
+    S.doctors = DOCTORS.stay;
+    say(
+      S,
+      S.fever
+        ? 'The doctors have arrived, and fewer people fall ill.'
+        : 'The doctors have arrived, and the fever is over.',
+      'good',
+      'nandi',
+    );
+    return done();
+  }
   if (S.side === 'plan') {
     const r = actPlan(S, a);
     if (r !== undefined) return r === null ? done() : r;

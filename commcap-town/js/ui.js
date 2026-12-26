@@ -227,7 +227,7 @@ const PANEL = {
                     : x.busy
                       ? '<small>Under construction</small>'
                       : x.slow && !(x.gain > 0)
-                        ? '<small>Works slowly, over many months</small>'
+                        ? `<small>${x.slow === true ? 'Works slowly, over many months' : x.slow}</small>`
                         : ''
                 }`,
                 x.no ? 'disabled' : '',
