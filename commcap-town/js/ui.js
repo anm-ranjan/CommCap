@@ -1061,6 +1061,24 @@ function planPanel() {
       S.groups.reduce((t, g) => t + S.money[g.id], 0) / R.population(S),
     )} crowns per household. If there is nothing to buy, saving grows and work slows down. These goods bring the crowns back, but cost foreign money.`,
     10,
+  )}${slide(
+    'home',
+    'Factory goods for your own shops',
+    0,
+    100,
+    '%',
+    `Furniture, engines and fish give people something to save for. ${
+      !S.firms.length
+        ? 'You have no factory yet, so there is nothing to sell. Found one under Build.'
+        : !S.policy.home
+          ? 'Everything goes abroad now.'
+          : S.homeSold
+            ? `Last week people paid ${num(S.homeSold)} crowns for them.`
+            : S.firms.every(f => !S.last[f.k])
+              ? 'The factory is not working yet, so nothing is sold.'
+              : 'Nothing was sold last week: the store is empty, or people have too little saved.'
+    } What is sold here earns no foreign money.`,
+    10,
   )}
   <h3 id="targets">Firms, people and targets</h3><p class="soft">Reports come from the managers. Sending inspectors costs 600 and shows the true number.</p>${Object.keys(
     C.STATE,

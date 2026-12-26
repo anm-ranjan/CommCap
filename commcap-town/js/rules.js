@@ -532,6 +532,7 @@ export function migrate(S) {
     S.shelf ??= {};
     S.landed ??= S.policy.grain;
     S.policy.treats ??= 0;
+    S.policy.home ??= 0;
     S.part ??= 1;
     S.shift.service ??= 0;
   } else setupCapital(S);

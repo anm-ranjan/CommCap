@@ -35,6 +35,8 @@ The game in `commcap-town/` is one port town, Port Selwa, played over eight-year
 - The clock runs at half the old speed: 1× is four seconds a week. The old speeds are now 2×, 6× and 16×. A campaign takes about 100 minutes at 1×.
 - Expectations on the capitalist side rise a little faster (22 instead of 19), because families had made it easier.
 
+- The communist side used to fade after two terms, for two reasons. Savings piled up with nothing to buy, and work settled into a routine that nothing could undo. The player can now sell factory goods at home instead of abroad, which costs foreign money. Better pay for skill together with a say for workers now reverses the routine.
+
 ## Earlier changes
 
 Tommie played the capitalist side on 25 December. These points came out of it, and all are fixed:
@@ -51,10 +53,10 @@ Measured on 26 December from a fresh copy of this folder, with computer players 
 | --- | --- |
 | `test.mjs` | All checks pass, including whole campaigns and two games saved in stage 2 |
 | Adapting capitalist player | Wins 10 of 10 towns, 74% to 97% of the vote |
-| Adapting communist player | Wins 8 of 8 towns, 70% to 89% |
+| Adapting communist player | Wins 8 of 8 towns, 51% to 93% |
 | Best fixed recipe, capitalist | Wins 3 of 10 towns |
 | Four terms, capitalist, adapting player | Wins all four votes in 3 of 3 towns, the last with 51%, 74% and 54% |
-| Four terms, communist, adapting player | Loses the last vote in 3 of 3 towns |
+| Four terms, communist, adapting player | Wins all four votes in 6 of 6 towns, 60% to 73% in the last and 51% at the lowest |
 | Best fixed recipe, communist | Wins 0 of 8 towns |
 
 ## Open problems
@@ -62,14 +64,12 @@ Measured on 26 December from a fresh copy of this folder, with computer players 
 1. **Careful play is still easy.** An adapting player wins every town tested. Stage 3 should help, because schooling costs money now and pays back years later.
 2. **The bridge is still the best opening** in the town that starts with a river in the way. In the other three starts it has no real advantage.
 3. **New looms need only money, machines and time.** Tommie finds this too simple. See stages 3 and 4 below.
-4. **Fever sometimes shows no remedy.** `ways.mjs` reports a few such cases, all with severe fever.
+4. **Fever sometimes shows no remedy.** `ways.mjs` reported 35 such cases on 26 December, all with fever.
 5. **Some files are still dense.** `rules.js` and `ui.js` were split into short lines on 26 December without changing behaviour. The other files in `commcap-town/js/` still have very long lines.
 6. **No outside player has tested stage 1's goal**, that a newcomer can say why a character is unhappy and fix it without help.
 7. **One strategy leads in the long-term models.** Schools for all with a strong army won too often. A mild drop in volunteers among the highly educated (25%) gave the best balance. Details are in `docs/strength-check.md`.
 
 Most numbers in the game, such as prices, the eight-year term and the 60/40 weight of streets and party in the congress, are Claude's guesses. Tommie has not confirmed them.
-
-8. **The communist side fades in a long campaign.** The adapting player usually wins the first term or two and then loses. Daily life stays good, but factories report less and less of the plan as met, and savings grow from about 450 to over 2,000 crowns per household. It was the same before families were added. Tommie has to decide how to balance it.
 
 ## Next: stage 3, people and power
 
