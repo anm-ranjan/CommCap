@@ -12,7 +12,7 @@ The plan has seven stages. Each one must be playable and pass its test before th
 | --- | --- | --- |
 | 1. One town | Trade, building, twelve characters | Done |
 | 2. Two economies | The same town under capitalism or communism | Done, last fixes not yet played by Tommie |
-| 3. People and power | Families, schooling, press, elections, opposition | **Next, waits for Tommie's go** |
+| 3. People and power | Families, schooling, press, elections, opposition | **In progress on branch `stage-3`: step 0 done, step 1 next** |
 | 4. A trading world | 15 territories, exchange rates, research, stock market, climate | Planned |
 | 5. The contest | Diplomacy, security deals, war | Planned |
 | 6. Dynasty | 150 years, succession | Planned |
@@ -53,7 +53,7 @@ Measured on 26 December from a fresh copy of this folder, with computer players 
 2. **The bridge is still the best opening** in the town that starts with a river in the way. In the other three starts it has no real advantage.
 3. **New looms need only money, machines and time.** Tommie finds this too simple. See stages 3 and 4 below.
 4. **Fever sometimes shows no remedy.** `ways.mjs` reports a few such cases, all with severe fever.
-5. **The code is dense.** `rules.js` and `ui.js` have very long lines with several statements each. Reformatting them before stage 3 would make reviews easier. Do it as a separate step without changing behaviour, and run `test.mjs` before and after.
+5. **Some files are still dense.** `rules.js` and `ui.js` were split into short lines on 26 December without changing behaviour. The other files in `commcap-town/js/` still have very long lines.
 6. **No outside player has tested stage 1's goal**, that a newcomer can say why a character is unhappy and fix it without help.
 7. **One strategy leads in the long-term models.** Schools for all with a strong army won too often. A mild drop in volunteers among the highly educated (25%) gave the best balance. Details are in `docs/strength-check.md`.
 
@@ -72,13 +72,11 @@ Design sections to read in `docs/concept-plan.md`: "Winning and holding power", 
 - Favours for one person or a whole community are possible. A free press may report them.
 - Opinion polls exist, and the communist side can tamper with them.
 - Leaders can grow rich and use it to keep power. Capitalist firms trade gifts for tax benefits, and communist officials take money directly.
-
-**Proposed by Claude, not yet confirmed**
-
+- A campaign lasts four terms, 32 years. Losing a vote no longer ends the game.
 - New looms run below their capacity without trained people.
-- A leader's own wealth never counts toward winning.
+- The campaign ends with an open question. The player sees their own fortune beside how the twelve characters live, and says whether they consider themselves the winner. The game gives no verdict.
 
-**Suggested order**
+**Order, agreed on 26 December**
 
 1. Families: ages, births, deaths, and children who later become workers and voters.
 2. Schooling levels, with trained people required for new machines.
@@ -86,7 +84,7 @@ Design sections to read in `docs/concept-plan.md`: "Winning and holding power", 
 4. Elections against an opponent, then opposition and return.
 5. Favours and scandals.
 
-**The stage passes when** players feel tempted to cut schools and regret it later. A term lasts eight years and schooling pays back after ten or more, so the test needs at least two terms. Decide early how the game carries a player that far.
+**The stage passes when** players feel tempted to cut schools and regret it later. Schooling pays back after ten years or more, and the campaign of four terms leaves room for that.
 
 ## Later stages
 
@@ -97,9 +95,9 @@ Design sections to read in `docs/concept-plan.md`: "Winning and holding power", 
 
 ## How to start
 
-1. Put this folder under Git and commit it unchanged. It has no version history yet.
+1. The code is at https://github.com/anm-ranjan/CommCap, which is public. `main` holds stages 1 and 2, and stage 3 is built on the branch `stage-3`.
 2. Read `CLAUDE.md`, this file and `commcap-town/README.md`.
 3. Run `node tools/test.mjs` in `commcap-town/`, then play one term on each side.
-4. Ask Tommie whether stage 3 can start and whether the suggested order is right.
+4. Continue with the next step of stage 3. Let Tommie play each step before starting the next.
 
 The copies in `docs/` were exported on 26 December 2026. The originals are private online documents: [concept plan](https://claude.ai/artifact/CDernu7jwdsfyvcKjSXNto) and [strength check](https://claude.ai/artifact/7xTDydynmf4DAygQBZ9fep). The [game online](https://claude.ai/artifact/9mJGqYdZByZEB5EPgz4CjT) does not change when you edit the files here.

@@ -37,7 +37,7 @@ node tools/towns.mjs 100 1      # faults in generated towns: run after changes t
 Character design in Unreal Engine and Blender will happen on Jarvis, a separate Ubuntu machine. Always keep a copy of this codebase there, in `/archive/CommCap`. After each finished set of changes, run this from the root of this repository:
 
 ```bash
-rsync -av --exclude commcap.zip --exclude .DS_Store ./ Jarvis.local:/archive/CommCap/
+rsync -av --exclude .git --exclude commcap.zip --exclude .DS_Store ./ Jarvis.local:/archive/CommCap/
 ```
 
 - If Jarvis cannot be reached, carry on and tell the user that the copy is out of date.
