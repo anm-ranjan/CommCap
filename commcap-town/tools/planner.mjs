@@ -26,7 +26,7 @@ const copy = S => structuredClone({ ...S, hist: [], log: [], news: [] }), look =
 /** Tries each order a little ahead on a copy and takes the best, like a careful player with the inspectors' figures */
 export function adaptPlan(seed, town, pace = 'normal', watch, terms = 1) {
   const S = R.newGame(town, seed, pace, 'plan');
-  while (!S.over || (S.over.won && S.term < terms && !R.act(S, { t: 'continue' }))) {
+  while (!S.over || (S.term < terms && !R.act(S, { t: 'continue' }))) {
     if (S.ask) { const id = S.ask.id, o = R.ASKS[id].opts.map((_, v) => [look(S, { t: 'answer', id, v }, 40), v]).sort((a, b) => b[0] - a[0]); R.act(S, { t: 'answer', id, v: o[0][1] }); }
     if (S.week % 4 === 0) supply(S);
     if (S.week % 8 === 1) { const h = hands(S), c = [null], p = S.policy; for (const [k, st] of [['wage', 3], ['foodPrice', 1], ['clothPrice', 2], ['rentPrice', 1], ['grain', 50], ['perks', 20], ['treats', 20], ['spread', 15], ['upkeep', 20], ['pension', 20]]) for (const d of [-1, 1]) c.push(P(k, p[k] + d * st));

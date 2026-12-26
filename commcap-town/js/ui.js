@@ -5,6 +5,7 @@ import { makeView } from './view.js';
 import * as R from './rules.js';
 import * as C from './planned.js';
 import * as K from './capital.js';
+import * as F from './people.js';
 import { ASK, WHY, voice, feeling, portrait } from './stories.js';
 const $ = id => document.getElementById(id),
   num = v => Math.round(v).toLocaleString('en'),
@@ -65,7 +66,33 @@ const cap1 = t => t[0].toUpperCase() + t.slice(1),
 const unit = (n, g) => (n === 1 && g === 'machines' ? 'machine' : g);
 const TABS = { people: 'People', build: 'Build', trade: 'Trade', budget: 'Budget', news: 'News' },
   planned = () => S.side === 'plan',
-  roleOf = id => (planned() && C.ROLES[id]) || R.person(id).role;
+  who = id => F.who(S, id),
+  face = (id, trust) => portrait(who(id).k, trust),
+  say = (g, top) => esc(voice(g, top, who(g.id))),
+  trade = id => (planned() && C.ROLES[id]) || R.person(id).role,
+  // Pensioners are spoken for by whoever retired first, so a farmer can become a retired farmer
+  roleOf = id => {
+    const k = who(id).k;
+    if (k === 'hanne') return 'Retired cook';
+    return id === 'tomas' && k !== 'tomas' ? 'Retired ' + low1(trade(k)) : trade(id);
+  };
+const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`,
+  NEEDED = { home: 'homes are short or dear', cost: 'daily life is dear', trust: 'people doubt the future' };
+/** The town in one paragraph: households, children, and why more or fewer are born */
+function townsfolk() {
+  const w = F.wishes(S);
+  return `<p class="soft">${plural(R.population(S), 'household')} with ${plural(F.children(S), 'child', 'children')} live here. ${
+    w.v >= 1.05
+      ? 'Families are growing faster than usual.'
+      : w.v < 0.9
+        ? `Fewer children are born than usual, mostly because ${NEEDED[w.why]}.`
+        : 'About as many children are born as usual.'
+  }${
+    S.young > 1
+      ? ` ${num(S.young)} grown children still live with their parents${F.room(S) < 0.5 ? ' because homes are short' : ''}.`
+      : ''
+  }</p>`;
+}
 
 function start(state) {
   view?.dispose();
@@ -84,7 +111,7 @@ function start(state) {
     const b = document.createElement('button');
     b.dataset.go = 'who';
     b.dataset.v = g.id;
-    b.setAttribute('aria-label', R.person(g.id).name);
+    b.setAttribute('aria-label', who(g.id).name);
     $('marks').append(b);
     marks[g.id] = b;
   }
@@ -121,10 +148,11 @@ function start(state) {
 const faces = () => {
   for (const g of S.groups) {
     const b = marks[g.id],
-      m = g.trust >= 62 ? 3 : g.trust >= 50 ? 2 : g.trust >= 38 ? 1 : 0;
+      m = who(g.id).k + (g.trust >= 62 ? 3 : g.trust >= 50 ? 2 : g.trust >= 38 ? 1 : 0);
     if (b.m !== m) {
       b.m = m;
-      b.innerHTML = portrait(g.id, g.trust);
+      b.innerHTML = face(g.id, g.trust);
+      b.setAttribute('aria-label', who(g.id).name);
     }
     b.style.setProperty('--c', tone(g.trust));
     b.setAttribute('aria-pressed', ui.tab === 'people' && ui.who === g.id);
@@ -152,13 +180,13 @@ const PANEL = {
     const g = S.groups.find(g => g.id === ui.who);
     if (!g) {
       const list = S.groups.slice().sort((a, b) => a.trust - b.trust);
-      return `<h2>Who needs you most</h2><p class="soft">Each person stands for a group of households. The number is their trust in you, out of 100.</p><div class="folk">${list
+      return `<h2>Who needs you most</h2><p class="soft">Each person stands for a group of households. The number is their trust in you, out of 100.</p>${townsfolk()}<div class="folk">${list
         .map(g => {
           const w = R.worst(S, g)[0];
           return btn(
             'who',
             g.id,
-            `${portrait(g.id, g.trust)}<b>${R.person(g.id).name}</b><small>${roleOf(g.id)}. ${
+            `${face(g.id, g.trust)}<b>${who(g.id).name}</b><small>${roleOf(g.id)}. ${
               w ? 'Needs: ' + R.NEEDS[w.k].toLowerCase() : 'Content'
             }</small><i class="t" style="--c:${tone(g.trust)}">${Math.round(g.trust)}</i>`,
           );
@@ -173,11 +201,11 @@ const PANEL = {
       all = R.needs(S, g)
         .list.slice()
         .sort((a, b) => a.v - b.v);
-    return `${btn('who', '', 'All people', 'class="back"')}<div class="who">${portrait(g.id, g.trust)}<div><h2>${p.name}</h2><p class="soft">${roleOf(g.id)}, ${R.DISTRICTS[p.home]}. Speaks for ${g.n} households: ${
+    return `${btn('who', '', 'All people', 'class="back"')}<div class="who">${face(g.id, g.trust)}<div><h2>${who(g.id).name}</h2><p class="soft">${roleOf(g.id)}, ${who(g.id).age}, ${R.DISTRICTS[p.home]}. Speaks for ${g.n} households${F.kidsOf(g) ? ` with ${plural(F.kidsOf(g), 'child', 'children')}` : ''}: ${
       (planned() && { yara: 'officials and directors', ines: 'shop staff', baraka: 'farm workers' }[g.id]) || p.trade
     }.</p><p><b style="color:${tone(g.trust)}">Trust ${Math.round(g.trust)}</b>, ${feeling(g.trust)}${
       move ? (move > 0 ? ', rising' : ', falling') : ''
-    }</p></div><blockquote>“${esc(voice(g, top))}”</blockquote></div>
+    }</p></div><blockquote>“${say(g, top)}”</blockquote></div>
     ${
       top
         ? `<div class="why"><span>Needs most, and why</span><b>${R.NEEDS[top.k]}</b><p>${top.parts
@@ -266,7 +294,7 @@ const PANEL = {
                 : ''
             }<p>${
               help.length
-                ? 'Helps most: ' + help.map(([g, v]) => `${R.person(g.id).name} (+${v})`).join(', ') + '.'
+                ? 'Helps most: ' + help.map(([g, v]) => `${who(g.id).name} (+${v})`).join(', ') + '.'
                 : ui.plan === 'looms'
                   ? `Your looms are generation ${S.mill.level + 1}. Foreign mills are at about ${Math.min(7, Math.floor(S.week / 100) + 1)}. New ones let each weaver make far more, so cloth gets cheaper, and the mill may need fewer weavers.`
                   : ui.plan === 'dredge'
@@ -563,7 +591,7 @@ const PANEL = {
       50,
       150,
       '%',
-      `Paid to ${S.groups.find(g => g.id === 'tomas').n} households. The town is ageing, so the bill grows every year.`,
+      `Paid to ${S.groups.find(g => g.id === 'tomas').n} households. Longer lives and more people who retire raise the bill.`,
     )}${set(
       'bread',
       'Bread support',
@@ -694,7 +722,7 @@ const PANEL = {
       })
       .join(
         '',
-      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 2 of 7: one town, under capitalism or communism. Still to come: families, schooling, press and opposition (3), the world map with exchange rates (4), diplomacy and war (5), 150 years (6), and Unreal (7).</p>${btn(
+      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 3 of 7, step 1: families and a campaign of 32 years. Still to come: schooling, press and opposition (3), the world map with exchange rates (4), diplomacy and war (5), 150 years (6), and Unreal (7).</p>${btn(
       'new',
       '',
       ui.stop === 'new' ? 'Really start a new town?' : 'Start a new town',
@@ -1244,7 +1272,8 @@ function draw(force) {
   const d = R.date(S.week),
     v = R.votes(S),
     left = Math.ceil((R.TERM * S.term - S.week) / 48);
-  $('when').innerHTML = `Port Selwa<small>Year ${Math.min(8 * S.term, d.year)}, ${d.season.toLowerCase()}</small>`;
+  $('when').innerHTML =
+    `Port Selwa<small>Year ${Math.min(8 * S.term, d.year)} of ${8 * R.TERMS}, ${d.season.toLowerCase()}</small>`;
   $('stats').innerHTML = `<div><dt>${
     R.debt(S) > 0 ? 'crowns, owes ' + num(R.debt(S)) : 'crowns'
   }</dt><dd class="${S.money.state < 0 ? 'bad' : ''}">${num(S.money.state)}</dd></div><div><dt>${
@@ -1257,8 +1286,9 @@ function draw(force) {
   $('speed').innerHTML = [
     [0, 'Pause'],
     [1, '1×'],
-    [3, '3×'],
-    [8, '8×'],
+    [2, '2×'],
+    [6, '6×'],
+    [16, '16×'],
   ]
     .map(([k, n]) => `<button data-go="speed" data-v="${k}" ${on(speed === k)}>${n}</button>`)
     .join('');
@@ -1687,12 +1717,12 @@ function news() {
     .reverse()
     .forEach(n => toast(n.text, n.tone));
 }
-const P = id => portrait(id, S.groups.find(g => g.id === id).trust);
+const P = id => face(id, S.groups.find(g => g.id === id).trust);
 function intro(old) {
   card(
     old
       ? `<h2>Welcome back</h2><p>Port Selwa waited for you in year ${R.date(S.week).year}.</p>${btn('resume', '', 'Continue', 'class="main"')}${btn('fresh', '', 'Start a new town')}`
-      : `<h2>Port Selwa needs a leader</h2><p>You decide what gets paid for. The town builds itself. In eight years you are judged, and you need half of the votes.</p><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div><h3>Which system?</h3><div class="acts">${[
+      : `<h2>Port Selwa needs a leader</h2><p>You decide what gets paid for. The town builds itself. A campaign lasts 32 years. Every eight years you are judged, and you need half of the votes.</p><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div><h3>Which system?</h3><div class="acts">${[
           ['market', 'Capitalism', 'Firms are private. You tax, trade and build, and voters judge you.'],
           [
             'plan',
@@ -1720,7 +1750,7 @@ function offer() {
   );
 }
 function question() {
-  const [title, text, folk, opts] = ASK[S.ask.id](S, R.PARTNERS);
+  const [title, text, folk, opts] = JSON.parse(F.named(S, JSON.stringify(ASK[S.ask.id](S, R.PARTNERS))));
   card(
     `<h2>${title}</h2><p>${text}</p><div class="two">${folk
       .map(([id, q]) => `${P(id)}<p>“${q}”</p>`)
@@ -1742,16 +1772,37 @@ function review() {
   card(
     `<h2>Year ${y} is over</h2><p>${
       f >= 0 ? `The town earned ${num(f)} more than it spent.` : `The town spent ${num(-f)} more than it earned.`
-    } ${voted} ${R.votes(S)}%.</p><div class="two">${P(g.id)}<p><b>${R.person(g.id).name}</b> trusts you least. ${w ? WHY[w.parts[0].why](w.parts[0].v) : ''}</p></div><p>${
+    } ${voted} ${R.votes(S)}%.</p><div class="two">${P(g.id)}<p><b>${who(g.id).name}</b> trusts you least. ${w ? WHY[w.parts[0].why](w.parts[0].v) : ''}</p></div><p>${
       S.rival.life > R.approval(S)
         ? `Life is better in ${R.RIVAL} now, ${Math.round(S.rival.life)} against ${Math.round(R.approval(S))}.`
         : `Life is better here than in ${R.RIVAL}, ${Math.round(R.approval(S))} against ${Math.round(S.rival.life)}.`
-    }</p>${btn('close', '', `Go on to year ${y + 1}`, 'class="main"')}${btn(
-      'look',
-      '',
-      'Pause and look at the people',
-    )}`,
+    }</p>${
+      S.vital
+        ? `<p class="soft">${plural(S.vital.born, 'child was', 'children were')} born, ${plural(S.vital.formed, 'young couple')} found a home, and ${plural(S.vital.aged, 'old household')} died. ${
+            S.vital.gone
+              ? `${plural(S.vital.gone, 'grown child', 'grown children')} left for lack of a home or a job.`
+              : ''
+          }</p>`
+        : ''
+    }${btn('close', '', `Go on to year ${y + 1}`, 'class="main"')}${btn('look', '', 'Pause and look at the people')}`,
   );
+}
+/** Every vote of the campaign so far, and what comes next */
+function record() {
+  const o = S.over,
+    list = S.past.map(
+      p =>
+        `<span>Term ${p.term}</span><div><i style="width:${p.votes}%;--c:${p.won ? '#4d7f35' : '#b8432f'}"></i></div><b>${p.votes}</b>`,
+    );
+  return `${S.past.length > 1 ? `<h3>Your votes so far</h3><div class="bars">${list.join('')}</div>` : ''}${
+    o.rising
+      ? ''
+      : S.term >= R.TERMS
+        ? '<p>Your 32 years are over. The children who were born in your first years now have children of their own.</p>'
+        : o.won
+          ? ''
+          : '<p class="hold">Nobody else can form a government, so you may stay on. Lenders will trust you less.</p>'
+  }`;
 }
 function ending() {
   if (planned()) return endingPlan();
@@ -1760,20 +1811,21 @@ function ending() {
     a = s[0],
     z = s[s.length - 1],
     wz = R.worst(S, z)[0];
-  if (o.won) store.set(S);
+  if (R.goesOn(S)) store.set(S);
   else store.clear();
   card(
     `<h2>${
       o.won ? `You stay. ${o.votes}% voted for you.` : `You lose the vote with ${o.votes}%.`
-    }</h2><div class="two">${P(a.id)}<p><b>${R.person(a.id).name}</b> spoke for you. “${esc(voice(a, null))}”</p>${P(z.id)}<p><b>${R.person(z.id).name}</b> spoke against you. “${esc(voice(z, wz))}”</p></div><p>The mill has ${S.mill.jobs} jobs left of 82. ${S.lots.filter(l => l.on > 1).length} new buildings stand, and ${
+    }</h2><div class="two">${P(a.id)}<p><b>${who(a.id).name}</b> spoke for you. “${say(a, null)}”</p>${P(z.id)}<p><b>${who(z.id).name}</b> spoke against you. “${say(z, wz)}”</p></div><p>The mill has ${S.mill.jobs} jobs left of 82. ${S.lots.filter(l => l.on > 1).length} new buildings stand, and ${
       S.folk.left ? `${S.folk.left} ${S.folk.left === 1 ? 'household has' : 'households have'} left` : 'nobody has left'
     }.${
       S.folk.dead ? ` The fever took ${S.folk.dead}.` : ''
     } The town has ${num(Math.max(0, S.money.state))} in cash and owes ${num(R.debt(S))}.${
-      o.won && R.debt(S) > 5000 ? ' If you govern on, that debt is yours to repay.' : ''
-    }</p>${
-      o.won
-        ? btn('onward', '', 'Govern eight more years', 'class="main"') + btn('fresh', '', 'Play a new town')
+      R.goesOn(S) && R.debt(S) > 5000 ? ' If you govern on, that debt is yours to repay.' : ''
+    }</p>${record()}${
+      R.goesOn(S)
+        ? btn('onward', '', o.won ? 'Govern eight more years' : 'Stay on for eight more years', 'class="main"') +
+          btn('fresh', '', 'Play a new town')
         : btn('fresh', '', 'Play a new town', 'class="main"')
     }${btn('look', '', 'Look around')}`,
   );
@@ -1806,7 +1858,7 @@ function endingPlan() {
     s = S.groups.slice().sort((a, b) => b.trust - a.trust),
     a = s[0],
     z = s[s.length - 1];
-  if (o.won) store.set(S);
+  if (R.goesOn(S)) store.set(S);
   else store.clear();
   card(
     `<h2>${
@@ -1819,13 +1871,14 @@ function endingPlan() {
       o.rising
         ? 'The people have ended your government themselves. The party says it never supported you.'
         : `The mood in the streets was ${R.streets(S)}, the mood in the party ${Math.round(S.party)}.`
-    }</p><div class="two">${P(a.id)}<p><b>${R.person(a.id).name}</b> trusts you most.${
-      a.trust >= 45 ? ` “${esc(voice(a, null))}”` : ' It is not much.'
-    }</p>${P(z.id)}<p><b>${R.person(z.id).name}</b> trusts you least. “${esc(voice(z, R.worst(S, z)[0]))}”</p></div><p>Everyone had work. ${
+    }</p><div class="two">${P(a.id)}<p><b>${who(a.id).name}</b> trusts you most.${
+      a.trust >= 45 ? ` “${say(a, null)}”` : ' It is not much.'
+    }</p>${P(z.id)}<p><b>${who(z.id).name}</b> trusts you least. “${say(z, R.worst(S, z)[0])}”</p></div><p>Everyone had work. ${
       S.queue.food > 0.1 || S.queue.cloth > 0.1 ? 'Not everyone found something to buy.' : 'The shops were full.'
-    } ${S.lots.filter(l => l.on > 1).length} new buildings stand, and ${S.folk.left} households have left. The gap between rich and poor is ${pct(R.gini(S))} of 100. You carried out ${Object.keys(S.reforms).length} of 4 reforms.</p>${
-      o.won
-        ? btn('onward', '', 'Govern eight more years', 'class="main"') + btn('fresh', '', 'Play a new town')
+    } ${S.lots.filter(l => l.on > 1).length} new buildings stand, and ${S.folk.left} households have left. The gap between rich and poor is ${pct(R.gini(S))} of 100. You carried out ${Object.keys(S.reforms).length} of 4 reforms.</p>${record()}${
+      R.goesOn(S)
+        ? btn('onward', '', o.won ? 'Govern eight more years' : 'Stay on for eight more years', 'class="main"') +
+          btn('fresh', '', 'Play a new town')
         : btn('fresh', '', 'Play a new town', 'class="main"')
     }${btn('look', '', 'Look around')}`,
   );
@@ -1892,7 +1945,7 @@ addEventListener('visibilitychange', () => {
 });
 function boot(data) {
   const kept = data?.S || store.get(),
-    good = kept && kept.v === R.VERSION && (!kept.over || kept.over.won);
+    good = kept && kept.v === R.VERSION && (!kept.over || R.goesOn(R.migrate(kept)));
   setTimeout(() => {
     const seed = good ? kept.seed : SEEDS[1],
       t = makeTown(seed);

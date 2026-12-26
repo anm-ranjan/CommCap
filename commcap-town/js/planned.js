@@ -1,5 +1,6 @@
 // The communist side. The state owns every firm: you set prices, wages, targets and where people work.
 // What a market shows as a price, a planned town shows as a queue. Managers report what you want to hear, so your figures can be wrong.
+import { eats, leave } from './people.js';
 import { next } from './rng.js';
 import * as R from './rules.js';
 
@@ -94,11 +95,11 @@ export function stepPlan(S) {
   for (const [g, price] of [['food', 20], ['cloth', 24]]) { const lost = R.use(S, g, Math.floor((made[g === 'food' ? 'farm' : 'mill'] || 0) * (0.02 + S.black * 0.12))); gone[g] = lost; if (!lost) continue; S.book[g] = clamp(S.book[g] + lost * (S.reforms.press ? 0.1 : 0.7), 0, 4000); for (const b of S.groups) if (b.id !== 'yara' && b.id !== 'ines') { const x = Math.min(S.money[b.id] * 0.05, lost * price * b.n / n); pay(b.id, 'ines', x * 0.4); pay(b.id, 'yara', x * 0.6); } }
 
   // The shops sell at your prices. If there is not enough, people queue, and their money stays in the drawer.
-  const wantCloth = round(n * clamp(1.46 - P.clothPrice * 0.05, 0.4, 1.3) * (1 + loose * 0.5)), wantFood = round(n * (1.06 - P.foodPrice * 0.008) * (1 + loose * 0.12)), staff = clamp(h.shop / clerks(S) * (S.reforms.shops ? 1.3 : 1), 0.4, 1);
+  const wantCloth = round(n * clamp(1.46 - P.clothPrice * 0.05, 0.4, 1.3) * (1 + loose * 0.5)), mouths = sum(S.groups, eats), wantFood = round(mouths * (1.06 - P.foodPrice * 0.008) * (1 + loose * 0.12)), staff = clamp(h.shop / clerks(S) * (S.reforms.shops ? 1.3 : 1), 0.4, 1);
   // What you promise abroad leaves before the shops open
   let sent = 0; if (S.sell.cloth) { const had = S.goods.cloth; traffic += R.exportSale(S, 'cloth', Math.min(40, S.goods.cloth)); sent = had - S.goods.cloth; }
   for (const [g, want, price, why] of [['food', wantFood, P.foodPrice, 'Food sold'], ['cloth', wantCloth, P.clothPrice, 'Cloth sold']]) {
-    const got = R.use(S, g, Math.min(Math.ceil(want * staff), S.goods[g])); for (const b of S.groups) take(b, got * price * b.n / n, why);
+    const got = R.use(S, g, Math.min(Math.ceil(want * staff), S.goods[g])); for (const b of S.groups) take(b, got * price * (g === 'food' ? eats(b) / mouths : b.n / n), why);
     const lack = clamp(1 - got / want, 0, 1) * (S.reforms.shops ? 0.7 : 1); q[g] += (lack - q[g]) * 0.16; S.shelf[g] = { want, got, gone: gone[g] || 0, sent: g === 'cloth' ? sent : 0, left: S.goods[g], staff }; if (S.week % 4 === 0) S.shelf[g + 'Was'] = [S.shelf[g + 'Was']?.[1] ?? q[g], q[g]];
     if (S.goods[g] < 20 && S.book[g] > 250) { R.tell(S, 'empty' + g, `The books say there are ${round(S.book[g]).toLocaleString('en')} ${g} in store. The shelves are empty. Somebody has been writing down what you wanted to read.`, 'bad', 'ines', 70); S.book[g] = 0; S.seen[g] = S.week; }
   }
@@ -129,13 +130,13 @@ export function stepPlan(S) {
   const met = sum(Object.values(S.last), l => l.goal ? Math.min(1.1, l.said / l.goal) : 1) / Math.max(1, Object.keys(S.last).length), nref = Object.keys(S.reforms).length;
   const goal = clamp(12 + met * 30 + P.perks * 0.22 + (R.approval(S) - 40) * 0.5 + (S.money.state > 0 ? 5 : -10) - nref * 3 + (sum(TARGETED, k => S.target[k]) / TARGETED.length - 100) * 0.15 - Math.min(12, S.printed / 8000), 0, 100); S.party += (goal - S.party) * 0.02;
   if (S.printed > 0) S.printed = Math.max(0, S.printed - 120); if (S.closed && S.week % 4 === 0) like(S, '*', -0.35);
-  R.people(S); if (S.week % 12 === 0 && !S.closed && S.policy.spread < 15 && S.rival.life > 46 && G(S, 'davi').n > 12) { const g = G(S, S.week % 24 ? 'davi' : 'nandi'); if (g.n > 12) { g.n--; S.folk.left++; R.tell(S, 'drain', 'Skilled people are leaving. Elsewhere, their work earns twice as much.', 'bad', g.id, 72); } }
+  R.people(S); if (S.week % 12 === 0 && !S.closed && S.policy.spread < 15 && S.rival.life > 46 && G(S, 'davi').n > 12) { const g = G(S, S.week % 24 ? 'davi' : 'nandi'); if (g.n > 12) { leave(S, g); R.tell(S, 'drain', 'Skilled people are leaving. Elsewhere, their work earns twice as much.', 'bad', g.id, 72); } }
   for (const g of Object.keys(q)) if (q[g] > 0.2) R.tell(S, 'queue' + g, g === 'food' ? 'The queue for bread starts at four in the morning.' : 'There is a queue at the cloth shop. Nobody knows what is being sold, but everybody has joined it.', 'bad', g === 'food' ? 'tomas' : 'rosa', 60);
   if (S.black > 0.35) R.tell(S, 'black', 'On the quay you can buy anything, at three times the price.', 'bad', 'jonah', 70); if (S.tired > 0.4) R.tell(S, 'tired', 'Amara Tobin: "We run the looms until somebody faints. Then we run them faster."', 'bad', 'amara', 60);
   if (S.broke) R.tell(S, 'broke', `The treasury is empty. Wages are paid at ${round(part * 100)}%.`, 'bad', null, 24);
   // If the streets have had enough, no congress can save you
   S.over2 = R.approval(S) < 23 ? S.over2 + 1 : Math.max(0, S.over2 - 1); if (S.over2 === 4) R.say(S, 'Crowds stand in front of the town hall every evening. If life does not improve soon, they will not go home.', 'bad');
-  R.finishWeek(S); if (!S.over && S.over2 > 26) S.over = { votes: congress(S), won: false, rising: true }; return S;
+  R.finishWeek(S); if (!S.over && S.over2 > 26) { S.over = { votes: congress(S), won: false, rising: true }; S.past.push({ term: S.term, ...S.over }); } return S;
 }
 /** Other countries do not take the town's own money. What is earned abroad can be spent abroad, and nothing else. */
 export const FOREIGN = { Upkeep: 0.4, 'Bricks sold abroad': 0.75, Repairs: 0.5, 'Clinics and schools': 0.5, 'State factories': 0.5, Inspections: 0, Harbour: 0.2 };
@@ -152,7 +153,7 @@ export function planNeeds(S, g, L, net) {
   }
   if (S.broke) L('work', 'broke', 10 + (1 - S.part) * 60, {}); if (p.work !== 'owner') L('rest', 'noservice', Math.max(0, 1 - hands(S).service / (all(S) * 0.055)) * 16, {}); const own = p.work === 'owner' ? 0.25 : 1; // special shops
   L('cost', 'queuefood', q.food * 120 * own, { q: round(q.food * 100) }); L('cost', 'queuecloth', q.cloth * 75 * own, { q: round(q.cloth * 100) });
-  L('cost', 'food', Math.max(0, P.foodPrice / net - 0.2) * 210, { price: P.foodPrice, set: 1 }); if (p.work !== 'owner') L('cost', 'rentup', Math.max(0, P.rentPrice - 5) * 7, { rent: P.rentPrice }); L('cost', 'cloth', Math.max(0, P.clothPrice / net - 0.24) * 170, { price: P.clothPrice, set: 1 });
+  L('cost', 'food', Math.max(0, P.foodPrice * eats(g) / g.n / net - 0.2) * 210, { price: P.foodPrice, set: 1 }); if (p.work !== 'owner') L('cost', 'rentup', Math.max(0, P.rentPrice - 5) * 7, { rent: P.rentPrice }); L('cost', 'cloth', Math.max(0, P.clothPrice / net - 0.24) * 170, { price: P.clothPrice, set: 1 });
   if (p.work !== 'owner') L('faith', 'perks', P.perks * (S.reforms.press ? 0.42 : 0.24), {}); else L('rest', 'noperks', Math.max(0, 40 - P.perks) * 0.8, {}); L('faith', 'closed', S.closed ? 30 : 0, {});
 }
 export function planRemedies(S, g, add, only, { plus }) {
@@ -207,7 +208,7 @@ export const PLAN_ASKS = {
   nephew: { side: 'plan', can: S => S.week > 45, weight: () => 2, gap: 140, opts: [
     S => { party(S, 7); like(S, ['palesa', 'themba', 'amara', 'karel'], -7); S.policy.perks = Math.min(100, S.policy.perks + 10); }, S => { party(S, -5); }, S => { party(S, -10); like(S, '*', 5); S.policy.perks = Math.max(0, S.policy.perks - 10); }] },
   border: { side: 'plan', can: S => S.week > 70 && !S.closed && S.rival.life > R.approval(S) - 6, weight: () => 3, gap: 130, opts: [
-    S => { for (const id of ['nandi', 'davi']) { const g = G(S, id), k = Math.min(3, g.n - 9); if (k > 0) { g.n -= k; S.folk.left += k; } } like(S, '*', 3); party(S, -4); }, S => { S.policy.spread = Math.min(60, S.policy.spread + 20); like(S, ['nandi', 'davi', 'rosa', 'karel'], 8); like(S, ['themba', 'amara', 'baraka'], -3); }, S => { S.closed = true; like(S, '*', -7); party(S, 6); }] },
+    S => { for (const id of ['nandi', 'davi']) { const g = G(S, id), k = Math.min(3, g.n - 9); if (k > 0) leave(S, g, k); } like(S, '*', 3); party(S, -4); }, S => { S.policy.spread = Math.min(60, S.policy.spread + 20); like(S, ['nandi', 'davi', 'rosa', 'karel'], 8); like(S, ['themba', 'amara', 'baraka'], -3); }, S => { S.closed = true; like(S, '*', -7); party(S, 6); }] },
   quay: { side: 'plan', can: S => S.week > 60 && S.black > 0.16 && !S.reforms.shops, weight: S => 2 + S.black * 8, gap: 110, opts: [
     S => { S.raid = 60; like(S, ['jonah', 'ines', 'palesa'], -7); party(S, 3); }, S => { S.black = Math.min(1, S.black + 0.1); like(S, ['jonah', 'ines'], 3); }, S => { S.reforms.shops = S.week; S.reformAt = S.week; party(S, -REFORMS.shops.party); like(S, ['ines', 'jonah'], 6); }] },
 };

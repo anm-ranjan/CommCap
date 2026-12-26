@@ -21,7 +21,7 @@ const copy = S => structuredClone({ ...S, hist: [], log: [], news: [] }), look =
 /** Looks at the people, tries each option a little ahead and takes the best. Knows nothing a player cannot see or try. */
 export function adapt(seed, town, watch, pace = PACE, terms = 1, lender = null) {
   const S = R.newGame(town, seed, pace);
-  while (!S.over || (S.over.won && S.term < terms && !R.act(S, { t: 'continue' }))) {
+  while (!S.over || (S.term < terms && !R.act(S, { t: 'continue' }))) {
     if (S.ask) { const id = S.ask.id, o = R.ASKS[id].opts.map((_, v) => [look(S, { t: 'answer', id, v }, 45), v]).sort((a, b) => b[0] - a[0]); R.act(S, { t: 'answer', id, v: o[0][1] }); }
     if (lender && S.week > 20 && S.week % 6 === 0 && S.money.state < 9000 && S.week < 320 * terms) { const z = R.LENDERS[lender].sizes; R.act(S, { t: 'borrow', who: lender, size: z[Math.min(1, z.length - 1)][0] }); }
     if (lender === 'fund') for (const l of S.loans) for (const o of l.open) if (o.c && !R.meets(S, o.c)) { if (o.c.k === 'build') { if (!S.projects.some(p => p.plan === o.c.plan && p.d === o.c.d)) R.act(S, { t: 'build', plan: o.c.plan, bid: 'solid', d: o.c.d }); } else if (l.open[0] === o) R.act(S, { t: 'policy', k: o.c.k, v: o.c.max ?? o.c.min }); }

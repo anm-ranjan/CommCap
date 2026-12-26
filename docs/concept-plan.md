@@ -637,7 +637,7 @@ You have a private fortune, separate from the state budget. It helps you keep po
 
 **Your heirs inherit the fortune and the files.** A child can keep the money, or give it back in public and start clean.
 
-Personal wealth never counts towards winning. The game is judged by how the citizens lived.
+Whether personal wealth makes you a winner is left open. At the end of a campaign the screen shows your fortune beside how the citizens live, and asks whether you consider yourself the winner. The game gives no verdict.
 
 ## Population
 
@@ -909,7 +909,7 @@ Tampering works at first. People who believe that everyone else is satisfied kee
 - **Each system shows.** Shop signs, traffic and glass towers on one side; murals, trams and planned squares on the other. Both should have beautiful and shabby corners.
 - **Controls:** zoom from globe to street in one movement. Click a person, building or route to see its story. Warnings appear on the spot where the problem is.
 - **Device:** computer and phone. With nothing to place by hand, the whole game can be played on a phone.
-- **Time:** one game year takes about 4 minutes at normal speed, with pause and fast forward.
+- **Time:** one game year takes a little over 3 minutes at normal speed, with pause and fast forward.
 - **Length:** a full game covers 150 years, about 10 hours, saved and continued as you like. That gives economies time to mature, debts time to fall due and the climate time to change. Short scenarios of 10 years take about 40 minutes.
 
 ## Dynasty

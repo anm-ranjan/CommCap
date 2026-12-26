@@ -12,7 +12,7 @@ The plan has seven stages. Each one must be playable and pass its test before th
 | --- | --- | --- |
 | 1. One town | Trade, building, twelve characters | Done |
 | 2. Two economies | The same town under capitalism or communism | Done, last fixes not yet played by Tommie |
-| 3. People and power | Families, schooling, press, elections, opposition | **In progress on branch `stage-3`: step 0 done, step 1 next** |
+| 3. People and power | Families, schooling, press, elections, opposition | **In progress on branch `stage-3`: step 1 built, waits for Tommie's playtest** |
 | 4. A trading world | 15 territories, exchange rates, research, stock market, climate | Planned |
 | 5. The contest | Diplomacy, security deals, war | Planned |
 | 6. Dynasty | 150 years, succession | Planned |
@@ -27,7 +27,15 @@ The game in `commcap-town/` is one port town, Port Selwa, played over eight-year
 - **Capitalist side:** three tariffs that partners answer with their own, private firms to invite, loans from three lenders, a bank that can crash, one retail chain that grows into a monopoly, competition law and a court, four different starting towns.
 - **Communist side:** set prices, wages and targets, queues, managers who overstate output, foreign money, worn machines, hidden trade, four reforms, and a party congress that judges the player.
 
-## Latest changes
+## Stage 3, step 1: families and a longer game
+
+- Each group of households has children by age. They are born, go to school, grow up and found households of their own. If they find no home or work, they leave. Pensioners now die of old age. The rules are in `js/people.js`.
+- The twelve characters age. They stop working at 65 and a son, daughter or nephew takes over. When the pensioners' speaker dies, a character who has retired takes that place.
+- A campaign has four terms. After a lost vote you may stay on, and lenders trust you less. This is a stand-in until step 4 brings the opposition. An uprising on the communist side still ends the game.
+- The clock runs at half the old speed: 1× is four seconds a week. The old speeds are now 2×, 6× and 16×. A campaign takes about 100 minutes at 1×.
+- Expectations on the capitalist side rise a little faster (22 instead of 19), because families had made it easier.
+
+## Earlier changes
 
 Tommie played the capitalist side on 25 December. These points came out of it, and all are fixed:
 
@@ -41,10 +49,12 @@ Measured on 26 December from a fresh copy of this folder, with computer players 
 
 | Check | Result |
 | --- | --- |
-| `test.mjs` | All checks pass |
-| Adapting capitalist player | Wins 10 of 10 towns, 51% to 92% of the vote |
-| Adapting communist player | Wins 8 of 8 towns, 68% to 86% |
-| Best fixed recipe, capitalist | Wins 2 of 10 towns |
+| `test.mjs` | All checks pass, including whole campaigns and two games saved in stage 2 |
+| Adapting capitalist player | Wins 10 of 10 towns, 74% to 97% of the vote |
+| Adapting communist player | Wins 8 of 8 towns, 70% to 89% |
+| Best fixed recipe, capitalist | Wins 3 of 10 towns |
+| Four terms, capitalist, adapting player | Wins all four votes in 3 of 3 towns, the last with 51%, 74% and 54% |
+| Four terms, communist, adapting player | Loses the last vote in 3 of 3 towns |
 | Best fixed recipe, communist | Wins 0 of 8 towns |
 
 ## Open problems
@@ -58,6 +68,8 @@ Measured on 26 December from a fresh copy of this folder, with computer players 
 7. **One strategy leads in the long-term models.** Schools for all with a strong army won too often. A mild drop in volunteers among the highly educated (25%) gave the best balance. Details are in `docs/strength-check.md`.
 
 Most numbers in the game, such as prices, the eight-year term and the 60/40 weight of streets and party in the congress, are Claude's guesses. Tommie has not confirmed them.
+
+8. **The communist side fades in a long campaign.** The adapting player usually wins the first term or two and then loses. Daily life stays good, but factories report less and less of the plan as met, and savings grow from about 450 to over 2,000 crowns per household. It was the same before families were added. Tommie has to decide how to balance it.
 
 ## Next: stage 3, people and power
 

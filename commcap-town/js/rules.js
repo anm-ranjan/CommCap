@@ -29,6 +29,19 @@ import {
   SERVICE,
 } from './capital.js';
 import {
+  kidsOf,
+  setupPeople,
+  countPeople,
+  families,
+  birthdays,
+  pupils,
+  eats,
+  arrive,
+  leave,
+  opening,
+  named,
+} from './people.js';
+import {
   CAN,
   SIZES,
   FEELS,
@@ -47,7 +60,8 @@ export { CAN, SIZES, FEELS, sellers, wantText, offerText, STARTS, TARIFFS };
 
 export const VERSION = 4,
   YEAR = 48,
-  TERM = 8 * YEAR;
+  TERM = 8 * YEAR,
+  TERMS = 4; // terms in a campaign: 32 years
 // How often crises come. lead: weeks of warning. quiet: weeks without a new crisis after one. gap: usual weeks between demands. more: extra disasters.
 export const PACE = {
   calm: {
@@ -133,7 +147,7 @@ export const RULES = {
   wage: { kiln: 46, farm: 44, shop: 44, state: 48, build: 47, mill: 48, port: 46 },
   perHome: 5,
   perFlats: 30,
-  serves: { clinic: 230, school: 230, hall: 260, vocational: 230 },
+  serves: { clinic: 230, school: 60, hall: 260, vocational: 230 },
   mill: { out: 5, gain: 1.45, taste: 0.065, world: 6.3 },
   brick: { perHand: 0.5, price: 96, ferry: 26 },
   food: { farm: 9, price: 8, abroad: 10 },
@@ -387,6 +401,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
     rng: seed | 0,
     week: 0,
     over: null,
+    past: [],
     money: {
       state: 52000,
       mill: 16000,
@@ -482,6 +497,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
   applyStart(S, Object.keys(STARTS)[Math.abs(seed | 0) % 4]);
   fate(S);
   S.folk.start = sum(S.groups, g => g.n);
+  setupPeople(S);
   S.total = total(S);
   S.stock = { ...S.goods };
   S.made = zero();
@@ -505,6 +521,8 @@ const markets = () => ({
 export function migrate(S) {
   setupTrade(S);
   S.side ??= 'market';
+  setupPeople(S);
+  S.past ??= [];
   if (S.side === 'plan') {
     S.fx ??= 10000;
     S.wear ??= { farm: 85, mill: 85, kiln: 85 };
@@ -540,7 +558,7 @@ export const date = w => ({
   season: ['Spring', 'Summer', 'Autumn', 'Winter'][Math.floor((w % YEAR) / 12)],
 });
 export function say(S, text, tone = 'note', id) {
-  S.news.unshift({ w: S.week, text, tone, id: id || null });
+  S.news.unshift({ w: S.week, text: named(S, text), tone, id: id || null });
   if (S.news.length > 40) S.news.pop();
 }
 
@@ -579,7 +597,7 @@ export function audit(S) {
     if (S.goods[g] !== S.stock[g] + S.made[g] - S.used[g]) e.push(`${g} off`);
     if (S.goods[g] < 0) e.push(`${g} below zero`);
   }
-  if (sum(S.groups, g => g.n) !== S.folk.start + S.folk.arrived - S.folk.left - S.folk.dead) e.push('people off');
+  e.push(...countPeople(S));
   for (const [k, v] of Object.entries(S.money))
     if (!Number.isInteger(v)) e.push(`${k} not whole`);
     else if (v < 0 && !['state', 'abroad', 'bank'].includes(k)) e.push(`${k} below zero`);
@@ -609,7 +627,8 @@ export function needs(S, g) {
       if (loss > 0.5) (out[k] ??= []).push({ why, loss, v });
     };
   const planned = S.side === 'plan',
-    living = at(S, d),
+    // grown children who wait for a home of their own count as well, two to a household
+    living = at(S, d) + R(((S.young / 2) * at(S, d)) / all(S)),
     cap = homes(S, d),
     short = Math.max(0, living - cap),
     net = income(S, g) * (1 - (planned ? 0 : S.policy.tax / 100)),
@@ -637,7 +656,7 @@ export function needs(S, g) {
     if (S.broke) L('work', 'broke', (p.work === 'pension' || p.work === 'state' ? 90 : 44) * (1 - S.part), {});
     if (S.strike && p.work === S.strike.at) L('work', 'strike', 40, { left: S.strike.left });
     L('work', 'tax', Math.max(0, S.policy.tax - 16) * 1.4, { tax: S.policy.tax });
-    const meal = S.price.food * (1 - S.policy.bread / 100),
+    const meal = ((S.price.food * eats(g)) / g.n) * (1 - S.policy.bread / 100),
       pays = net * (1 - idle) + ((income(S, g) * S.policy.dole) / 100) * idle;
     L('cost', 'cloth', Math.max(0, (S.price.cloth * 0.9) / pays - 0.14) * 210, {
       price: S.price.cloth,
@@ -660,11 +679,24 @@ export function needs(S, g) {
       here = count(S, kind, 'quarry') + tent,
       west = count(S, kind) - here + 2 * tent,
       r = RULES.serves[kind];
+    // A clinic serves households, a school serves children of school age
+    const need = east =>
+      kind === 'school'
+        ? Math.max(
+            1,
+            pupils(S, h => east == null || (person(h.id).home === 'quarry') === east),
+          )
+        : east == null
+          ? all(S)
+          : east
+            ? at(S, 'quarry')
+            : all(S) - at(S, 'quarry');
     const mine = cut
-      ? ((side === 'east' ? here : west) * r) / (side === 'east' ? at(S, 'quarry') : all(S) - at(S, 'quarry'))
-      : ((count(S, kind) + tent) * r) / all(S);
+      ? ((side === 'east' ? here : west) * r) / need(side === 'east')
+      : ((count(S, kind) + tent) * r) / need();
     if (cut && side === 'east' && !here) L(k, why + 'far', S.ferry2 ? 32 : 62, { d });
-    else L(k, why, Math.max(0, 1 - mine) * 90, { d, serve: R(Math.min(1, mine) * 100) });
+    else if (kind === 'clinic' || kidsOf(g))
+      L(k, why, Math.max(0, 1 - mine) * 90, { d, serve: R(Math.min(1, mine) * 100) });
   }
   if (S.fever) L('health', 'fever', Math.min(45, S.fever * 3), {});
   if (cut)
@@ -1074,11 +1106,12 @@ export function step(S) {
   let clothCash = 0,
     foodCash = 0;
   const cloth = use(S, 'cloth', demand),
-    foodN = use(S, 'food', n);
+    mouths = sum(S.groups, eats),
+    foodN = use(S, 'food', R(mouths));
   for (const g of S.groups) {
     const f = g.n / n;
     clothCash += pay(S, g.id, 'shop', Math.min(S.money[g.id], cloth * f * S.price.cloth));
-    const bill = foodN * f * S.price.food,
+    const bill = ((foodN * eats(g)) / mouths) * S.price.food,
       help = S.money.state > RULES.limitDebt ? ((bill * P.bread) / 100) * S.part : 0;
     if (help) pay(S, 'state', 'shop', help, 'Bread support');
     foodCash += pay(S, g.id, 'shop', Math.min(S.money[g.id], bill - help));
@@ -1315,7 +1348,7 @@ export function people(S) {
     const want = clamp(
       g.mood * 1.45 -
         35 -
-        (S.side === 'plan' ? 27 : 19) * Math.min(1, S.week / TERM) -
+        (S.side === 'plan' ? 27 : 22) * Math.min(1, S.week / TERM) -
         3 * Math.max(0, S.week / TERM - 1),
       0,
       100,
@@ -1325,34 +1358,20 @@ export function people(S) {
   if (S.week % 8 === 0) {
     const sad = S.groups.filter(g => g.trust < 24 && g.n > 14 && g.out).sort((a, b) => a.trust - b.trust)[0];
     if (sad) {
-      sad.n--;
       sad.out--;
-      S.folk.left++;
+      leave(S, sad);
       tell(S, 'leave' + sad.id, `Families like ${person(sad.id).name}'s are starting to leave.`, 'bad', sad.id, 96);
     }
-    // The town grows older: every four months a working family retires. A town worth living in attracts new ones, who also need homes, schools and doctors.
-    const work = S.groups.filter(
-        g => !['pension', 'owner'].includes(person(g.id).work) && g.n > 14 && g.n - g.moved > 1,
-      ),
-      old = work.sort((a, b) => b.n / person(b.id).n - a.n / person(a.id).n || (a.id < b.id ? -1 : 1))[0],
-      t = S.groups.find(g => g.id === 'tomas');
-    if (old && S.week % 16 === 0) {
-      old.n--;
-      if (old.out) old.out--;
-      t.n++;
-    }
+    families(S);
+    // A town worth living in attracts new families too, who also need homes, schools and doctors
     const mean = approval(S),
-      come = mean > 60 ? 3 : mean > 52 ? 2 : mean > 44 ? 1 : 0;
+      come = mean > 60 ? 2 : mean > 52 ? 1 : mean > 44 && S.week % 16 === 0 ? 1 : 0;
     for (let i = 0; i < come; i++) {
-      const c = S.groups
-        .filter(g => !['pension', 'owner'].includes(person(g.id).work) && g.n < person(g.id).n + 6 && g.out < g.n * 0.1)
-        .sort((a, b) => a.n / person(a.id).n - b.n / person(b.id).n || (a.id < b.id ? -1 : 1))[0];
-      if (c) {
-        c.n++;
-        S.folk.arrived++;
-      }
+      const g = opening(S, n => n + 6);
+      if (g && next(S) >= S.young / 24) arrive(S, g); // the town's own grown children come first
     }
   }
+  if (S.week % YEAR === 0) birthdays(S);
   if (S.week % 12 === 0) for (const g of S.groups) g.was = g.trust;
 }
 export function finishWeek(S) {
@@ -1376,6 +1395,7 @@ export function finishWeek(S) {
   if (S.week >= TERM * S.term) {
     const v = votes(S);
     S.over = { votes: v, won: v >= 50 };
+    S.past.push({ term: S.term, votes: v, won: v >= 50 });
   }
   return S;
 }
@@ -1383,6 +1403,8 @@ export const approval = S => sum(S.groups, g => g.trust * g.n) / all(S);
 export const votes = S => (S.side === 'plan' ? congress(S) : streets(S));
 export const streets = S => R((sum(S.groups, g => clamp((g.trust - 22) / 56, 0, 1) * g.n) / all(S)) * 100);
 export const population = all;
+/** A lost vote does not end the campaign. An uprising does, and so does the end of the last term. */
+export const goesOn = S => !!S.over && !S.over.rising && S.term < TERMS;
 export function tell(S, key, text, tone, id, gap = 40) {
   if (S.told[key] && S.week - S.told[key] < gap) return;
   S.told[key] = S.week;
@@ -1847,12 +1869,11 @@ function industry(S, wages) {
       say(S, `The ${n} has closed its gates. ${f.hands} households lose their work.`, 'bad');
     }
   }
-  // Work draws people. They come from the countryside, and they need homes, doctors and schools too.
-  if (S.week % 6 === 0 && sum(S.firms, f => f.hands) > 14) {
-    const g = G1(S, ['palesa', 'karel', 'jonah', 'davi'][(S.week / 6) % 4]);
-    g.n++;
+  // Work draws people, once the town's own grown children have found some. They come from the countryside, and they need homes, doctors and schools too.
+  if (S.week % 12 === 0 && sum(S.firms, f => f.hands) > 14 && next(S) >= S.young / 24) {
+    const g = G1(S, ['palesa', 'karel', 'jonah', 'davi'][(S.week / 12) % 4]);
+    arrive(S, g, 1, false);
     g.out++;
-    S.folk.arrived++;
     tell(
       S,
       'draw',
@@ -2223,17 +2244,13 @@ export const ASKS = {
     gap: 150,
     opts: [
       S => {
-        for (const id of ['palesa', 'karel', 'jonah', 'amara']) {
-          G1(S, id).n += 6;
-          S.folk.arrived += 6;
-        }
+        for (const id of ['palesa', 'karel', 'jonah', 'amara']) arrive(S, G1(S, id), 6);
         like(S, ['tomas', 'karel'], -5);
         like(S, ['nandi', 'rosa'], 6);
         S.trust.umbeya = Math.min(100, S.trust.umbeya + 15);
       },
       S => {
-        G1(S, 'jonah').n += 8;
-        S.folk.arrived += 8;
+        arrive(S, G1(S, 'jonah'), 8);
         pay(S, 'state', 'jonah', 3500, 'Help for newcomers');
         like(S, ['nandi'], 2);
       },
@@ -2419,8 +2436,7 @@ export function events(S) {
       .filter(g => g.n > 14 && !['pension', 'owner'].includes(person(g.id).work) && g.n - g.out - g.moved > 0)
       .sort((a, b) => a.trust - b.trust || (a.id < b.id ? -1 : 1))[0];
     if (g) {
-      g.n--;
-      S.folk.left++;
+      leave(S, g);
       tell(S, 'rival', `Families are moving to ${RIVAL}. They say life is better there.`, 'bad', g.id, 60);
     }
   }
@@ -2470,7 +2486,7 @@ export function meets(S, c) {
 }
 /** What the fund will ask for: one building the town lacks, and one policy that hurts somebody. Shown before you sign. */
 export function terms(S) {
-  const cover = k => (count(S, k) * RULES.serves[k]) / all(S),
+  const cover = k => (count(S, k) * RULES.serves[k]) / (k === 'school' ? Math.max(1, pupils(S)) : all(S)),
     plan = cover('clinic') <= cover('school') ? 'clinic' : 'school',
     d = ['quarry', 'harbour', 'old'].find(d => !count(S, plan, d)) || 'quarry';
   const P = S.policy,
@@ -2618,7 +2634,10 @@ export function act(S, a) {
     return null;
   };
   if (a.t === 'continue') {
-    if (!S.over || !S.over.won) return 'You need to win the vote first.';
+    if (!S.over) return 'The term is not over yet.';
+    if (!goesOn(S)) return S.over.rising ? 'The people have ended your government.' : 'The campaign is over.';
+    const lost = !S.over.won;
+    if (lost) S.credit = Math.max(0, S.credit - 10);
     S.over = null;
     S.term++;
     S.nextAsk = Math.max(S.nextAsk, S.week + 20);
@@ -2630,6 +2649,7 @@ export function act(S, a) {
         : 'A new term begins.',
       'note',
     );
+    if (lost) say(S, 'Nobody else could form a government, so you stay on. Lenders trust you less.', 'bad');
     return done();
   }
   if (S.over) return 'The vote is over.';
@@ -2897,7 +2917,7 @@ export class Clock {
     this.rest = 0;
   }
   weeks(ms) {
-    this.rest += (Math.min(ms, 250) * this.speed) / 2000;
+    this.rest += (Math.min(ms, 250) * this.speed) / 4000; // four seconds a week at 1×
     const n = Math.floor(this.rest);
     this.rest -= n;
     return n;
