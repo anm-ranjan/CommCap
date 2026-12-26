@@ -18,4 +18,5 @@ Run locally: `python3 -m http.server`, then open http://localhost:8000.
 
 After a change: `node tools/test.mjs` (speed, replay, money totals, balance) and `node tools/towns.mjs 1000` (faults in towns). `node tools/recipes.mjs 90` checks that no fixed recipe wins every time, while an adapting player does.
 `node tools/ways.mjs` checks that every need has something the player can do about it, and `node tools/lenders.mjs bank` compares the lenders. `node tools/planner.mjs 0 1 normal` plays the communist side. `node tools/selling.mjs` compares four ways of selling.
-A change to the state in `rules.js` needs a new `VERSION`, so old saved games are not loaded by mistake.
+`node tools/bank.mjs late` compares ways of handling the bank, and `node tools/money.mjs` counts sudden jumps in ordinary payments.
+New fields in the state get a default in `migrate(S)`, so old saved games still load. Raise `VERSION` only when an old game cannot be carried over.
