@@ -1,0 +1,39 @@
+// Checks of the rules. Usage: node tools/test.mjs
+import { makeTown } from '../js/town.js'; import * as R from '../js/rules.js'; import { STYLES, play } from './play.mjs';
+let bad = 0; const ok = (name, v, d = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', name, d); };
+const town = makeTown(7), list = Object.entries(STYLES);
+// 1. Same start and decisions, any speed, any frame rate: the same game
+const ref = play(town, 5, STYLES['cheap timber, then new looms']), want = JSON.stringify(ref), results = [];
+for (const [speed, frame] of [[1, 16], [3, 16], [8, 16], [1, 47], [8, 120], [3, 700]]) {
+  const S = R.newGame(town, 5), c = new R.Clock(); c.speed = speed; let i = 0;
+  while (!S.over) for (let n = c.weeks(frame); n > 0 && !S.over; n--) { while (i < ref.log.length && ref.log[i][0] === S.week) R.act(S, ref.log[i++][1]); R.step(S); }
+  results.push(JSON.stringify(S) === want);
+}
+ok('same result at every game speed and frame rate', results.every(Boolean), results.length + ' runs');
+ok('replay from the decision list gives the same game', JSON.stringify(R.replay(town, 5, ref.log, 1e9)) === want);
+const half = R.replay(town, 5, ref.log, 200), saved = JSON.parse(JSON.stringify(half)); for (const [w, a] of ref.log) if (w >= 200) { while (saved.week < w) R.step(saved); R.act(saved, a); } while (!saved.over) R.step(saved);
+ok('a saved game continues exactly', JSON.stringify(saved.money) === JSON.stringify(ref.money) && saved.over.votes === ref.over.votes);
+// 2. Wild decisions: totals must hold at every step
+let runs = 0, weeks = 0; const err = {};
+for (let k = 1; k <= 60; k++) {
+  let r = k * 9301; const rnd = n => (r = (r * 1103515245 + 12345) % 2147483648) % n, pick = a => a[rnd(a.length)], S = R.newGame(town, k); runs++;
+  while (!S.over) {
+    if (rnd(5) === 0) R.act(S, pick([() => ({ t: 'build', plan: pick(Object.keys(R.PLANS)), bid: pick(Object.keys(R.BIDS)), d: pick(Object.keys(R.DISTRICTS)) }), () => { const p = pick(Object.keys(R.PARTNERS)); return { t: 'deal', who: p, size: pick(R.SIZES[S.sells[p][0]]), offer: pick(Object.keys(R.OFFERS)) }; }, () => ({ t: 'policy', k: pick(['tax', 'tariff', 'upkeep', 'dole', 'bread', 'duty', 'dept', 'reserve', 'stalls', 'tarFood', 'tarGoods']), v: rnd(130) }), () => ({ t: pick(['law', 'sue']) }), () => ({ t: 'invite', k: pick(Object.keys(R.FIRMS)), pull: pick(Object.keys(R.PULLS)) }), () => ({ t: 'settle' }), () => ({ t: 'renew', k: pick(Object.keys(R.FIRMS)) }), () => ({ t: 'export', g: pick(Object.keys(R.PRODUCTS)), v: rnd(2) }), () => ({ t: 'sellall', g: pick(Object.keys(R.PRODUCTS)) }), () => ({ t: 'buy', g: pick(Object.keys(R.OPEN)), n: 1 + rnd(40) }), () => ({ t: 'stop', id: rnd(12) }), () => ({ t: 'answer', id: S.ask ? S.ask.id : 'x', v: rnd(3) }), () => ({ t: 'borrow', who: pick(Object.keys(R.LENDERS)), size: pick([6000, 12000, 15000, 30000, 45000, 36000]) }), () => ({ t: 'repay', who: pick(Object.keys(R.LENDERS)) }), () => ({ t: 'cancel', who: pick(Object.keys(R.PARTNERS)) })])());
+    R.step(S); weeks++; for (const e of R.audit(S)) err[e] = (err[e] || 0) + 1; for (const g of S.groups) if (!(g.mood >= 0 && g.mood <= 100 && g.trust >= 0 && g.trust <= 100)) err['mood ' + g.id] = 1;
+  }
+}
+ok('no money, goods or people lost under random decisions', !Object.keys(err).length, `${runs} games, ${weeks} weeks ${JSON.stringify(err)}`);
+// 3. The explanation is true: doing the first remedy must raise that person's mood
+const S0 = R.newGame(town, 5); let told = 0, right = 0; for (const g of S0.groups) { const r = R.remedies(S0, g)[0]; if (r) { told++; if (r.gain > 0) right++; else console.log(g.id, r); } }
+ok('every person has a remedy that measurably helps', told === 12 && right === told, `${right} of ${told}`);
+// 4. Neglect loses. Whether one recipe can win is tested in recipes.mjs.
+const T = [7, 9, 12].map(k => makeTown(k)), avg = {}; for (const n of ['do nothing', 'tax cuts only', 'cheapest bids, no upkeep']) { const v = T.map((t, i) => play(t, 11 + i, STYLES[n]).over.votes); avg[n] = Math.max(...v); console.log('     ', n.padEnd(32), v.join(' ')); }
+ok('neglect loses', Object.values(avg).every(v => v < 50));
+// 5. The same checks for the communist side
+import { STATE, TARGETED, REFORMS } from '../js/planned.js'; import { RECIPES, recipe } from './planner.mjs';
+{ const a = recipe(RECIPES['more farmers, plots, build'], 7, town, 'normal'), want2 = JSON.stringify(a), b = R.replay(town, 7, a.log, 1e9, 'normal', 'plan'); ok('planned town: replay gives the same game', JSON.stringify(b) === want2);
+  const bad2 = {}, pol = { wage: 50, spread: 60, foodPrice: 16, clothPrice: 20, rentPrice: 10, grain: 300, perks: 100, treats: 100, upkeep: 130, pension: 150 }; for (let k = 1; k <= 40; k++) { let r = k * 7411; const rnd = n => (r = (r * 1103515245 + 12345) % 2147483648) % n, pick = a => a[rnd(a.length)], S = R.newGame(town, k, 'normal', 'plan'), F = Object.keys(STATE);
+    while (!S.over) { if (rnd(3) === 0) R.act(S, pick([() => { const q = pick(Object.keys(pol)); return { t: 'policy', k: q, v: rnd(pol[q]) }; }, () => ({ t: 'move', from: pick(F), to: pick(F), n: 1 + rnd(20) }), () => ({ t: 'target', k: pick(TARGETED), v: 60 + rnd(90) }), () => ({ t: 'boss', k: pick(TARGETED) }), () => ({ t: 'inspect', k: pick(TARGETED) }), () => ({ t: 'repair', k: pick(TARGETED), patch: rnd(2) }), () => ({ t: 'reform', k: pick(Object.keys(REFORMS)) }), () => ({ t: 'print', n: pick([5000, 10000, 20000]) }), () => ({ t: 'border' }), () => ({ t: 'found', k: pick(Object.keys(R.FIRMS)) }), () => ({ t: 'build', plan: pick(Object.keys(R.PLANS)), bid: 'state', d: pick(Object.keys(R.DISTRICTS)) }), () => { const p = pick(Object.keys(R.PARTNERS)); return { t: 'deal', who: p, size: pick(R.SIZES[S.sells[p][0]]), offer: pick(Object.keys(R.OFFERS)) }; }, () => ({ t: 'buy', g: pick(Object.keys(R.OPEN)), n: 1 + rnd(30) }), () => ({ t: 'export', g: pick(Object.keys(R.PRODUCTS)), v: rnd(2) }), () => ({ t: 'sellall', g: pick(Object.keys(R.PRODUCTS)) }), () => ({ t: 'borrow', who: 'bank', size: 15000 }), () => ({ t: 'answer', id: S.ask ? S.ask.id : 'x', v: rnd(3) })])());
+      R.step(S); for (const e of R.audit(S)) bad2[e] = (bad2[e] || 0) + 1; for (const g of S.groups) if (!(g.mood >= 0 && g.mood <= 100 && g.trust >= 0 && g.trust <= 100)) bad2['mood ' + g.id] = 1; if (!(S.party >= 0 && S.party <= 100)) bad2.party = 1; } }
+  ok('planned town: nothing lost under random orders', !Object.keys(bad2).length, '40 games ' + JSON.stringify(bad2)); }
+process.exit(bad ? 1 : 0);

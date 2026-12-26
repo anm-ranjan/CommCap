@@ -1,0 +1,4 @@
+// Which way of borrowing is best? No lender should always win. Usage: node tools/lenders.mjs [none|bank|bonds|fund]
+import { makeTown } from '../js/town.js'; import { SEEDS } from '../js/seeds.js'; import * as R from '../js/rules.js'; import { adapt } from './recipes.mjs';
+const who = process.argv[2] || 'none', o = SEEDS.slice(0, 8).map(s => { let y2 = 0, y4 = 0, cost = 0; const S = adapt(s, makeTown(s), S => { if (S.week === 144) y2 = R.votes(S); if (S.week === 240) y4 = R.votes(S); if (S.week % 48 === 0) cost -= S.year.Interest || 0; }, 'normal', 1, who === 'none' ? null : who); return [y2, y4, S.over.votes, R.debt(S), cost]; });
+console.log(who.padEnd(6), 'votes after 3, 5 and 8 years', [0, 1, 2].map(k => Math.round(o.reduce((t, x) => t + x[k], 0) / o.length)).join(' '), ' debt left', Math.round(o.reduce((t, x) => t + x[3], 0) / 8), ' interest', Math.round(o.reduce((t, x) => t + x[4], 0) / 8), ' end votes', o.map(x => x[2]).join(' '));

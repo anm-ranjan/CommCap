@@ -1,0 +1,78 @@
+# CommCap
+
+A strategy game about capitalism and communism, and what each system does to ordinary people. It runs in the browser first and moves to Unreal Engine last.
+
+This file holds the lasting rules for working in this repository. For the current state, open problems and next steps, read `HANDOVER.md`. For the full design, read `docs/concept-plan.md`.
+
+## Repository
+
+| Path | What it is |
+| --- | --- |
+| `commcap-town/` | The active game: one town, real time, playable under either system. Work happens here. |
+| `commcap/` | The first prototype: a turn-based 3D globe. Kept for its map and territories, which stage 4 needs. Do not extend it. |
+| `concept-plan/` | Small models behind design decisions. Their numbers are made up. |
+| `docs/` | The concept plan and a review of its weak points. |
+
+`commcap-town/README.md` says what each file holds.
+
+## Commands
+
+Run these in `commcap-town/`. Node.js is enough. There is no build step and there are no packages to install.
+
+```bash
+python3 -m http.server          # then open http://localhost:8000
+node tools/test.mjs             # speed, replay, saves, totals, neglect loses: run after every rule change
+node tools/ways.mjs 0 8         # every need has a remedy: run parts 0 to 7
+node tools/recipes.mjs 23 0 4 normal   # fixed recipes against an adapting player: parts 0 to 3
+node tools/planner.mjs 0 1 normal      # the same for the communist side
+node tools/bank.mjs late        # ways of handling the bank
+node tools/money.mjs            # sudden jumps in ordinary payments
+node tools/towns.mjs 100 1      # faults in generated towns: run after changes to town.js or check.js
+```
+
+`test.mjs`, `ways.mjs`, `recipes.mjs` and `planner.mjs` play whole games and can take minutes. Run the parts of a script side by side.
+
+## Copy on Jarvis
+
+Character design in Unreal Engine and Blender will happen on Jarvis, a separate Ubuntu machine. Always keep a copy of this codebase there, in `/archive/CommCap`. After each finished set of changes, run this from the root of this repository:
+
+```bash
+rsync -av --exclude commcap.zip --exclude .DS_Store ./ Jarvis.local:/archive/CommCap/
+```
+
+- If Jarvis cannot be reached, carry on and tell the user that the copy is out of date.
+- Do not add `--delete`. Files made on Jarvis, such as models, may exist only there.
+- This folder is the master for code. Before syncing, add `-n` to preview, and do not overwrite code that was edited on Jarvis without asking.
+
+## Code rules
+
+- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They will be translated for Unreal.
+- **The same start number and the same decisions give the same game.** Use `next(S)` from `rng.js` for chance. Use only `+ - * /` on fractions.
+- **Money moves only through `pay()`**, in whole numbers, with a payer and a receiver. Goods change only through `make()` and `use()`. `audit(S)` must return an empty list after every step.
+- **Every player decision goes through `act(S, action)`.** It returns `null` when it worked and a sentence with the reason when it did not. The interface never changes the state itself.
+- **One step is one week.** A year has 48 weeks and a term has 8 years.
+- **Old saves must keep loading.** Give each new state field a default in `migrate(S)`. Raise `VERSION` only when an old game cannot be carried over.
+- **Plain ES modules and the bundled three.js.** Do not add a framework, a bundler or a package without asking.
+
+## Design rules
+
+These are settled. Do not change them without asking Tommie, the owner.
+
+- The world is fictional, with invented countries on the real map of the Earth. No Cold War references.
+- Both systems need real strengths and real failures. The game must not lecture.
+- The player never places a building or a road. They set budgets, release funds, invite tenders and sign deals. The town builds itself.
+- Private firms cannot be ordered around. The capitalist player uses taxes, tariffs, laws and courts. The communist player commands state firms directly.
+- Real time with pause. No changing sides during a game. Characters can die, and the player can lose power.
+- **No need without a solution.** Whatever a character complains about, the player can do something about it now.
+- **No ignored orders.** If an order has no effect, or only part of one, the screen says why.
+- **The reason shown is the reason calculated.** Explanations come from the needs calculation and are never written separately.
+- **No fixed recipe always wins**, while a player who watches and adapts usually does.
+- **No sudden switches at a limit.** Effects grow gradually. A hard switch at the debt limit once made pay jump up and down every week.
+
+## Working with Tommie
+
+- Be direct. Point out mistakes in logic, and praise only what is truly creative.
+- When Tommie reports odd behaviour, reproduce it in a test game first. Then say whether it is a bug, a design flaw or intended, with numbers from before and after.
+- Finish a stage and let Tommie play it before starting the next one.
+- Check changes to screens in a real browser at phone width (390 px).
+- Text in the game is plain English in short sentences.

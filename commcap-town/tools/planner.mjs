@@ -1,0 +1,45 @@
+// Players for the communist side: fixed recipes, and one who looks ahead and adapts.
+// Usage: node tools/planner.mjs [part] [parts] [calm|normal|stormy] [towns]
+import { makeTown } from '../js/town.js'; import { SEEDS } from '../js/seeds.js'; import * as R from '../js/rules.js'; import { hands, exists, TARGETED } from '../js/planned.js';
+const B = (plan, d) => ({ t: 'build', plan, bid: 'state', d }), P = (k, v) => ({ t: 'policy', k, v });
+const base = [B('bridge'), B('flats', 'quarry'), B('looms'), B('clinic', 'quarry'), B('school', 'quarry'), B('flats', 'old'), B('park', 'quarry'), B('hall'), B('park', 'harbour'), B('park', 'old'), B('looms'), B('flats', 'harbour'), B('flats', 'quarry'), B('vocational'), B('looms'), B('flats', 'quarry'), B('clinic', 'harbour'), B('school', 'harbour')];
+const RF = k => ({ t: 'reform', k }), MV = (from, to, n) => ({ t: 'move', from, to, n });
+export const RECIPES = {
+  'do nothing': { first: [], build: [] },
+  'just build': { first: [], build: base },
+  'please the party': { first: [P('perks', 90), ...TARGETED.slice(0, 3).map(k => ({ t: 'target', k, v: 130 }))], build: base },
+  'cheap everything': { first: [P('foodPrice', 5), P('clothPrice', 5), P('rentPrice', 2), P('wage', 38)], build: base, print: 1 },
+  'all reforms at once': { first: [], reforms: ['plots', 'shops', 'councils', 'press'], build: base },
+  'more farmers and weavers, then build': { first: [MV('port', 'farm', 14), MV('kiln', 'mill', 12)], build: base },
+  'more farmers, plots, build': { first: [MV('port', 'farm', 12), MV('kiln', 'farm', 12)], reforms: ['plots'], build: base },
+  'grain and dear cloth': { first: [P('grain', 200), P('clothPrice', 13)], reforms: ['plots', 'shops'], build: base },
+};
+const supply = S => { for (const [good, need] of [['timber', 90], ['machines', 8]]) { if (S.goods[good] >= need || S.deals.some(d => d.good === good)) continue; for (const who in R.PARTNERS) if (S.sells[who].includes(good)) for (const offer of ['bricks', 'cloth', 'furniture', 'engines', 'fish', 'premium']) if (!S.deals.some(d => d.good === good) && !(offer === 'cloth' && S.queue.cloth > 0.1)) R.act(S, { t: 'deal', who, good, size: R.SIZES[good][0], offer }); }
+  for (const k in S.wear || {}) if (S.wear[k] < 62 && exists(S, k)) { if (S.goods.machines < 2 && !R.ordered(S, 'machines')) R.act(S, { t: 'buy', g: 'machines', n: 2 }); R.act(S, { t: 'repair', k }); }
+  if (S.money.state > 9000) for (const p of S.projects) if (p.wait && p.wait !== 'money') for (const [g, n] of Object.entries(R.shortfall(S, p))) R.act(S, { t: 'buy', g, n }); };
+export function recipe(c, seed, town, pace, answer = 0) {
+  const S = R.newGame(town, seed, pace, 'plan'), todo = c.build.slice(), ref = (c.reforms || []).slice(); for (const a of c.first) R.act(S, a);
+  while (!S.over) { if (S.ask) R.act(S, { t: 'answer', id: S.ask.id, v: Math.min(answer, R.ASKS[S.ask.id].opts.length - 1) }); if (S.week % 4 === 0) { supply(S); if (c.print && S.money.state < 3000) R.act(S, { t: 'print', n: 10000 }); if (ref.length && !R.act(S, RF(ref[0]))) ref.shift(); if (todo.length && S.projects.length < 3 && S.money.state > 5000 && (!R.act(S, todo[0]) || S.week > 340)) todo.shift(); } R.step(S); const e = R.audit(S); if (e.length) throw new Error(S.week + ' ' + e); }
+  return S;
+}
+const copy = S => structuredClone({ ...S, hist: [], log: [], news: [] }), look = (S, a, w) => { const T = copy(S); if (a && R.act(T, a)) return -1e9; for (let i = 0; i < w && !T.over; i++) R.step(T); return 0.7 * R.approval(T) + 0.3 * T.party + Math.min(0, T.money.state) / 1500 + Math.min(20000, T.money.state) / 5000 - T.tired * 10 + Math.min(0, T.fx - 4000) / 700 + Math.min(12000, T.fx) / 6000; };
+/** Tries each order a little ahead on a copy and takes the best, like a careful player with the inspectors' figures */
+export function adaptPlan(seed, town, pace = 'normal', watch, terms = 1) {
+  const S = R.newGame(town, seed, pace, 'plan');
+  while (!S.over || (S.over.won && S.term < terms && !R.act(S, { t: 'continue' }))) {
+    if (S.ask) { const id = S.ask.id, o = R.ASKS[id].opts.map((_, v) => [look(S, { t: 'answer', id, v }, 40), v]).sort((a, b) => b[0] - a[0]); R.act(S, { t: 'answer', id, v: o[0][1] }); }
+    if (S.week % 4 === 0) supply(S);
+    if (S.week % 8 === 1) { const h = hands(S), c = [null], p = S.policy; for (const [k, st] of [['wage', 3], ['foodPrice', 1], ['clothPrice', 2], ['rentPrice', 1], ['grain', 50], ['perks', 20], ['treats', 20], ['spread', 15], ['upkeep', 20], ['pension', 20]]) for (const d of [-1, 1]) c.push(P(k, p[k] + d * st));
+      const big = Object.keys(h).filter(k => h[k] > 14).sort((a, b) => h[b] - h[a]); for (const from of big) for (const to of ['farm', 'mill', 'build', ...S.firms.map(f => f.k)]) if (from !== to && exists(S, to)) c.push(MV(from, to, 8)); for (const k of ['plots', 'shops', 'councils', 'press']) c.push(RF(k)); for (const k of ['farm', 'mill']) for (const d of [-10, 10]) c.push({ t: 'target', k, v: S.target[k] + d }); if (S.closed) c.push({ t: 'border' }); c.push({ t: 'export', g: 'cloth', v: !S.sell.cloth });
+      const o = c.map(a => [look(S, a, 30), a]).sort((a, b) => b[0] - a[0]); if (o[0][1]) R.act(S, o[0][1]); for (const k in S.bosses) if (S.bosses[k].skill < 0.95 && S.week > 12) R.act(S, { t: 'boss', k }); }
+    if (S.week % 6 === 0 && S.projects.length < 3 && S.money.state > 6000) { const c = []; for (const plan in R.PLANS) for (const d of R.PLANS[plan].where ? Object.keys(R.DISTRICTS) : [undefined]) { if (R.site(S, plan, d) == null) continue; let v = 0; if (plan === 'looms') v = S.mill.level < Math.min(6, Math.floor(S.week / 90) + 1) ? 2500 : 0; else if (plan === 'dredge') v = R.signs(S).some(x => x.id === 'flood') ? 3000 : 250; else if (plan === 'vocational') v = 300; else { const f = R.preview(plan, d); for (const g of S.groups) v += R.whatIf(S, g, f) * g.n; if (plan === 'bridge') v += 6000; } if (S.projects.some(q => q.plan === plan)) v *= 0.3; c.push([v / R.PLANS[plan].cost, B(plan, d), v]); } c.sort((a, b) => b[0] - a[0]); if (c[0] && c[0][2] > 200) R.act(S, c[0][1]); }
+    if (S.week % 12 === 5 && S.week > 90 && S.money.state > 26000 && S.goods.machines >= 2) for (const k of ['engines', 'furniture', 'cannery']) if (!S.firms.some(f => f.k === k) && !R.act(S, { t: 'found', k })) break;
+    R.step(S); const e = R.audit(S); if (e.length) throw new Error(S.week + ' ' + e); watch?.(S);
+  }
+  return S;
+}
+if (process.argv[1]?.endsWith('planner.mjs')) {
+  const part = +process.argv[2] || 0, parts = +process.argv[3] || 1, pace = process.argv[4] || 'normal', N = +process.argv[5] || 8, list = SEEDS.slice(0, N).map(s => [s, makeTown(s)]), line = (n, l) => console.log(JSON.stringify({ n, mean: Math.round(l.reduce((t, S) => t + S.over.votes, 0) / l.length), wins: l.filter(S => S.over.won).length, v: l.map(S => S.over.votes + (S.over.rising ? '!' : '')) }));
+  let i = 0; for (const [n, c] of Object.entries(RECIPES)) for (const a of [0, 1, 2]) if (i++ % parts === part) line(`${n}, answer ${a + 1}`, list.map(([s, t]) => recipe(c, s, t, pace, a)));
+  line('adapting player', list.filter((_, k) => k % parts === part).map(([s, t]) => adaptPlan(s, t, pace)));
+}

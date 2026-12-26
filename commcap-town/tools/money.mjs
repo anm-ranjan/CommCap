@@ -1,0 +1,8 @@
+// A town short of money while the bank fails: how often do ordinary payments jump from week to week? Few jumps are good.
+// Usage: node tools/money.mjs
+import * as R from '../js/rules.js'; import { makeTown } from '../js/town.js'; import { SEEDS } from '../js/seeds.js';
+let sw=0,wk=0,buy=0,v=[],sd=[],low=0;
+for(const seed of SEEDS.slice(0,8)){const S=R.newGame(makeTown(seed),seed,'normal');R.act(S,{t:'policy',k:'reserve',v:10});R.act(S,{t:'policy',k:'tax',v:18});const B=(plan,d)=>({t:'build',plan,bid:'solid',d});let todo=[B('bridge'),B('flats','quarry'),B('looms'),B('clinic','quarry'),B('school','quarry'),B('park','quarry'),B('hall'),B('looms'),B('flats','old'),B('school','harbour'),B('clinic','old'),B('vocational'),B('dredge'),B('tram')],p=null,L=[];let last=S.stat.flows.Pensions||0;
+while(!S.over){const m0=S.money.state;if(S.ask){const id=S.ask.id;if(id==='closing')buy++;R.act(S,{t:'answer',id,v:Math.min(id==='bankrun'?2:1,R.ASKS[id].opts.length-1)});}if(S.week%4===0){for(const[w,z,o]of[['norrhaven',6,'cloth'],['haelin',1,'premium'],['maluwa',12,'access10']])if(!S.deals.some(d=>d.who===w))R.act(S,{t:'deal',who:w,size:z,offer:o});if(todo.length&&S.projects.length<3){const x=todo.shift();if(R.act(S,x)&&(x.t2=(x.t2||0)+1)<30)todo.push(x);}for(const k of['furniture','cannery'])R.act(S,{t:'invite',k,pull:'free'});}
+const b=S.stat.flows.Pensions||0;R.step(S);if(R.audit(S).length)throw R.audit(S);const x=(S.stat.flows.Pensions||0)-b;if(S.week%48&&S.week%48!==1){if(p&&Math.abs(x-p)>Math.abs(p)*.25)sw++;p=x;}wk++;if(S.money.state<-5000)low++;L.push(S.money.state-m0);}v.push(S.over.votes);}
+console.log('weeks',wk,'near or over limit',low,'pay jumped by more than a quarter',sw,'closing cards',buy,'votes',v.join(' '));

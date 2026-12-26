@@ -1,0 +1,21 @@
+# CommCap, first town (stages 1 and 2)
+
+Real-time town and trade game in the browser. The player funds and signs; the town builds itself.
+
+| File | What it holds | Needed for Unreal |
+| --- | --- | --- |
+| `js/rules.js` | Every rule. Plain JSON state in and out, one step is one week. Whole-number money, own random numbers. | Port this |
+| `js/capital.js` | The capitalist side only: small businesses, bank credit, big firms and the court. | Port this |
+| `js/trade.js` | What partners make and how that changes, tariffs on both sides, the home market for factory goods, and the four starting towns. | Port this |
+| `js/planned.js` | The communist side: its weekly step, needs, events and orders. Shares the rest with `rules.js`. | Port this |
+| `js/town.js`, `js/rng.js` | Town generator. Reserves the ground for everything first, including future buildings. | Port this |
+| `js/check.js` | Independent inspector: overlaps, floating parts, slopes, access, crossings. | Port for tests |
+| `js/seeds.js` | Start numbers that pass at the first draw. Made by `tools/seeds.mjs`. | Import |
+| `js/stories.js` | What people say, the reasons in words, portraits. | Text only |
+| `js/view.js`, `js/ui.js`, `css/`, `index.html` | Web graphics and screens. | Replace |
+
+Run locally: `python3 -m http.server`, then open http://localhost:8000.
+
+After a change: `node tools/test.mjs` (speed, replay, money totals, balance) and `node tools/towns.mjs 1000` (faults in towns). `node tools/recipes.mjs 90` checks that no fixed recipe wins every time, while an adapting player does.
+`node tools/ways.mjs` checks that every need has something the player can do about it, and `node tools/lenders.mjs bank` compares the lenders. `node tools/planner.mjs 0 1 normal` plays the communist side. `node tools/selling.mjs` compares four ways of selling.
+A change to the state in `rules.js` needs a new `VERSION`, so old saved games are not loaded by mistake.
