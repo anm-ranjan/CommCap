@@ -1,18 +1,11 @@
 // Private firms: what they weigh, when they settle, grow, shrink and leave, and what they make each week. Nobody orders them.
 // The reasons on the screen are the parts of the sum, never written separately. From js/firms.js and js/rules.js.
 #pragma once
+#include "goods.hpp"
 #include "state.hpp"
 #include "who.hpp"
 
 namespace commcap {
-struct Industry {
-  const char *id, *name, *firm, *good;
-  int jobs;
-  double wage, rate, timber; // rate: units one worker makes in a week. timber: used by one worker
-  bool skilled;
-  std::array<const char *, 2> at; // districts, the best first
-};
-const Industry *findIndustry(const std::string &id);
 struct Weight { double points; std::string why; };
 struct Place { double v; std::vector<Weight> bad; std::string why; };
 /** What a firm thinks of the town itself, without any gift */

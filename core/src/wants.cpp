@@ -125,10 +125,12 @@ double wares(State &s, const Wishes &all) {
   pay(s, "state", "abroad", can, "Household goods from abroad");
   double &tea = e.goods.at("tea");
   f.leaf += (std::min(1.0, tea / std::max(4.0, all[Tea] * CHEST)) - f.leaf) * 0.15;
-  const double shipped = std::min(1.0, (f.rule("treats") / 25) * f.ship), chests = use(s, "tea", std::min(tea, jsRound(all[Tea] * CHEST * (1 - shipped))));
+  const double shipped = std::min(1.0, (f.rule("treats") / 25) * f.ship), cups = std::min(tea, jsRound(all[Tea] * CHEST * (1 - shipped)));
+  if (s.stores) customers(s, "tea", cups, [&](const Who &w) { return wishes(s, w)[Tea]; });
+  const double chests = s.stores ? counter(s, "tea") : use(s, "tea", cups);
   if (tea > 1200) use(s, "tea", tea - 1200); // it loses its taste
   collect(s, "state", [&](const Who &g) {
-    const double x = can * 2.4 * (g.n / n) + chests * TEA * 1.2 * (g.n / n);
+    const double x = can * 2.4 * (g.n / n) + (s.stores ? cups * filled(s, *g.h, "tea") : chests) * TEA * 1.2 * (g.n / n);
     return std::min(std::max(0.0, g.money - g.n * 40), x);
   }, "Goods from abroad sold");
   // What your own factory sold at home, against what people want
@@ -159,6 +161,13 @@ double wantsWeek(State &s) {
     const Household *first = s.houses->list.data();
     return collect(s, to, [&](const Who &w) { return bill(static_cast<size_t>(w.h - first)); }, why);
   };
+  if (!plan && s.stores) { // tea comes over the counter of the own shop
+    double t = 0;
+    for (size_t i = 0; i < list.size(); i++) t += list[i][Tea].want * list[i][Tea].has;
+    customers(s, "tea", jsRound(t * CHEST), [&](const Who &w) { const Supply &q = list[static_cast<size_t>(w.h - s.houses->list.data())][Tea]; return q.want * q.has; });
+    counter(s, "tea");
+    for (size_t i = 0; i < list.size(); i++) list[i][Tea].has *= filled(s, *who[i].h, "tea");
+  }
   for (int k = 0; k < WANTS; k++) {
     const auto x = [&](size_t i) { return who[i].n * list[i][k].want * list[i][k].has; };
     for (size_t i = 0; i < list.size(); i++) have[k] += x(i);
@@ -175,13 +184,15 @@ double wantsWeek(State &s) {
   // Tea: what a deal has brought first, and the shops order the rest themselves
   double t = 0;
   double &tea = e.goods.at("tea");
-  const double chests = jsRound(have[Tea] * CHEST), lack = std::max(0.0, chests - tea);
+  double asked = 0;
+  if (s.stores) for (const auto &x : s.stores->list) if (const auto q = x.shelves.find("tea"); q != x.shelves.end()) asked += q->second.want;
+  const double chests = jsRound(have[Tea] * CHEST), lack = std::max(0.0, (s.stores ? 3 * asked : chests) - tea); // with places some tea is always on the way
   if (lack != 0) {
     make(s, "tea", lack);
     pay(s, "shop", "abroad", std::min(e.money.at("shop"), lack * TEA * heat * 0.9));
     t += lack;
   }
-  use(s, "tea", chests);
+  if (!s.stores) use(s, "tea", chests);
   if (tea > 400) use(s, "tea", tea - 400); // it loses its taste
   t += sellHome(s, "appliances", spend[Appliances] * 0.9);
   // An engine works at home builds the motors, the rest of a car comes by ship

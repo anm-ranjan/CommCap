@@ -53,6 +53,10 @@ Change preview(const Plan &plan, const std::string &d) {
 Change preview(const char *plan, const std::string &d = "") { return preview(*findPlan(plan), d); }
 /** Sets one policy in the trial town */
 Change rule(const char *k, double v) { return [k, v](State &t) { t.facts.policy[k] = v; }; }
+/** Shorter queues at every shop. What waits for carts goes on waiting. */
+void calm(State &t, const char *good, double x) {
+  if (t.stores) for (auto &q : t.stores->list) if (const auto i = q.shelves.find(good); i != q.shelves.end()) i->second.lack = i->second.late + (i->second.lack - i->second.late) * x;
+}
 /** Everybody of a trade finds work again */
 void employ(State &t, const std::string &id) {
   t.group(id).out = 0;
@@ -142,6 +146,7 @@ private:
   void wish(const Reason &);
   void shared(int need, const Reason &);
   void way(const std::string &why, const Reason &);
+  void shop(const Reason &);
 };
 
 /** Schooling, on both sides */
@@ -248,8 +253,8 @@ void Search::market(const std::string &why) {
 /** Every reason of the communist side */
 void Search::planned(const std::string &why) {
   const auto rule = [&](const char *k) { return f.rule(k); };
-  const auto food = [](double x) { return [x](State &t) { t.facts.queueFood *= x; }; };
-  const auto cloth = [](double x) { return [x](State &t) { t.facts.queueCloth *= x; }; };
+  const auto food = [](double x) { return [x](State &t) { t.facts.queueFood *= x; calm(t, "food", x); }; };
+  const auto cloth = [](double x) { return [x](State &t) { t.facts.queueCloth *= x; calm(t, "cloth", x); }; };
   const auto cold = [](double x) { return [x](State &t) { t.facts.cold *= x; }; };
   const auto wage = [&] { set("wage", "Raise wages", "wage", std::min(50.0, rule("wage") + 4)); };
   const auto pension = [&] { set("pension", "Raise the pensions", "pension", std::min(150.0, rule("pension") + 30)); };
@@ -383,11 +388,30 @@ void Search::way(const std::string &why, const Reason &x) {
   else if (why == "waypark") add("park", here(build() + "a park"), {"build", "park", d}, preview("park", d));
   else add("flats", here(build() + "flats") + ", so people can move closer to their work", {"build", "flats", d}, preview("flats", d), true);
 }
+/** Goods that wait for a cart: a shorter way, better roads, or more hands */
+void Search::shop(const Reason &x) {
+  const double was = cartStrain(s);
+  const auto freed = [was](Change c) { return Change([was, c](State &t) { c(t); relieve(t, was); }); };
+  if (x.facts.at("cut").flag) {
+    if (!f.open) add("bridge", build() + "the bridge, so carts cross without waiting", {"build", "bridge"}, freed(preview("bridge")), true);
+    if (!f.ferry2) add("ferry", build() + "a second ferry, quick and cheap", {"build", "ferry"}, freed(preview("ferry")));
+  }
+  if (f.strike && f.strike->at == "port") add("settle", "Settle the strike at the harbour: give them the raise", {"act", "settle"}, freed([](State &t) { t.facts.strike.reset(); }), "The carts drive again at once");
+  if (s.plan()) add("carters", "Send more people to the harbour, who drive the carts", {"budget", "port"}, freed([](State &t) { for (auto &y : t.facts.shift) if (y.first == "port") y.second += 12; }), "Works within weeks");
+  if (f.roads < 82) add("roads", "Resurface the roads, so carts get through", {"build", "roads"}, freed(preview("roads")));
+  if (!f.paved) add("streets", build() + "paved streets, so carts are faster", {"build", "streets"}, freed(preview("streets")), "Carts stop sinking into the mud");
+  if (f.rule("upkeep") < 130) add("upkeep", "Spend more on upkeep", {"budget", "upkeep"}, freed(repairAll), true);
+  if (!s.plan() && x.facts.at("good").text() == "food" && !dealFor(s, "food")) {
+    const auto from = sellers(s, "food");
+    if (!from.empty()) add("fooddeal", "Buy cheaper food from " + partnerName(from[0]), {"trade", from[0]}, [](State &t) { t.facts.priceFood = 7; }, true);
+  }
+}
 /** Wishes and emergency homes are answered the same way on both sides */
 void Search::shared(int need, const Reason &x) {
   const std::string why = x.why;
   if (need == More) wish(x);
   else if (starts(why, "way")) way(why, x);
+  else if (why == "emptyshop") shop(x);
   else if (why == "nohome" || why == "evicted") {
     add("camp", here("Put up emergency homes"), {"build", "camp", d}, preview("camp", d), "Ready in weeks, and gone in two years");
     if (why == "nohome") add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);

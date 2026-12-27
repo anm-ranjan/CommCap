@@ -20,6 +20,8 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/economy.*`, `src/ledger.*` | Money, goods, credit and prices as the state remembers them, and the only functions that move money and goods |
 | `src/bank.*`, `src/loans.*` | The town bank, small businesses, big firms and the court. Loans from abroad and from citizens |
 | `src/prices.*`, `src/deals.*` | World prices, the open market, partners and their tariffs. Trade deals and ships |
+| `src/goods.*` | One table for all goods and one for all factories. A new good is a new row |
+| `src/stores.*` | Where goods lie, and the carts that move them. Only with households |
 | `src/works.*`, `src/firms.*` | Building sites, wear and accidents. Private firms: when they come, grow, shrink and leave |
 | `src/week.*` | `step()`: one week of the whole game. Holds the capitalist week and what both sides share |
 | `src/planning.*` | The communist week: state firms, targets and reports, queues, worn machines, the party, and its own decisions |
@@ -30,8 +32,9 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/profile.*` | What each kind of household is like, as a table |
 | `src/json.hpp`, `src/num.hpp` | JSON, rounding and random numbers |
 | `tests/compare.mjs` | Gives the same states to both versions and compares every field |
-| `tests/households.mjs` | Plays whole campaigns with households. Counts purses, trust, the vote, homes, places of work and ways again, and saves and loads every week |
+| `tests/households.mjs` | Plays whole campaigns with households. Counts goods, purses, trust, the vote, homes, places of work and ways again, and saves and loads every week |
 | `tests/remedies.mjs` | Asks single households what they lack, and whether the player can do something about it now |
+| `tests/stores.mjs` | Goods in places: a quiet town lacks nothing, shocks empty the shops, and the answers the player gets do help |
 | `tests/campaign.mjs` | Lets the careful players from `commcap-town/tools` play on the core, with households or with groups. `tests/player/` puts the core in the place of `rules.js` |
 | `tests/speed.mjs` | How long the needs take in C++ and in JavaScript |
 
@@ -44,6 +47,7 @@ core/build.sh wasm
 node core/tests/compare.mjs native 0 2    # native or wasm, first town, number of towns. Run the parts side by side
 node core/tests/households.mjs native 0 1 # native or wasm, first town, number of towns
 node core/tests/remedies.mjs native 0 1   # native or wasm, first town, number of towns
+node core/tests/stores.mjs native 0 1     # native or wasm, first town, number of towns
 node core/tests/campaign.mjs wasm market 0 houses 4 # market or plan, town, houses or groups, terms. Takes minutes, so run it on Jarvis
 node core/tests/speed.mjs native
 ```

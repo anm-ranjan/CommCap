@@ -69,8 +69,17 @@ double cloth(State &s, double n, double ships) {
   double contract = 0;
   for (const auto &d : e.deals) if (d.give == "cloth") contract += d.amount / 4;
   contract = jsRound(contract) + (e.sell["cloth"] ? 40 : 0);
-  make(s, "cloth", striking(s, "mill") ? 0 : std::floor(m.jobs * out));
-  make(s, "cloth", foreign);
+  make(s, "cloth", striking(s, "mill") ? 0 : std::floor(m.jobs * out), "mill");
+  // With places, shops see their empty shelves and order the rest abroad. It arrives for next week.
+  const double extra = s.stores && !f.quarantine ? std::max(0.0, demand - (e.goods.at("cloth") + foreign - demand)) : 0, shipped = foreign + extra;
+  make(s, "cloth", shipped);
+  double mouths = 0;
+  for (const auto &g : s.groups) mouths += eats(g);
+  if (s.stores) {
+    customers(s, "cloth", demand, [](const Who &w) { return w.n; });
+    customers(s, "food", jsRound(mouths), [](const Who &w) { return w.eats; });
+    haul(s);
+  }
   const double store = e.goods.at("cloth");
   m.need = demand - foreign + contract + 14 + (store < 500 ? 25 : store > 1100 ? -30 : 0);
   if (e.bank->bust) m.need *= 1 - 0.14 * (e.bank->hit != 0 ? e.bank->hit : 1); // nobody orders on credit in a crisis
@@ -84,26 +93,26 @@ double cloth(State &s, double n, double ships) {
   const double top = 1 + (count(s, "vocational") ? 0.12 * skillFit(s) : 0) + ideas(s);
   m.skill = clamp(m.skill + clamp(top - m.skill, -0.002, (m.jobs < 45 ? -0.0016 : 0.0008) + 0.0012 * training(s)), 0.7, 1.22);
   // Customers pay the shops, the shops pay the makers, the makers pay their people
-  double mouths = 0;
-  const double sold = use(s, "cloth", demand);
-  for (const auto &g : s.groups) mouths += eats(g);
-  const double food = use(s, "food", jsRound(mouths));
+  const double sold = s.stores ? counter(s, "cloth") : use(s, "cloth", demand), food = s.stores ? counter(s, "food") : use(s, "food", jsRound(mouths));
+  // With places, everybody pays for what the own shop had
+  const auto clothes = [&](const Who &w) { return (s.stores ? demand * filled(s, *w.h, "cloth") : sold) * (w.n / n); };
+  const auto bread = [&](const Who &w) { return (s.stores ? jsRound(mouths) * filled(s, *w.h, "food") : food) * w.eats / mouths; };
   if (s.houses) {
     const double part = e.money.at("state") > LIMIT_DEBT ? f.rule("bread") / 100 * f.part : 0;
     // Bread and the home come first. Whoever is short buys fewer clothes.
-    collect(s, "shop", [&](const Who &w) { return std::min(sold * (w.n / n) * f.priceCloth, std::max(0.0, w.money - rentDue(s, w) - food * w.eats / mouths * f.priceFood * (1 - part) - REPAIRS - FEES)); });
+    collect(s, "shop", [&](const Who &w) { return std::min(clothes(w) * f.priceCloth, std::max(0.0, w.money - rentDue(s, w) - bread(w) * f.priceFood * (1 - part) - REPAIRS - FEES)); });
     pay(s, "state", "shop", food * f.priceFood * part, "Bread support");
-    collect(s, "shop", [&](const Who &w) { return food * w.eats / mouths * f.priceFood * (1 - part); });
+    collect(s, "shop", [&](const Who &w) { return bread(w) * f.priceFood * (1 - part); });
   } else for (const auto &g : s.groups) {
     pays(s, g.id, "shop", sold * (g.n / n) * f.priceCloth);
     const double bill = ((food * eats(g)) / mouths) * f.priceFood, help = e.money.at("state") > LIMIT_DEBT ? ((bill * f.rule("bread")) / 100) * f.part : 0;
     if (help != 0) pay(s, "state", "shop", help, "Bread support");
     pays(s, g.id, "shop", bill - help);
   }
-  const double duty = jsRound((foreign * WORLD_CLOTH * e.world * tariff) / 100);
-  pays(s, "shop", "abroad", foreign * WORLD_CLOTH * e.world);
+  const double duty = jsRound((shipped * WORLD_CLOTH * e.world * tariff) / 100);
+  pays(s, "shop", "abroad", shipped * WORLD_CLOTH * e.world);
   pays(s, "shop", "state", duty, "Cloth tariff");
-  pays(s, "shop", "mill", (sold - std::min(sold, foreign)) * cost);
+  pays(s, "shop", "mill", (sold - std::min(sold, shipped)) * cost);
   return ships + foreign;
 }
 /** Local farms first, the rest by ship */
@@ -115,7 +124,7 @@ double food(State &s, double n) {
   const bool dry = f.drought != 0;
   Group &farmers = s.group("baraka");
   const double harvest = jsRound(farmers.n * 9 * (dry ? 0.45 : 1));
-  make(s, "food", harvest);
+  make(s, "food", harvest, "farm");
   const auto d = std::find_if(e.deals.begin(), e.deals.end(), [](const Deal &x) { return x.good == "food"; });
   const bool cheap = d != e.deals.end();
   const double eased = cheap ? std::min(0.45, d->size / 4 / n) : 0;
@@ -139,10 +148,10 @@ double bricks(State &s) {
   Facts &f = s.facts;
   const double carry = f.linked() ? 60 : f.ferry2 ? 36 : 26, crew = stayed(workers(s, "kiln")), want = clamp(jsRound(carry / 0.5), 0, std::min(86.0, crew));
   s.kilnJobs = std::min(s.kilnJobs + clamp(want - s.kilnJobs, -4, 2), crew);
-  make(s, "bricks", striking(s, "kiln") ? 0 : std::floor(s.kilnJobs * 0.5));
+  make(s, "bricks", striking(s, "kiln") ? 0 : std::floor(s.kilnJobs * 0.5), "kiln");
   const double spare = std::max(0.0, s.eco.goods.at("bricks") - 170);
   if (spare == 0) return 0;
-  use(s, "bricks", spare);
+  use(s, "bricks", spare, "harbour");
   pay(s, "abroad", "kiln", spare * BRICK);
   return spare;
 }
@@ -188,8 +197,8 @@ void housing(State &s) {
     if (!(lacking > 0.02) || lot == s.lots.end() || std::any_of(s.lots.begin(), s.lots.end(), [&](const Lot &l) { return mine(l) && l.rise.value_or(0); })) continue;
     if (!(e.money.at("owners") > 4500) || e.goods.at("timber") < 26 || e.goods.at("bricks") < 30 || s.week % 6) continue;
     pay(s, "owners", "build", 1500);
-    use(s, "timber", 6);
-    use(s, "bricks", 9);
+    use(s, "timber", 6, lot->id);
+    use(s, "bricks", 9, lot->id);
     pay(s, "owners", "state", 6 * 70, "Timber sold");
     pay(s, "owners", "kiln", 9 * BRICK);
     lot->rise = 10;

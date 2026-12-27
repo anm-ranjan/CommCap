@@ -1,4 +1,5 @@
 #include "state.hpp"
+#include "goods.hpp"
 #include "people.hpp"
 
 namespace commcap {
@@ -128,6 +129,9 @@ State State::read(Json j) {
   }
   if (const Json *m = j.find("map")) s.map = Map::read(*m);
   if (const Json *h = j.find("households")) s.houses = Households::read(*h);
+  if (const Json *x = j.find("stores")) s.stores = Stores::read(*x);
+  complete(s);
+  if (!s.stores) stock(s); // saved before goods had places
   s.rest = std::move(j);
   return s;
 }
@@ -264,6 +268,7 @@ Json State::write() const {
   }
   j["news"] = std::move(ns);
   if (houses) j["households"] = houses->write();
+  if (stores) j["stores"] = stores->write();
   return j;
 }
 

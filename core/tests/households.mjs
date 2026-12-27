@@ -49,7 +49,18 @@ function count(S) {
   if (S.side === 'plan' && H.some(h => h.owes || h.barred)) bad.push('rent debts on the communist side');
   if (H.some(h => h.barred && h.home != null)) bad.push('an evicted family has a home');
   for (const d in tents) if (tents[d] > (S.camp[d] > 0 ? 40 : 0)) bad.push(`${tents[d]} families in tents in ${d}`);
+  // Every unit of every good lies somewhere. Goods for sale lie in shops, and nothing lies on empty land.
+  for (const g in S.goods) { const all = sum(S.stores.list, x => x.goods[g] || 0); if (all !== S.goods[g]) bad.push(`${g}: ${all} in the stores instead of ${S.goods[g]}`); }
+  for (const x of S.stores.list) { const l = S.lots[x.lot], held = Object.entries(x.goods).filter(([, n]) => n); if (held.length && !l.on) bad.push(`${held} on empty land`); if (l.kind === 'shop' && held.some(([g]) => !['food', 'cloth', 'tea'].includes(g))) bad.push(`${held} in a shop`); if (!!x.shelves !== (l.kind === 'shop')) bad.push(`a ${l.kind} has the wrong shelves`); }
   return bad;
+}
+/** Goods that lie in the wrong place would let a shop sell what it does not have */
+function shops(S, where) {
+  const [r] = ask(S, [{ fn: 'stores' }]).results, stand = S.lots.filter(l => l.kind === 'shop' && l.on), H = S.households.list.map((h, i) => [h, r.shops[i]]).filter(([h]) => h.home != null).filter((_, i) => i % 40 === 0);
+  const m = ask(S, H.flatMap(([h]) => stand.map(l => ({ fn: 'ways', from: h.home, to: l.id })))).results.map(x => x[3]);
+  H.forEach(([h, mine], i) => { const ways = m.slice(i * stand.length, (i + 1) * stand.length), got = ways[stand.findIndex(l => l.id === mine)]; if (got !== Math.min(...ways)) faults.push(`${where}: household ${h.id} walks ${got} minutes to its shop instead of ${Math.min(...ways)}`); });
+  note(S.side, 'carts', r.carts); note(S.side, `work of the carts %, ${S.bridge.open ? 'bridge' : 'ferry'}`, r.strain * 100); note(S.side, 'carts too busy %', r.strain > 1 ? 100 : 0);
+  for (const x of S.stores.list) for (const g in x.shelves || {}) { note(S.side, `shop lacks ${g} %`, x.shelves[g].lack * 100); note(S.side, `of it late ${g} %`, x.shelves[g].late * 100); }
 }
 /** A state as text. The order of names in a list means nothing. */
 const sorted = x => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));
@@ -86,6 +97,7 @@ for (const side of ['market', 'plan']) for (const seed of SEEDS.slice(first, fir
     }
     const [mine] = ask(b.state, [{ fn: 'votes' }]).results; if (mine !== vote(b.state)) faults.push(`${where(y)}: ${mine}% of the vote instead of ${vote(b.state)}%`);
     const bad = count(b.state); if (bad.length) faults.push(`${where(y)}: ${bad.slice(0, 5).join(', ')}`);
+    shops(b.state, where(y));
     const now = ask(b.state, [{ fn: 'ways' }]).results[0], river = S.bridge.open ? 'bridge' : 'ferry';
     households.list.forEach((h, i) => { note(side, 'lives in another part of town %', h.home != null && S.lots[h.home].d !== { themba: 'quarry', palesa: 'quarry', baraka: 'quarry', amara: 'harbour', davi: 'harbour', jonah: 'harbour', yara: 'harbour' }[h.group] && !(S.lots[h.home].d === 'old' && ['ines', 'tomas', 'nandi', 'rosa', 'karel'].includes(h.group)) ? 100 : 0); note(side, 'homeless %', h.home == null && !h.camp ? 100 : 0); if (h.job === 'factory' && side === 'market') note(side, 'factory without a place %', h.work ? 0 : 100); if (now[i] != null) { note(side, `minutes, ${river}`, now[i]); note(side, `over 20 minutes %, ${river}`, now[i] > 20 ? 100 : 0); } });
     const before = new Map(old.households.list.map(h => [h.id, h]));

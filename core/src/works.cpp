@@ -97,7 +97,7 @@ bool payPart(State &s, Project &p, const Plan &plan, const Bid &bid) {
   for (const char *g : goods) {
     const double n = takes(g);
     if (n == 0) continue;
-    use(s, g, n);
+    use(s, g, n, p.lot >= 0 ? Spot(p.lot) : Spot("harbour"));
     if (std::string(g) == "bricks") pay(s, "state", "kiln", n * BRICK, "Public works");
   }
   const double home = jsRound(cost * bid.home);

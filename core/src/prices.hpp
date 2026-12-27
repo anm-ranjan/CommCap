@@ -21,7 +21,7 @@ void bought(State &, const std::string &good, double n);
 void sold(State &, const std::string &good, double n);
 double quickPrice(const State &, const std::string &good, double n);
 /** Sells abroad. The maker gets the money, the town its duty, and the price gives way. Returns the ships this brings. */
-double exportSale(State &, const std::string &good, double n);
+double exportSale(State &, const std::string &good, double n, bool fetched = false);
 /** What one piece costs on the open market when you order n */
 double openPrice(const State &, const std::string &good, double n);
 /** Once a week: prices calm down and ordered goods arrive */

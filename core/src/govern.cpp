@@ -90,6 +90,12 @@ void reply(State &s) {
   if (v == harshAnswer(id)) v = 0;
   order(s, action({{"t", "answer"}, {"id", id}, {"v", std::min(v, answers(id) - 1)}}));
 }
+/** The firms the opponent invites, the favourite first. New kinds come last. */
+std::vector<std::string> wishlist() {
+  std::vector<std::string> out = {"appliances", "furniture", "cannery", "engines"};
+  for (const auto &x : INDUSTRIES) if (std::find(out.begin(), out.end(), x.id) == out.end()) out.emplace_back(x.id);
+  return out;
+}
 /** Buying what the town cannot make, and keeping machines alive */
 void supplies(State &s) {
   Economy &e = s.eco;
@@ -138,7 +144,7 @@ void supplies(State &s) {
   }
   if (s.projects.size() < 2 && s.mill.level < std::min(6, s.week / 120) && cash > 16000) order(s, action({{"t", "build"}, {"plan", "looms"}, {"bid", "solid"}}), "Ordered: new looms for the mill");
   if (jobless(s) > population(s) * 0.04)
-    for (const char *k : {"appliances", "furniture", "cannery", "engines"})
+    for (const std::string &k : wishlist())
       if (courts(s, k, "free").ok && order(s, action({{"t", "invite"}, {"k", k}, {"pull", "free"}}), "Invited a firm")) break;
 }
 /** When money runs out, each side takes back what hurts least */

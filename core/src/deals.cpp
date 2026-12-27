@@ -1,5 +1,6 @@
 #include "deals.hpp"
 #include "firms.hpp"
+#include "goods.hpp"
 #include "ledger.hpp"
 #include "prices.hpp"
 #include <algorithm>
@@ -8,8 +9,6 @@ namespace commcap {
 namespace {
 constexpr double LIMIT_DEBT = -8000;
 constexpr std::array<Partner, 4> PARTNERS = {{{"maluwa", "Maluwa", "tariff", {"access", "bricks", ""}}, {"norrhaven", "Norrhaven", "tarGoods", {"cloth", "bricks", "access"}}, {"haelin", "Haelin", "tarGoods", {"bricks", "cloth", "access"}}, {"umbeya", "Umbeya", "tarFood", {"bricks", "cloth", "access"}}}};
-struct Load { const char *good; std::array<double, 3> sizes; };
-constexpr Load LOADS[] = {{"timber", {6, 12, 20}}, {"machines", {1, 2, 3}}, {"food", {120, 240, 400}}, {"bricks", {15, 30, 50}}, {"tea", {60, 120, 240}}};
 const Partner *partner(const std::string &k) { for (const auto &p : PARTNERS) if (k == p.id) return &p; return nullptr; }
 bool in(const std::vector<std::string> &v, const std::string &x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 const std::vector<std::string> &sells(const State &s, const std::string &who) {
@@ -20,8 +19,8 @@ double wall(const State &s, const std::string &who) {
   for (const auto &x : s.eco.walls) if (x.first == who) return x.second;
   throw std::runtime_error("unknown partner: " + who);
 }
-bool factoryGood(const std::string &g) { return g == "fish" || g == "furniture" || g == "engines" || g == "appliances"; }
-double amountOf(const std::string &offer) { return offer == "cloth" ? 60 : offer == "bricks" ? 28 : offer == "fish" ? 40 : offer == "furniture" ? 20 : offer == "engines" ? 8 : offer == "appliances" ? 30 : 0; }
+bool factoryGood(const std::string &g) { const Good *x = findGood(g); return x && x->store != 0; }
+double amountOf(const std::string &offer) { const Good *x = findGood(offer); return x ? x->offer : 0; }
 /** What the partner gains from the offer itself, and why that may not be enough */
 void weighOffer(const State &s, const std::string &who, const std::string &offer, const std::string &good, double &gain, std::string &why) {
   const Mill &m = s.mill;
@@ -72,12 +71,12 @@ double shipCost(const Deal &d, double n) { return jsRound(n * d.price * (d.offer
 double deliver(State &s, const Deal &d) {
   Economy &e = s.eco;
   const std::string &g = d.give;
-  const double n = std::min(d.amount, std::max(0.0, e.goods.at(g) - (g == "bricks" ? 20 : 0))), passes = 1 - wall(s, d.who) / 100;
+  const double n = std::min(d.amount, std::max(0.0, stocked(s, g, "harbour") - (g == "bricks" && !s.stores ? 20 : 0))), passes = 1 - wall(s, d.who) / 100;
   double &trust = e.trust.at(d.who);
   if (n != 0) {
     const auto own = e.own.find(g);
     const double ours = std::max(0.0, n - (e.goods.at(g) - (own == e.own.end() ? 0 : own->second)));
-    use(s, g, n);
+    use(s, g, n, "harbour");
     if (ours != 0) {
       own->second -= ours;
       pay(s, "abroad", "state", ours * passes * basePrice(g) * edge(s, g), "Goods sold");
@@ -109,8 +108,8 @@ double promisedFx(const State &s) {
 bool isPartner(const std::string &who) { return partner(who); }
 bool isOffer(const std::string &o) { return o == "access30" || o == "access10" || o == "premium" || amountOf(o) != 0; }
 bool isLoad(const std::string &g, double size) {
-  for (const auto &l : LOADS) if (g == l.good) return std::find(l.sizes.begin(), l.sizes.end(), size) != l.sizes.end();
-  return false;
+  const Good *x = findGood(g);
+  return x && size > 0 && std::find(x->loads.begin(), x->loads.end(), size) != x->loads.end();
 }
 std::string feels(const std::string &who) { return partner(who)->feels; }
 std::string partnerName(const std::string &who) { return partner(who)->name; }
@@ -123,7 +122,7 @@ Reply judge(const State &s, const std::string &who, double size, const std::stri
   const Economy &e = s.eco;
   const bool access = offer.rfind("access", 0) == 0;
   double big = 0;
-  for (const auto &l : LOADS) if (good == l.good) for (int i = 0; i < 3; i++) if (l.sizes[i] == size) big = i;
+  if (const Good *x = findGood(good)) for (int i = 0; i < 3; i++) if (x->loads[i] == size) big = i;
   if (!in(sells(s, who), good)) return {false, -99, std::string("We do not sell ") + goodName(good) + " now.", 0};
   if (s.plan() && access) return {false, -99, "Your shops belong to the state. There is no market to open.", 0};
   if (const auto shut = e.shut.find(who); shut != e.shut.end() && shut->second != 0) return {false, -99, "Our harbour is closed. Come back later.", 0};

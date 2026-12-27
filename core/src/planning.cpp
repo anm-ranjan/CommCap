@@ -18,28 +18,35 @@
 namespace commcap {
 namespace {
 using No = std::optional<std::string>;
-struct StateFirm { const char *id, *name, *good; double rate, room; }; // rate: units one worker makes in a week at normal effort
-constexpr StateFirm FIRMS[] = {
-    {"farm", "Collective farm", "food", 9, 110},        {"mill", "State weaving mill", "cloth", 5.5, 120},   {"kiln", "State brickworks", "bricks", 0.5, 86},
-    {"build", "State building firm", "", 0, 66},         {"port", "Harbour", "", 0, 60},                      {"shop", "State shops", "", 0, 60},
-    {"service", "Canteens, laundries and repairs", "", 0, 50}, {"cannery", "State cannery", "fish", 1, 0},    {"furniture", "State furniture works", "furniture", 0.5, 0},
-    {"engines", "State engine works", "engines", 0.25, 0}, {"appliances", "State household works", "appliances", 0.8, 0},
-};
-const char *const TARGETED[] = {"farm", "mill", "kiln", "cannery", "furniture", "engines", "appliances"};
+struct StateFirm { std::string id, name, good; double rate, room; }; // rate: units one worker makes in a week at normal effort. room: 0 for factories, which have halls
+std::string lower(std::string t) { for (auto &c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return t; }
+/** The old trades, and a state factory for every industry */
+const std::vector<StateFirm> &stateFirms() {
+  static const std::vector<StateFirm> all = [] {
+    std::vector<StateFirm> out = {{"farm", "Collective farm", "food", 9, 110}, {"mill", "State weaving mill", "cloth", 5.5, 120}, {"kiln", "State brickworks", "bricks", 0.5, 86}, {"build", "State building firm", "", 0, 66}, {"port", "Harbour", "", 0, 60}, {"shop", "State shops", "", 0, 60}, {"service", "Canteens, laundries and repairs", "", 0, 50}};
+    for (const auto &x : INDUSTRIES) out.push_back({x.id, "State " + lower(x.name), x.good, x.rate, 0});
+    return out;
+  }();
+  return all;
+}
+/** Those that make something and get a target */
+const std::vector<std::string> &makers() {
+  static const std::vector<std::string> all = [] { std::vector<std::string> out; for (const auto &f : stateFirms()) if (!f.good.empty()) out.push_back(f.id); return out; }();
+  return all;
+}
 struct Reform { const char *id, *name; double party; };
 constexpr Reform REFORMS[] = {{"plots", "allow private plots", 9}, {"shops", "allow small private shops", 11}, {"councils", "give workers a say", 8}, {"press", "open the press", 13}};
 const char *const NAMES[] = {"Oskar Lind", "Mirela Dorn", "Tomo Hale", "Vera Pasko", "Idris Kane", "Lena Moor", "Joao Brandt", "Sela Quist", "Anton Reeve", "Dalia Fenn"};
 constexpr int REPAIR_MACHINES = 2;
 constexpr double REPAIR_COST = 1500, PATCH = 1000;
 
-const StateFirm *find(const std::string &k) { for (const auto &f : FIRMS) if (k == f.id) return &f; return nullptr; }
-bool targeted(const std::string &k) { return std::find(std::begin(TARGETED), std::end(TARGETED), k) != std::end(TARGETED); }
+const StateFirm *find(const std::string &k) { for (const auto &f : stateFirms()) if (k == f.id) return &f; return nullptr; }
+bool targeted(const std::string &k) { return std::find(makers().begin(), makers().end(), k) != makers().end(); }
 double wear(const State &s, const std::string &k) { const auto w = s.facts.wear.find(k); return w == s.facts.wear.end() ? 100 : w->second; }
 bool jammed(const State &s, const std::string &k) { const auto j = s.facts.jam.find(k); return j != s.facts.jam.end() && j->second != 0; }
 double loomLevel(const State &s) { return (1 + 0.45 * s.mill.level * loomFit(s)) * s.mill.skill; }
 double take(State &s, const Group &g, double x, const char *why) { return pay(s, g.id, "state", std::min(s.eco.money.at(g.id), x), why); }
 double groupsMoney(const State &s) { double t = 0; for (const auto &g : s.groups) t += s.eco.money.at(g.id); return t; }
-std::string lower(std::string t) { for (auto &c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return t; }
 using Hands = std::vector<std::pair<std::string, double>>;
 
 /** What is made, and what the managers write down */
@@ -47,22 +54,24 @@ Numbers produce(State &s, const Hands &h) {
   Facts &f = s.facts;
   Planned &p = *s.planned;
   Numbers made;
-  for (const std::string k : TARGETED) {
+  for (const std::string &k : makers()) {
     if (!exists(s, k)) continue;
     const StateFirm &firm = *find(k);
+    const Industry *x0 = findIndustry(k);
     const bool dry = f.drought > 0;
-    const double w = std::min(crew(h, k), places(s, k)), level = (k == "farm" ? 1 : reading(s)) * (k == "mill" ? loomLevel(s) : k == "engines" ? engineFit(s) : 1), norm = w * firm.rate * level;
+    const double w = std::min(crew(h, k), places(s, k)), level = (k == "farm" ? 1 : reading(s)) * (k == "mill" ? loomLevel(s) : x0 && x0->skilled ? engineFit(s) : 1), norm = w * firm.rate * level;
     double x = norm * effort(s, k) * fit(s, k);
     if (k == "farm") x = x * (dry ? 0.5 : 1) + (f.reformed("plots") ? 95 * (dry ? 0.6 : 1) : 0);
     if (k == "kiln") x = std::min(x, f.linked() ? 60.0 : f.ferry2 ? 36.0 : 26.0);
-    if (const double timber = k == "furniture" ? std::ceil(w * 0.08) : 0; timber != 0) {
-      if (s.eco.goods.at("timber") < timber + 36) x /= 3;
-      else use(s, "timber", timber);
+    if (const std::string uses = x0 ? x0->uses : ""; !uses.empty() && w > 0) {
+      const double part = std::ceil(w * x0->each);
+      if (s.eco.goods.at(uses) < part + goodOf(uses).reserve) x /= 3;
+      else use(s, uses, part, k);
     }
     Report *last = p.report(k);
     const double got = x + (last ? last->rest : 0), all = std::floor(got);
     made[k] = all;
-    make(s, firm.good, all);
+    make(s, firm.good, all, k);
     const auto b = p.bosses.find(k);
     const double lie = f.reformed("press") ? 0.05 : clamp((1 - (b != p.bosses.end() ? b->second.honest : 0.6)) * (f.reformed("councils") ? 0.5 : 1), 0, 1);
     const double goal = norm * f.target.at(k) / 100, said = std::max(all, all + (goal - all) * lie);
@@ -77,7 +86,7 @@ void wearOut(State &s, const Hands &h) {
   Facts &f = s.facts;
   for (auto j = f.jam.begin(); j != f.jam.end();) j = --j->second <= 0 ? f.jam.erase(j) : std::next(j);
   double push = 0, people = 0;
-  for (const std::string k : TARGETED) {
+  for (const std::string &k : makers()) {
     if (!exists(s, k)) continue;
     const double t = f.target.at(k) / 100, w = f.wear[k] = clamp(wear(s, k) - 0.34 * t * t, 0, 100);
     if (!jammed(s, k) && w < 45 && next(s.rng) < (45 - w) / 45 * 0.06) {
@@ -98,7 +107,7 @@ Numbers hiddenTrade(State &s, double n, const Numbers &made, double loose) {
   Numbers gone;
   for (const auto &[g, price] : {std::pair{std::string("food"), 20.0}, {std::string("cloth"), 24.0}}) {
     const auto m = made.find(g == "food" ? "farm" : "mill");
-    const double lost = use(s, g, std::floor((m == made.end() ? 0 : m->second) * (0.02 + p.black * 0.12)));
+    const double lost = use(s, g, std::floor((m == made.end() ? 0 : m->second) * (0.02 + p.black * 0.12)), g == "food" ? "farm" : "mill");
     gone[g] = lost;
     if (lost == 0) continue;
     p.book[g] = clamp(p.book[g] + lost * (f.reformed("press") ? 0.1 : 0.7), 0, 4000);
@@ -120,6 +129,11 @@ double shops(State &s, double n, const Hands &h, const Numbers &gone, double loo
   for (const auto &g : s.groups) mouths += eats(g);
   const double wantCloth = jsRound(n * clamp(1.46 - cloth * 0.05, 0.4, 1.3) * (1 + loose * 0.5)), wantFood = jsRound(mouths * (1.06 - food * 0.008) * (1 + loose * 0.12)),
                staff = clamp(crew(h, "shop") / std::ceil(population(s) / 18.0) * (f.reformed("shops") ? 1.3 : 1), 0.4, 1);
+  if (s.stores) {
+    customers(s, "food", wantFood, [](const Who &w) { return w.eats; });
+    customers(s, "cloth", wantCloth, [](const Who &w) { return w.n; });
+    haul(s);
+  }
   double &store = s.eco.goods.at("cloth");
   if (s.eco.sell["cloth"]) { // what you promise abroad leaves before the shops open
     const double had = store;
@@ -128,8 +142,8 @@ double shops(State &s, double n, const Hands &h, const Numbers &gone, double loo
   }
   for (const std::string g : {"food", "cloth"}) {
     const bool eat = g == "food";
-    const double want = eat ? wantFood : wantCloth, price = eat ? food : cloth, got = use(s, g, std::min(std::ceil(want * staff), s.eco.goods.at(g))), left = s.eco.goods.at(g);
-    collect(s, "state", [&](const Who &w) { return got * price * (eat ? w.eats / mouths : w.n / n); }, eat ? "Food sold" : "Cloth sold");
+    const double want = eat ? wantFood : wantCloth, price = eat ? food : cloth, got = s.stores ? counter(s, g, staff) : use(s, g, std::min(std::ceil(want * staff), s.eco.goods.at(g))), left = s.eco.goods.at(g);
+    collect(s, "state", [&](const Who &w) { return (s.stores ? want * filled(s, *w.h, g) : got) * price * (eat ? w.eats / mouths : w.n / n); }, eat ? "Food sold" : "Cloth sold");
     double &queue = eat ? f.queueFood : f.queueCloth;
     queue += (clamp(1 - got / want, 0, 1) * (f.reformed("shops") ? 0.7 : 1) - queue) * 0.16;
     Json &shelf = s.rest["shelf"], row = Json::object();
@@ -174,7 +188,7 @@ void comforts(State &s, double n) {
       const double price = jsRound(basePrice(g) * 1.5);
       double purse = 0;
       for (const auto &w : everybody(s)) purse += std::max(0.0, w.money - w.n * 200);
-      const double sold = use(s, g, std::min({spare(s, g), std::ceil(last->made * home / 100), std::floor(purse * 0.04 / price)}));
+      const double sold = use(s, g, std::min({spare(s, g), std::ceil(last->made * home / 100), std::floor(purse * 0.04 / price)}), firm.k);
       if (sold != 0) collect(s, "state", [&](const Who &w) { return sold * price * std::max(0.0, w.money - w.n * 200) / purse; }, "Factory goods sold at home");
       all += sold * price;
       if (g == "appliances") f.sold = sold;
@@ -215,7 +229,7 @@ void household(State &s, double n, const Hands &h, double part) {
     take(s, g, g.n * 4.4, "Fees and services");
   }
   double workers = 0;
-  for (const std::string k : TARGETED) if (k != "farm" && exists(s, k)) workers += crew(h, k);
+  for (const std::string &k : makers()) if (k != "farm" && exists(s, k)) workers += crew(h, k);
   const double bill = n * 0.8 + f.rule("perks") * 9 + workers * 2.2, x = std::min(bill, std::max(bill * 0.4, *e.fx));
   pay(s, "state", "abroad", x, "Coal, medicine and other imports");
   f.cold += (1 - x / bill - f.cold) * 0.15;
@@ -244,7 +258,8 @@ void townWorks(State &s, const Hands &h, double part) {
   works(s);
   if (e.money.at("state") < 0) pay(s, "state", "abroad", -e.money.at("state") * 0.2 / YEAR, "Interest");
   loans(s);
-  for (const char *k : {"mill", "kiln", "farm", "shop", "port", "cannery", "furniture", "engines", "appliances"}) if (e.money.at(k) != 0) pay(s, k, "state", e.money.at(k), "Exports");
+  for (const char *k : {"mill", "kiln", "farm", "shop", "port"}) if (e.money.at(k) != 0) pay(s, k, "state", e.money.at(k), "Exports");
+  for (const auto &x : INDUSTRIES) if (e.money.at(x.id) != 0) pay(s, x.id, "state", e.money.at(x.id), "Exports");
   if (e.money.at("build") != 0) pay(s, "build", "abroad", e.money.at("build"));
 }
 /** The party watches two things: whether the plan is met on paper, and whether its own people live well */
@@ -253,8 +268,8 @@ void partyMood(State &s) {
   double met = 0, targets = 0;
   for (const auto &l : p.last) met += l.second.goal != 0 ? std::min(1.1, l.second.said / l.second.goal) : 1;
   met /= std::max<size_t>(1, p.last.size());
-  for (const char *k : TARGETED) targets += s.facts.target.at(k);
-  const double goal = clamp(12 + met * 30 + s.facts.rule("perks") * 0.22 + (approval(s) - 40) * 0.5 + (s.eco.money.at("state") > 0 ? 5 : -10) - static_cast<double>(s.facts.reforms.size()) * 3 + (targets / std::size(TARGETED) - 100) * 0.15 - std::min(12.0, p.printed / 8000), 0, 100);
+  for (const auto &k : makers()) targets += s.facts.target.at(k);
+  const double goal = clamp(12 + met * 30 + s.facts.rule("perks") * 0.22 + (approval(s) - 40) * 0.5 + (s.eco.money.at("state") > 0 ? 5 : -10) - static_cast<double>(s.facts.reforms.size()) * 3 + (targets / static_cast<double>(makers().size()) - 100) * 0.15 - std::min(12.0, p.printed / 8000), 0, 100);
   s.party += (goal - s.party) * 0.02;
   if (p.printed > 0) p.printed = std::max(0.0, p.printed - 120);
   if (s.facts.closed && s.week % 4 == 0) like(s, {}, -0.35);
@@ -393,8 +408,8 @@ No found(State &s, const std::string &k) {
   if (e.goods.at("machines") < 2 || e.goods.at("bricks") < 30) return "This needs 2 machines and 30 bricks in the yard.";
   if (e.money.at("state") < 12000) return "The town does not have 12,000 for this.";
   if (*e.fx < 6000) return "Half of this has to be paid in foreign money, and you have less than 6,000.";
-  use(s, "machines", 2);
-  use(s, "bricks", 30);
+  use(s, "machines", 2, *lot);
+  use(s, "bricks", 30, *lot);
   pay(s, "state", "abroad", 12000, "State factories");
   if (own) own->grow = 16;
   else {
@@ -450,7 +465,7 @@ Boss newBoss(State &s) {
 std::string liar(const State &s) {
   std::string worst;
   double most = 0;
-  for (const std::string k : TARGETED) {
+  for (const std::string &k : makers()) {
     const Report *l = const_cast<Planned &>(*s.planned).report(k);
     if (!l || !(l->said - l->made > l->goal * 0.12) || !s.planned->bosses.count(k)) continue;
     if (const double x = l->said / l->goal; worst.empty() || x > most) worst = k, most = x;
@@ -505,7 +520,7 @@ void stepPlan(State &s) {
   const double bricks = std::max(0.0, e.goods.at("bricks") - 170);
   p.bricksOut += (bricks - p.bricksOut) * 0.1;
   if (bricks != 0) {
-    use(s, "bricks", bricks);
+    use(s, "bricks", bricks, "harbour");
     pay(s, "abroad", "state", bricks * jsRound(80 * clamp(1.3 - p.bricksOut * 0.013, 0.3, 1)), "Bricks sold abroad"); // many bricks at once lower their price
     ships += bricks;
   }

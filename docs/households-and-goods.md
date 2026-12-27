@@ -1,6 +1,6 @@
 # Households and goods as data
 
-The design for stage 4, approved by Tommie on 27 December 2026. Steps 1 to 4 of the order of work are built in C++, and step 5 is next. Numbers marked "today" come from the game. All others are first guesses.
+The design for stage 4, approved by Tommie on 27 December 2026. Steps 1 to 5 of the order of work are built in C++, and step 6 is next. Numbers marked "today" come from the game. All others are first guesses.
 
 ## What changes for the player
 
@@ -75,7 +75,7 @@ This only holds if totals for the whole town are counted once a week. Today ever
 2. Split the groups into households. Test: all totals match the groups they came from. **Done.**
 3. Give each household a home, a job and a way to work. **Done.**
 4. Calculate needs for each household, and let the vote follow. **Done.** How many people work in each trade is still decided for the twelve groups.
-5. Move goods and firms into tables, with stocks in real places.
+5. Move goods and firms into tables, with stocks in real places. **Done.**
 6. Connect the screens. **This is the next version you can play.**
 
 ## How a household lives since step 4
@@ -88,6 +88,19 @@ Tommie agreed on 27 December to the 12 and 24 weeks for losing a home, and to th
 - **Unfair fortunes** are felt from a gap of 0.15. The old limit of 0.3 was never reached.
 - **Families without children** care less about schools (40%).
 - **The vote** counts households one by one. What a group feels is the average of its households.
+
+## How goods move since step 5
+
+All numbers here are Claude's guesses.
+
+- **Tables:** every good and every factory is one row in `core/src/goods.cpp`. In a trial, a paper mill and its paper needed two rows and no other code. A new good still needs its place on the screens, and any special trouble needs code.
+- **Places:** grain lies at the farms, bricks at the kiln, cloth at the mill, factory goods at the works, imports at the harbour. A shop sells only what lies in it, and each household buys in the nearest shop. Partners and ships take only what lies at the harbour.
+- **Carts** move everything once a week. A trip costs time for loading, for the road and for the ferry. Bad roads slow the carts by up to 100%, paved streets speed them up. The ferry costs most.
+- **Shares:** if there are too few carts, up to 70% of their time goes to bread and the rest is shared. Nothing stops completely.
+- **Who drives:** on the capitalist side carters come within weeks when goods wait, and leave slowly. On the communist side three people at the harbour keep one cart going, so whoever empties the harbour empties the shops. A strike at the port would halve the carts, but so far no event starts one.
+- **An empty shop** is a reason of its own when the goods lie elsewhere in town. The answers are the bridge, a second ferry, better roads, people for the harbour, or settling the strike.
+- **Private shops order cloth from abroad** when their shelves run empty. The group rules let them run out without telling anyone.
+- **Not modelled:** carters are not paid, and materials reach building sites at once. They only use up cart time.
 
 ## Decided by Tommie on 27 December
 

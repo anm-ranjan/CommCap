@@ -10,13 +10,8 @@ namespace commcap {
 namespace {
 constexpr int HALLS = 4;
 constexpr double START = 55, BUILD = 61, WARN = 34, SHRINK = 24, LEAVE = 15; // steps on the scale from 0 to 100
-constexpr Industry INDUSTRIES[] = {
-    {"cannery", "Cannery", "Reefline Foods", "fish", 26, 43, 1, 0, false, {"harbour", "quarry"}},
-    {"furniture", "Furniture works", "Alder and Pike", "furniture", 22, 47, 0.5, 0.08, false, {"quarry", "harbour"}},
-    {"engines", "Engine works", "Corvane Engines", "engines", 20, 56, 0.25, 0, true, {"quarry", "harbour"}},
-    {"appliances", "Household works", "Lumen and Hart", "appliances", 22, 50, 0.8, 0, false, {"harbour", "quarry"}},
-};
 const Industry &industryOf(const Firm &f) { return *findIndustry(f.k); }
+std::string sentence(std::string t) { t[0] = static_cast<char>(t[0] - 'a' + 'A'); return t; }
 std::string lower(std::string t) { t[0] = static_cast<char>(t[0] - 'A' + 'a'); return t; } // only the first word has a capital
 struct Weighing {
   std::vector<Weight> list;
@@ -99,7 +94,7 @@ void close(State &s, Firm &f, const Industry &x) {
   l.up.reset();
   pay(s, f.k, "abroad", e.money.at(f.k));
   f.gone = true;
-  use(s, x.good, e.goods.at(x.good) - e.own.at(x.good));
+  use(s, x.good, e.goods.at(x.good) - e.own.at(x.good), f.lot);
   e.burnt[f.k] = s.week + 96;
   for (auto &g : s.groups) g.firm = 0;
   say(s, "The " + lower(x.name) + " has closed its gates. " + std::to_string(f.hands) + " households lose their work.", "bad");
@@ -117,10 +112,11 @@ double workWeek(State &s, Firm &f) {
     say(s, "The " + n + " has opened its " + NTH[f.size - 1] + " hall.", "good");
   }
   plans(s, f, x);
-  const double timber = x.timber != 0 ? std::ceil(f.want * x.timber) : 0;
-  if (timber != 0 && e.goods.at("timber") < timber + 36) { // building sites come first
+  const std::string uses = x.uses;
+  const double part = uses.empty() ? 0 : std::ceil(f.want * x.each), kept = uses.empty() ? 0 : goodOf(uses).reserve;
+  if (part != 0 && e.goods.at(uses) < part + kept) { // building sites come first
     f.want = floorInt(f.want / 3.0);
-    tell(s, "dry" + f.k, "The " + n + " gets too little timber and stands almost still. The building sites are served first.", "bad", {}, 30);
+    tell(s, "dry" + f.k, "The " + n + " gets too little " + goodName(uses) + " and stands almost still. The building sites are served first.", "bad", {}, 30);
   }
   std::vector<int> hired;
   for (auto &g : s.groups) {
@@ -132,7 +128,7 @@ double workWeek(State &s, Firm &f) {
   // Output goes to partners first (see ships), the rest to the open market or into the warehouse
   const double got = f.hands * x.rate * reading(s) * (f.k == "engines" ? engineFit(s) : 1) + f.rest, made = std::floor(got), all = full(x, f);
   f.rest = got - made;
-  if (made != 0) make(s, good, made);
+  if (made != 0) make(s, good, made, f.k);
   const bool poor = cash < f.hands * x.wage * 2;
   double out = e.sell[good] ? std::min(spare(s, good), all * x.rate * 1.5) : std::max(0.0, e.goods.at(good) - e.own.at(good) - all * x.rate * 16);
   if (!e.sell[good] && poor) {
@@ -140,9 +136,10 @@ double workWeek(State &s, Firm &f) {
     if (out != 0) tell(s, "must" + f.k, "The " + n + " had to sell part of its stock to pay wages.", "note", {}, 30);
   }
   exportSale(s, good, std::floor(out));
-  if (timber != 0 && f.hands) {
-    const double u = use(s, "timber", std::max(0.0, std::min(e.goods.at("timber") - 36, std::ceil(f.hands * x.timber))));
-    pay(s, f.k, "state", std::min(cash, u * 70), "Timber sold");
+  if (part != 0 && f.hands) {
+    const double u = use(s, uses, std::max(0.0, std::min(e.goods.at(uses) - kept, std::ceil(f.hands * x.each))), f.lot);
+    const std::string sold = sentence(goodName(uses)) + " sold";
+    pay(s, f.k, "state", std::min(cash, u * goodOf(uses).yard), sold.c_str());
   }
   // With households, the wage goes to those who really work here
   std::vector<double> crew(hired.begin(), hired.end());
@@ -152,11 +149,11 @@ double workWeek(State &s, Firm &f) {
     for (const auto &h : s.houses->list) if (h.job == Job::Factory && h.work == f.k) for (size_t i = 0; i < here.size(); i++) if (s.groups[i].id == h.group) here[i]++, all++;
     if (all > 0) for (size_t i = 0; i < here.size(); i++) crew[i] = f.hands * here[i] / all;
   }
-  const double due = f.hands * x.wage, part = s.houses && due > 0 ? std::min(1.0, std::max(0.0, cash) / due) : 1; // a short purse is shared fairly
-  for (size_t i = 0; i < s.groups.size(); i++) if (crew[i] != 0) wages(s, f.k, s.groups[i], crew[i] * part, x.wage, By::Factory);
+  const double due = f.hands * x.wage, fair = s.houses && due > 0 ? std::min(1.0, std::max(0.0, cash) / due) : 1; // a short purse is shared fairly
+  for (size_t i = 0; i < s.groups.size(); i++) if (crew[i] != 0) wages(s, f.k, s.groups[i], crew[i] * fair, x.wage, By::Factory);
   const double ships = jsRound(f.hands / 2.0);
   if (f.k == "engines" && s.week % 12 == 0 && f.hands > 8 && e.goods.at("machines") < 8 && e.money.at("state") > 2000) {
-    make(s, "machines", 1);
+    make(s, "machines", 1, f.k);
     pay(s, "state", "engines", 450, "Machines from the engine works");
   }
   // Help from the town is there to pay wages. It is not paid out as profit in the week after.
@@ -193,7 +190,6 @@ double workWeek(State &s, Firm &f) {
 }
 } // namespace
 
-const Industry *findIndustry(const std::string &id) { for (const auto &x : INDUSTRIES) if (id == x.id) return &x; return nullptr; }
 int jobless(const State &s) { int n = 0; for (const auto &g : s.groups) n += g.out; return n; }
 
 Place place(const State &s, const Industry &x) {
@@ -207,7 +203,7 @@ Place place(const State &s, const Industry &x) {
   p.v += 8 * std::min(1.0, std::max(0.0, free) / 30) + 60 * ideas(s);
   if (x.skilled && lack > 0) no(20 + std::min(20.0, lack * 2), "We need trained fitters, and yours are all busy. Train about " + whole(std::ceil(lack)) + " more, then we talk.");
   const auto &deals = s.eco.deals;
-  if (x.timber != 0 && s.eco.goods.at("timber") < 40 && !std::any_of(deals.begin(), deals.end(), [](const Deal &d) { return d.good == "timber"; })) no(24, "Furniture without a regular supply of timber? Sign a timber deal first.");
+  if (std::string(x.uses) == "timber" && s.eco.goods.at("timber") < 40 && !std::any_of(deals.begin(), deals.end(), [](const Deal &d) { return d.good == "timber"; })) no(24, "Furniture without a regular supply of timber? Sign a timber deal first.");
   if (f.rule("tariff") > 45) no(9, "With a tariff that high, other countries tax everything we would ship from here.");
   if (f.rule("tax") > 24) no(6, "Your taxes are high. Good people will not move here.");
   if (f.rule("duty") > 10) no((f.rule("duty") - 10) * 0.8, "Your export duty eats our profit.");

@@ -1,4 +1,5 @@
 #include "ledger.hpp"
+#include "goods.hpp"
 #include <algorithm>
 #include <cstring>
 
@@ -36,14 +37,17 @@ double pay(State &s, const std::string &from, const std::string &to, double amou
   if (s.houses && a != 0) spread(s, from, -a, weight);
   return a;
 }
-void make(State &s, const std::string &g, double n) { s.eco.goods.at(g) += n; s.eco.made.at(g) += n; }
-double use(State &s, const std::string &g, double n) {
+void make(State &s, const std::string &g, double n, const Spot &at) { s.eco.goods.at(g) += n; s.eco.made.at(g) += n; land(s, g, n, at); }
+static double take(State &s, const std::string &g, double n, const Spot *near) {
   double &have = s.eco.goods.at(g);
   const double k = std::min(n, have);
   have -= k;
   s.eco.used.at(g) += k;
+  fetch(s, g, k, near);
   return k;
 }
+double use(State &s, const std::string &g, double n) { return take(s, g, n, nullptr); }
+double use(State &s, const std::string &g, double n, const Spot &near) { return take(s, g, n, &near); }
 void tell(State &s, const std::string &key, const std::string &text, const std::string &tone, std::optional<std::string> id, int gap) {
   double &last = s.eco.told[key];
   if (last != 0 && s.week - last < gap) return;
@@ -58,9 +62,5 @@ std::string thousands(double v) {
   for (int i = static_cast<int>(t.size()) - 3; i > (v < 0 ? 1 : 0); i -= 3) t.insert(i, ",");
   return t;
 }
-const char *goodName(const std::string &g) {
-  static const std::pair<const char *, const char *> NAMES[] = {{"food", "food"}, {"timber", "timber"}, {"bricks", "bricks"}, {"cloth", "cloth"}, {"machines", "machines"}, {"fish", "tinned fish"}, {"furniture", "furniture"}, {"engines", "engines"}, {"appliances", "household machines"}, {"tea", "tea"}};
-  for (const auto &x : NAMES) if (g == x.first) return x.second;
-  throw std::runtime_error("unknown good: " + g);
-}
+const char *goodName(const std::string &g) { return goodOf(g).name; }
 } // namespace commcap

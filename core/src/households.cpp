@@ -181,6 +181,7 @@ void split(State &s) {
   }
   follow(s);
   average(s);
+  stock(s);
 }
 void follow(State &s) {
   if (!s.houses) return;
@@ -204,6 +205,7 @@ void olderKids(State &s) {
 }
 std::vector<std::string> mismatches(const State &s) {
   std::vector<std::string> out = misplaced(s);
+  for (auto &x : misplacedGoods(s)) out.push_back(std::move(x));
   if (!s.houses) return out;
   const auto same = [&](const std::string &what, double have, double want) { if (have != want) out.push_back(what + ": " + whole(have) + " instead of " + whole(want)); };
   int basic = 0, trade = 0, degree = 0;

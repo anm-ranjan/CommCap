@@ -1,16 +1,11 @@
 #include "prices.hpp"
+#include "goods.hpp"
 #include "ledger.hpp"
 #include "wants.hpp"
 #include <algorithm>
 
 namespace commcap {
 namespace {
-/** What the town can sell abroad. base: the usual world price. norm: a normal week's output. */
-struct Product { const char *good, *by; double base, norm; };
-constexpr Product PRODUCTS[] = {{"cloth", "mill", 6.3, 40}, {"fish", "cannery", 62, 26}, {"furniture", "furniture", 148, 11}, {"engines", "engines", 368, 5}, {"appliances", "appliances", 96, 17}};
-/** The open market. heat: how much each unit drives the price up. world: follows the world price of the day. */
-struct Open { const char *good; double price, heat; bool world; };
-constexpr Open OPEN[] = {{"timber", 126, 0.007, false}, {"machines", 980, 0.04, false}, {"bricks", 140, 0.005, false}, {"fish", 78, 0.004, true}, {"furniture", 185, 0.008, true}, {"engines", 460, 0.02, true}, {"appliances", 120, 0.006, true}, {"tea", 22, 0.0015, false}, {"cloth", 9, 0.0008, true}};
 /** What each partner can make, in the order it learns to, and the price of one unit. feels: the tariff of yours that hurts it. */
 struct Partner { const char *id, *name, *feels; std::vector<std::pair<std::string, double>> can; };
 const Partner PARTNERS[] = {
@@ -19,8 +14,8 @@ const Partner PARTNERS[] = {
     {"haelin", "Haelin", "tarGoods", {{"machines", 620}, {"timber", 92}, {"bricks", 110}}},
     {"umbeya", "Umbeya", "tarFood", {{"food", 7}, {"tea", 14}, {"timber", 78}, {"machines", 760}}},
 };
-template <class T> const T *look(const T *from, const T *to, const std::string &k) { for (; from != to; from++) if (k == from->good) return from; return nullptr; }
-const Product *product(const std::string &g) { return look(std::begin(PRODUCTS), std::end(PRODUCTS), g); }
+/** The row of a good the world buys here */
+const Good *product(const std::string &g) { const Good *x = findGood(g); return x && x->base != 0 ? x : nullptr; }
 const Partner &partner(const std::string &k) {
   for (const auto &p : PARTNERS) if (k == p.id) return p;
   throw std::runtime_error("unknown partner: " + k);
@@ -31,8 +26,8 @@ WorldPrice &price(State &s, const std::string &g) {
 }
 const WorldPrice &price(const State &s, const std::string &g) { return price(const_cast<State &>(s), g); }
 const Firm *maker(const State &s, const std::string &g) {
-  const Product *p = product(g);
-  if (p) for (const auto &f : s.firms) if (f.k == p->by) return &f;
+  const Good *p = product(g);
+  if (p) for (const auto &f : s.firms) if (f.k == p->maker) return &f;
   return nullptr;
 }
 template <class V, class T> bool has(const V &v, const T &x) { return std::find(v.begin(), v.end(), x) != v.end(); }
@@ -48,24 +43,24 @@ double edge(const State &s, const std::string &g) {
 }
 double priceNow(const State &s, const std::string &g) { return price(s, g).d; }
 double basePrice(const std::string &g) { return product(g)->base; }
-std::string makerOf(const std::string &g) { return product(g)->by; }
+std::string makerOf(const std::string &g) { return product(g)->maker; }
 void exportDuty(State &s, const std::string &by, double value) { pay(s, by, "state", std::min(s.eco.money.at(by), (value * s.facts.rule("duty")) / 100), "Export duty"); }
-bool isOpen(const std::string &g) { return look(std::begin(OPEN), std::end(OPEN), g); }
+bool isOpen(const std::string &g) { const Good *x = findGood(g); return x && x->open != 0; }
 void bought(State &s, const std::string &g, double n) {
-  const Open &o = *look(std::begin(OPEN), std::end(OPEN), g);
+  const Good &o = goodOf(g);
   double &h = s.eco.heat.at(g);
   h = std::min(2.5, h * (1 + o.heat * n));
   if (o.world) { double &d = price(s, g).d; d = std::min(1.7, d + (0.01 * n) / product(g)->norm); } // a buyer lifts a weak price a little
 }
 void sold(State &s, const std::string &g, double n) {
-  const Open &o = *look(std::begin(OPEN), std::end(OPEN), g);
+  const Good &o = goodOf(g);
   double &h = s.eco.heat.at(g);
   if (o.world) { double &d = price(s, g).d; d = std::max(0.4, d - (0.01 * n) / product(g)->norm); }
   else h = std::max(0.5, h * (1 - std::min(0.4, o.heat * n)));
 }
 double quickPrice(const State &s, const std::string &g, double n) {
-  const Open &o = *look(std::begin(OPEN), std::end(OPEN), g);
-  return o.price * s.eco.heat.at(g) * (1 - (o.heat * std::min(n, 60.0)) / 2);
+  const Good &o = goodOf(g);
+  return o.open * s.eco.heat.at(g) * (1 - (o.heat * std::min(n, 60.0)) / 2);
 }
 
 void worldPrices(State &s) {
@@ -97,33 +92,34 @@ double worldPrice(const State &s, const std::string &g) {
   // A plan that counts pieces gets pieces. Buyers abroad pay less for them.
   return product(g)->base * price(s, g).d * (g == "cloth" ? s.eco.world : edge(s, g)) * (s.plan() ? (s.facts.reformed("councils") ? 0.8 : 0.65) : 1);
 }
-double exportSale(State &s, const std::string &g, double n) {
+double exportSale(State &s, const std::string &g, double n, bool fetched) {
+  if (s.stores && !fetched) n = std::min(n, stocked(s, g, "harbour")); // a ship takes what lies on the quay
   if (n < 1 || s.facts.quarantine) return 0;
-  const Product &p = *product(g);
-  const double w = n / p.norm, k = use(s, g, n), v = jsRound(k * worldPrice(s, g));
-  pay(s, "abroad", p.by, v);
-  exportDuty(s, p.by, v);
+  const Good &p = *product(g);
+  const double w = n / p.norm, k = use(s, g, n, "harbour"), v = jsRound(k * worldPrice(s, g));
+  pay(s, "abroad", p.maker, v);
+  exportDuty(s, p.maker, v);
   double &d = price(s, g).d;
   d = std::max(0.4, d - 0.004 * w - 0.005 * std::max(0.0, w - 2));
   return k * (g == "cloth" ? 0.4 : 1);
 }
 double openPrice(const State &s, const std::string &g, double n) {
-  const Open &o = *look(std::begin(OPEN), std::end(OPEN), g);
-  const double p = o.price * (o.world ? price(s, g).d : 1) * s.eco.heat.at(g) * (1 + (o.heat * n) / 2);
+  const Good &o = goodOf(g);
+  const double p = o.open * (o.world ? price(s, g).d : 1) * s.eco.heat.at(g) * (1 + (o.heat * n) / 2);
   return p < 20 ? jsRound(p * 10) / 10 : jsRound(p);
 }
 void market(State &s) {
   Economy &e = s.eco;
-  for (const auto &o : OPEN) {
-    double &h = e.heat.at(o.good);
+  for (const auto &o : GOODS) {
+    if (o.open == 0) continue;
+    double &h = e.heat.at(o.id);
     h += (1 - h) * 0.03;
   }
   if (s.facts.quarantine) return; // no ship may land
   for (const auto &o : e.orders) {
     if (s.week < o.w) continue;
     make(s, o.g, o.n);
-    const bool store = o.g == "fish" || o.g == "furniture" || o.g == "engines" || o.g == "appliances";
-    if (store && !s.plan()) e.own.at(o.g) += o.n; // the town's own goods never mix with the factory's
+    if (goodOf(o.g).store != 0 && !s.plan()) e.own.at(o.g) += o.n; // the town's own goods never mix with the factory's
     say(s, "A ship has brought " + std::to_string(o.n) + " " + (o.n == 1 && o.g == "machines" ? "machine" : goodName(o.g)) + " from the open market.", "good");
   }
   e.orders.erase(std::remove_if(e.orders.begin(), e.orders.end(), [&](const Order &o) { return s.week >= o.w; }), e.orders.end());
@@ -174,7 +170,7 @@ void develop(State &s) {
   }
   auto &likes = e.likes.at(k);
   std::vector<std::string> other;
-  for (const char *g : {"fish", "furniture", "engines", "appliances"}) if (!has(likes, std::string(g))) other.emplace_back(g);
+  for (const auto &g : GOODS) if (g.store != 0 && !has(likes, std::string(g.id))) other.emplace_back(g.id);
   if (other.empty()) { next(s.rng); return; }
   const std::string g = pick(s, other), lost = likes.front();
   likes.erase(likes.begin());
@@ -190,22 +186,20 @@ double homeMarket(State &s) {
   // Richer and better schooled families spend less of it on fish, and more on furniture and motors
   for (const auto &w : everybody(s)) stands += standing(s, w) * w.n;
   const double up = clamp((stands / population(s) - 0.55) / 0.7, 0, 1);
-  ships += sellHome(s, "fish", purse * (0.45 - 0.2 * up));
-  ships += sellHome(s, "furniture", purse * (0.35 + 0.05 * up));
-  ships += sellHome(s, "engines", purse * (0.2 + 0.15 * up));
+  for (const auto &g : GOODS) if (g.home != 0) ships += sellHome(s, g.id, purse * (g.home + g.homeUp * up));
   return ships;
 }
 /** Shops buy from your factory or from the ships, whichever is cheaper after your tariff. Cars only come by ship. */
 double sellHome(State &s, const std::string &g, double cash) {
   Economy &e = s.eco;
-  const Product *p = product(g);
+  const Good *p = product(g);
   const Firm *f = maker(s, g);
   const bool here = f && f->hands > 0;
   const double t = s.facts.rule("tarGoods") / 100, base = p ? p->base : 900, sea = base * 0.82 * (1 + t), ours = base * 0.98, m = ours / sea, q = m * m * m * m, part = here ? q / (1 + q) : 1;
-  const double w = here ? e.home[g] + cash * (1 - part) / ours : 0, k = p ? use(s, g, std::min(std::floor(w), e.goods.at(g) - (e.own.count(g) ? e.own.at(g) : 0))) : 0;
+  const double w = here ? e.home[g] + cash * (1 - part) / ours : 0, k = p ? use(s, g, std::min(std::floor(w), e.goods.at(g) - (e.own.count(g) ? e.own.at(g) : 0)), p->maker) : 0;
   if (p) e.home[g] = here ? std::min(3.0, w - k) : 0;
   if (const double v = jsRound(k * ours); v != 0) {
-    pay(s, "shop", p->by, std::min(e.money.at("shop"), v));
+    pay(s, "shop", p->maker, std::min(e.money.at("shop"), v));
     e.home["own"] += v;
   }
   const double from = cash * part * 0.85;

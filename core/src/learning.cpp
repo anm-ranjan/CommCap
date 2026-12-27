@@ -1,4 +1,5 @@
 #include "learning.hpp"
+#include "goods.hpp"
 #include "people.hpp"
 #include <algorithm>
 
@@ -11,9 +12,6 @@ const std::array<std::string, 8> SHOPS = {"a workshop for ship instruments", "a 
 
 /** What a budget buys. Above 100% it still helps, but less. */
 double buys(double p) { return p <= 100 ? p / 100 : 1 + (p - 100) * 0.002; }
-double needsTrained(const std::string &firm) {
-  return firm == "engines" ? 0.6 : firm == "furniture" ? 0.25 : firm == "cannery" ? 0.1 : firm == "appliances" ? 0.35 : throw std::runtime_error("unknown firm: " + firm);
-}
 constexpr double Schooling::*KINDS[] = {&Schooling::basic, &Schooling::trade, &Schooling::high};
 } // namespace
 
@@ -35,7 +33,7 @@ Bills bills(const State &s) {
 }
 double wanted(const State &s) {
   double hands = 0;
-  for (const auto &f : s.firms) hands += f.hands * needsTrained(f.k);
+  for (const auto &f : s.firms) hands += f.hands * findIndustry(f.k)->trained;
   return 10 + (s.mill.level * 11 * s.mill.jobs) / 82 + hands;
 }
 int shopRoom(const State &s) {

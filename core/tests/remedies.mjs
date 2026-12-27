@@ -5,16 +5,20 @@ process.env.COMMCAP_CORE = how;
 const { ask } = await import('./player/core.mjs'), js = f => import(new URL('../../commcap-town/js/' + f, import.meta.url).href);
 const R = await js('rules.js'), { makeTown, roadMap } = await js('town.js'), { SEEDS } = await js('seeds.js');
 let dice = 3 + +first; const roll = n => (dice = (Math.imul(dice, 1103515245) + 12345) >>> 0, Math.floor((dice / 4294967296) * n)), one = (...l) => l[roll(l.length)];
-const seen = {}, stuck = {}, example = {}, helped = {}; let asked = 0, slow = 0, times = 0, checked = 0; const wrong = [];
+const seen = {}, stuck = {}, example = {}, helped = {}; let asked = 0, slow = 0, times = 0, checked = 0, empty = 0; const wrong = [];
 /** Reasons must fit the life of the household: its work, its home, and the minutes to the nearest clinic, school and park */
 function truth(S, who, needs, where) {
   const stands = k => S.lots.filter(l => l.on && l.kind === k), KINDS = { wayclinic: 'clinic', wayschool: 'school', waypark: 'park' }, homes = who.filter(h => h.home != null), calls = [];
   for (const h of homes) for (const why in KINDS) for (const l of stands(KINDS[why])) calls.push({ fn: 'ways', from: h.home, to: l.id });
   const all = ask(S, calls).results; let at = 0; const near = new Map(homes.map(h => [h, Object.fromEntries(Object.entries(KINDS).map(([why, k]) => { const n = stands(k).length, m = all.slice(at, (at += n)).map(r => r[3]); return [why, n ? Math.min(...m) : 0]; }))]));
+  const mine = ask(S, [{ fn: 'stores' }]).results[0].shops, EACH = { food: 120, cloth: 75, tea: 25 };
   who.forEach((h, i) => {
     checked++; const parts = needs[i].list.flatMap(n => n.parts), has = w => parts.find(p => p.why === w), is = (w, yes) => !!has(w) !== !!yes && wrong.push(`${where} household ${h.id} (${h.group} ${h.job}): ${w} is ${yes ? 'missing' : 'not true'}`), rich = h.group === 'yara';
     if (S.side === 'market' && !rich && h.group !== 'tomas') is('idle', h.job === 'idle');
     if (!rich) { is('tents', h.camp); is('evicted', h.home == null && !h.camp && h.barred); is('nohome', h.home == null && !h.camp && !h.barred); }
+    // An empty shop is felt by those who buy there, and only as far as it is empty
+    const q = S.stores.list.find(x => x.lot === mine[S.households.list.findIndex(x => x.id === h.id)])?.shelves || {}, short = Object.keys(EACH).reduce((a, g) => a + EACH[g] * (q[g] ? (S.side === 'plan' ? q[g].late : q[g].lack) : 0), 0) * (rich ? 0.25 : 1), felt = has('emptyshop')?.loss || 0;
+    if (Math.abs(short - felt) > 1e-6 && short > 0.5) wrong.push(`${where} household ${h.id}: an empty shop costs ${felt} instead of ${short}`); if (felt) empty++;
     if (h.home == null) return;
     const m = near.get(h), pupil = h.kids.some(a => a >= 6 && a < 14);
     for (const w in KINDS) { const p = has(w); if (p && p.v.min !== Math.round(m[w])) wrong.push(`${where} household ${h.id}: ${w} says ${p.v.min} minutes, and it is ${m[w]}`); if (m[w] > 5 && (w !== 'wayschool' || pupil) && (w !== 'waypark' || !rich)) is(w, true); if (m[w] <= 3 || (w === 'wayschool' && !pupil)) is(w, false); }
@@ -51,7 +55,7 @@ for (const side of ['market', 'plan']) for (const seed of SEEDS.slice(+first, +f
   }
 }
 const n = Object.values(stuck).reduce((a, b) => a + b, 0);
-console.log(`${n || wrong.length ? 'FAIL' : 'ok  '} ${how}: ${checked} households felt the truth except for ${wrong.length} reasons, ${asked} needs of single households, ${n} without a remedy, ${(slow / times).toFixed(1)} ms for each list`, JSON.stringify({ stuck, seen, helped }));
+console.log(`${n || wrong.length ? 'FAIL' : 'ok  '} ${how}: ${checked} households felt the truth except for ${wrong.length} reasons, ${empty} of them have an empty shop, ${asked} needs of single households, ${n} without a remedy, ${(slow / times).toFixed(1)} ms for each list`, JSON.stringify({ stuck, seen, helped }));
 for (const k in example) console.log('    ', k, example[k].slice(0, 400));
 for (const w of wrong.slice(0, 6)) console.log('    ', w);
 process.exit(n || wrong.length ? 1 : 0);

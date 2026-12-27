@@ -140,8 +140,11 @@ void planNeeds(State &s, const Who &g, const Town &town, Losses &L, double net) 
     L(Rest, "noservice", std::max(0.0, 1 - service / (population(s) * 0.055)) * 16);
   }
   const double own = owner ? 0.25 : 1, food = f.rule("foodPrice"), cloth = f.rule("clothPrice"), rent = f.rule("rentPrice"), perks = f.rule("perks"); // officials have special shops
-  L(Cost, "queuefood", f.queueFood * 120 * own, [&] { return facts({{"q", jsRound(f.queueFood * 100)}}); });
-  L(Cost, "queuecloth", f.queueCloth * 75 * own, [&] { return facts({{"q", jsRound(f.queueCloth * 100)}}); });
+  // Everybody queues at the own shop. What only the carts are to blame for is felt as an empty shop.
+  const auto queue = [&](const char *good, double all) { const Shelf *q = g.h ? shelfOf(s, *g.h, good) : nullptr; return q ? q->lack - q->late : all; };
+  const double bread = queue("food", f.queueFood), clothes = queue("cloth", f.queueCloth);
+  L(Cost, "queuefood", bread * 120 * own, [&] { return facts({{"q", jsRound(bread * 100)}}); });
+  L(Cost, "queuecloth", clothes * 75 * own, [&] { return facts({{"q", jsRound(clothes * 100)}}); });
   L(Cost, "food", std::max(0.0, food * g.eats / g.n / net - 0.2) * 210, [&] { return facts({{"price", food}, {"set", 1}}); });
   if (!owner) L(Cost, "rentup", std::max(0.0, rent - 5) * 7, [&] { return facts({{"rent", rent}}); });
   L(Cost, "cloth", std::max(0.0, cloth / net - 0.24) * 170, [&] { return facts({{"price", cloth}, {"set", 1}}); });
@@ -240,6 +243,19 @@ void reach(const State &s, Town &town, const Who &w, Losses &L) {
   if (std::any_of(w.h->kids.begin(), w.h->kids.end(), [](int age) { return age >= 6 && age < 14; })) way("wayschool", x.school, TO_SCHOOL);
   if (!w.owner()) way("waypark", x.park, TO_PARK);
 }
+/** Goods that lie in town, but not in the own shop. On the capitalist side also what is missing altogether: there it shows as empty shelves, not as a queue. */
+void shelves(const State &s, const Who &w, Losses &L) {
+  double loss = 0, most = 0, short_ = 0;
+  const char *worst = "";
+  for (const auto &[good, each] : {std::pair{"food", 120.0}, {"cloth", 75.0}, {"tea", 25.0}}) {
+    const Shelf *q = shelfOf(s, *w.h, good);
+    if (!q) continue;
+    const double x = (s.plan() ? q->late : q->lack) * each;
+    loss += x;
+    if (x > most) most = x, worst = good, short_ = q->lack;
+  }
+  L(Cost, "emptyshop", loss * (w.owner() ? 0.25 : 1), [&] { return facts({{"good", worst}, {"short", jsRound(short_ * 100)}, {"cut", !s.facts.linked()}, {"roads", jsRound(s.facts.roads)}, {"carts", jsRound(carts(s))}, {"strain", jsRound(cartStrain(s) * 100)}}); });
+}
 /** What one household lacks at home. A home of its own, tents or nothing, and what it owes. */
 void housed(const State &s, const Who &w, Losses &L, double lacking, double living, double cap, double pays, double meal) {
   const Household &h = *w.h;
@@ -309,6 +325,7 @@ Feelings feel(State &s, Town &town, const Who &g, bool words = true) {
     if (!clinic && (kids || g.h)) learnNeeds(s, town, L);
   }
   if (f.fever != 0) L(Health, "fever", std::min(45.0, f.fever * 3));
+  if (g.h) shelves(s, g, L);
   if (g.h) reach(s, town, g, L);
   else if (cut) L(Reach, f.open ? "bridgeshut" : "ferry", (east ? 62 : 14) * (f.ferry2 ? 0.42 : 1), [&] { return facts({{"two", f.ferry2}}); });
   else if (!f.tram) L(Reach, "far", (east ? 18 : 9) * (1 - 0.6 * f.drive));

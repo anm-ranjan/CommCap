@@ -2,6 +2,7 @@
 #include "bank.hpp"
 #include "deals.hpp"
 #include "firms.hpp"
+#include "goods.hpp"
 #include "ledger.hpp"
 #include "loans.hpp"
 #include "planning.hpp"
@@ -17,9 +18,8 @@ namespace commcap {
 namespace {
 using No = std::optional<std::string>; // why it did not work
 constexpr double DOCTORS = 2500;
-/** Finished goods a town can buy, and how many of each its warehouse holds */
-constexpr std::pair<const char *, double> STORE[] = {{"fish", 80}, {"furniture", 40}, {"engines", 16}, {"appliances", 60}};
-double shelf(const std::string &g) { for (const auto &x : STORE) if (g == x.first) return x.second; return 0; }
+/** How many finished goods of a kind the warehouse of the town holds */
+double shelf(const std::string &g) { const Good *x = findGood(g); return x ? x->store : 0; }
 std::string word(const Json &a, const char *k) { return a.word(k); }
 std::optional<double> number(const Json &a, const char *k) { return a.whole(k); }
 bool truth(const Json &a, const char *k) { return a.truth(k); }
@@ -106,7 +106,8 @@ No buy(State &s, const std::string &g, std::optional<double> n) {
   const double c = jsRound(openPrice(s, g, *n) * *n);
   if (c > cash(s)) return "The town does not have that much money. A loan could help.";
   if (e.fx && *e.fx < c) return "This needs " + thousands(c) + " in foreign money. Sell something abroad first.";
-  pay(s, "state", "abroad", c, g == "timber" ? "Open market timber" : g == "machines" ? "Open market machines" : g == "bricks" ? "Open market bricks" : g == "tea" ? "Open market tea" : g == "cloth" ? "Open market cloth" : "Open market goods");
+  const std::string why = "Open market " + (store != 0 ? std::string("goods") : g);
+  pay(s, "state", "abroad", c, why.c_str());
   bought(s, g, *n);
   e.orders.push_back({g, static_cast<int>(*n), s.week + 4});
   return {};
@@ -143,7 +144,7 @@ No sellAll(State &s, const std::string &g) {
   const double n = spare(s, g);
   if (n < 1) return "There is nothing to sell now.";
   const double v = jsRound(n * worldPrice(s, g));
-  exportSale(s, g, n);
+  exportSale(s, g, n, true);
   say(s, whole(n) + " " + goodName(g) + " sold abroad for " + thousands(v) + ".", "good");
   return {};
 }

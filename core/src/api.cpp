@@ -69,6 +69,9 @@ static Json run(const Json &request) {
       r = Json::array();
       if (const Json *a = c.find("from")) { const Way w = wayBetween(*s.map, a->integer(), c.at("to").integer()); r.items = {w.steps, w.main, w.water, minutes(s, a->integer(), c.at("to").integer())}; }
       else for (const auto &h : s.houses->list) { const auto m = commute(s, h); r.items.push_back(m ? Json(*m) : Json()); }
+    } else if (fn == "stores") { // the carts, and where every household shops
+      r["carts"] = carts(s), r["strain"] = cartStrain(s), r["shops"] = Json::array();
+      for (const auto &h : s.houses->list) r["shops"].items.push_back(shopOf(s, h));
     } else if (fn == "mismatches") r = Json::list(mismatches(s));
     else if (fn == "govern") govern(s);
     else if (fn == "remedies") {
