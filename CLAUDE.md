@@ -1,6 +1,6 @@
 # CommCap
 
-A strategy game about capitalism and communism, and what each system does to ordinary people. It runs in the browser first and moves to Unreal Engine last.
+A strategy game about capitalism and communism, and what each system does to ordinary people. It runs in the browser first and moves to a bigger engine last. Unreal or Godot is chosen then.
 
 This file holds the lasting rules for working in this repository. For the current state, open problems and next steps, read `HANDOVER.md`. For the full design, read `docs/concept-plan.md`.
 
@@ -10,7 +10,7 @@ This file holds the lasting rules for working in this repository. For the curren
 | --- | --- |
 | `commcap-town/` | The active game: one town, real time, playable under either system. Work happens here. |
 | `core/` | The rules in C++, being moved over module by module. `core/README.md` explains how. |
-| `commcap/` | The first prototype: a turn-based 3D globe. Kept for its map and territories, which stage 4 needs. Do not extend it. |
+| `commcap/` | The first prototype: a turn-based 3D globe. Kept for its map and territories, which the trading world (stage 7) needs. Do not extend it. |
 | `concept-plan/` | Small models behind design decisions. Their numbers are made up. |
 | `docs/` | The concept plan and a review of its weak points. |
 | `README.md` | The public introduction to the game. Update it when a stage is finished or the way to play changes. |
@@ -32,6 +32,7 @@ node tools/money.mjs            # sudden jumps in ordinary payments
 node tools/foe.mjs market         # the opponent in office and your return: market or plan
 node tools/schools.mjs market 0 cut # cutting schools against investing (invest): one line per run
 node tools/firms.mjs            # one firm in a slump and a boom, with and without a trade deal
+node tools/life.mjs market 0    # visible people and carts match the numbers: market or plan, towns 0 to 29
 node tools/towns.mjs 100 1      # faults in generated towns: run after changes to town.js or check.js
 ```
 
@@ -75,7 +76,8 @@ After each finished step of a stage, and whenever Tommie asks, write a progress 
 
 ## Code rules
 
-- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `people.js`, `politics.js`, `learning.js`, `firms.js`, `arrivals.js`, `wants.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They will be translated for Unreal.
+- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `people.js`, `politics.js`, `learning.js`, `firms.js`, `arrivals.js`, `wants.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They are being moved to C++, which must not depend on Unreal or Godot.
+- **What moves in the town follows the numbers.** `life.js` decides who walks where. It reads the state, never changes it, and knows no graphics. `view.js` only draws it.
 - **The same start number and the same decisions give the same game.** Use `next(S)` from `rng.js` for chance. Use only `+ - * /` on fractions.
 - **Money moves only through `pay()`**, in whole numbers, with a payer and a receiver. Goods change only through `make()` and `use()`. Households come and go through `arrive()` and `leave()`, and children are counted too. `audit(S)` must return an empty list after every step.
 - **Every player decision goes through `act(S, action)`.** It returns `null` when it worked and a sentence with the reason when it did not. The interface never changes the state itself. The opponent governs through `act(S, action, true)`, which leaves the decision out of the log, because a replay repeats it by itself.

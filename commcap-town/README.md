@@ -18,6 +18,7 @@ Real-time town and trade game in the browser. The player funds and signs; the to
 | `js/check.js` | Independent inspector: overlaps, floating parts, slopes, access, crossings. | Port for tests |
 | `js/seeds.js` | Start numbers that pass at the first draw. Made by `tools/seeds.mjs`. | Import |
 | `js/stories.js` | What people say, the reasons in words, portraits. | Text only |
+| `js/life.js` | Who walks where, what the carts carry and who waits for the ferry. Reads the state, never changes it, and knows no graphics. | Port or replace |
 | `js/view.js`, `js/ui.js`, `css/`, `index.html` | Web graphics and screens. | Replace |
 
 Run locally: `python3 -m http.server`, then open http://localhost:8000.
@@ -25,4 +26,5 @@ Run locally: `python3 -m http.server`, then open http://localhost:8000.
 After a change: `node tools/test.mjs` (speed, replay, money totals, balance) and `node tools/towns.mjs 1000` (faults in towns). `node tools/recipes.mjs 90` checks that no fixed recipe wins every time, while an adapting player does.
 `node tools/ways.mjs` checks that every need has something the player can do about it, and `node tools/lenders.mjs bank` compares the lenders. `node tools/planner.mjs 0 1 normal` plays the communist side. `node tools/selling.mjs` compares four ways of selling.
 `node tools/bank.mjs late` compares ways of handling the bank, and `node tools/money.mjs` counts sudden jumps in ordinary payments. `node tools/schools.mjs market 0 cut` plays four terms with schools cut, and `invest` in its place plays them with schools paid for.
+`node tools/life.mjs market 0` checks that the people and carts you see match the numbers, stay on the roads and never use a missing bridge. The second value is a town from 0 to 29. Run it for `plan` too.
 New fields in the state get a default in `migrate(S)`, so old saved games still load. Raise `VERSION` only when an old game cannot be carried over.

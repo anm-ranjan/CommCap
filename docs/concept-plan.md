@@ -600,7 +600,7 @@ These rules are playable on the capitalist side of the first town. All numbers a
 
 ## Partners that change, and tariffs on both sides
 
-These rules are in the first town now, with four partners. The world map in stage 4 can use the same rules for every country.
+These rules are in the first town now, with four partners. The world map in stage 7 can use the same rules for every country.
 
 - **Partners develop.** From the second year on, a partner may learn a new trade, run out of an old one, or start to want other goods. At least one of them always sells timber, machines and grain.
 - **Three tariffs.** The capitalist player sets one on cloth, one on grain and one on factory goods. Each protects someone at home and makes life dearer for everyone else.
@@ -612,7 +612,7 @@ These rules are in the first town now, with four partners. The world map in stag
 * **The brake is slow.** A stricter bank rule takes months to work, because old loans run on. A big jump while credit runs hot forces the bank to call loans in, and that can start the crash. Small early steps are safe but cost growth.
 * **A rescue has a price.** A bank that was saved lends more boldly afterwards. Protecting the savers instead, or letting it fail, ends that habit.
 
-New machines should not depend on money alone. Stage 3 adds trained people: without them, new looms run below their capacity. Stage 4 adds research, patents and licences. A town that is behind copies or licenses, and only a town at the front has to invent.
+New machines should not depend on money alone. Stage 3 adds trained people: without them, new looms run below their capacity. Stage 7 adds research, patents and licences. A town that is behind copies or licenses, and only a town at the front has to invent.
 
 ### Your own wealth
 
@@ -956,7 +956,7 @@ Over 150 years the world moves from the first railways to the near future. New t
 
 ## Build order
 
-Each stage is playable and must pass its test before the next one starts. The first six run on the web.
+Each stage is playable and must pass its test before the next one starts. All nine run on the web. Tommie approved this order on 27 December 2026.
 
 1. **One town, one crisis.** One territory, 12 kinds of building that rise by themselves once funded, 12 characters, 5 resources, 4 trading partners and one tariff.
    - Test: a new player can say why a character is unhappy and fix it without help.
@@ -965,18 +965,31 @@ Each stage is playable and must pass its test before the next one starts. The fi
    - Test for every stage: no fixed recipe wins every time, while a player who looks and adapts usually does.
 2. **Two economies.** The same town under either system, with firms, banks, service jobs, prices, wages, inequality, the state budget, debt, upkeep and accidents.
    - Test: both sides can succeed, and players describe them as different games.
-3. **People and power.** Families, ageing, education, the press, polls, favours, elections and opposition.
+3. **People and power.** Families, ageing, education, elections, opposition, newcomers and growing wishes.
    - Test: players feel tempted to cut schools, and regret it later.
-4. **A trading world.** All 15 territories, exchange rates, migration, reputation, technology, the stock market, climate and natural disasters. Only the territory you visit shows single buildings; the rest run on totals with the same rules.
+4. **A living town.** Every household has a home, a job and a way to work. Goods are carried, people visibly farm, work and ride, and the town can spread onto new land. The rules move to C++.
+   - Test: you spot a problem by watching, before you open a panel.
+5. **A growing town.** Better schools first. Then four tiers of buildings and six new goods, unemployment and its effects, culture and tourism, and a press that arrives with paper and radio.
+   - Test: you can follow one good by eye, and no good always pays.
+6. **A country.** Several towns with different strengths, starting with two, joined by roads, rail and ports that you fund. Favours and scandals.
+   - Test: a new line changes life at both ends, for better and worse.
+7. **A trading world.** All 15 territories, visas, rail and flights across borders, exchange rates, reputation, research, the stock market, climate and natural disasters. Only the territory you visit shows single buildings; the rest run on totals with the same rules.
    - Test: no single trade policy wins every map.
-5. **The contest.** Diplomacy, loans, security deals, war and the Choice.
+8. **The contest.** Diplomacy, loans, security deals, war and the Choice. Ties between countries make war less likely.
    - Test: neglecting citizens loses clearly more often than caring for them.
-6. **Dynasty.** The full 150 years, succession and changing technology.
+9. **Dynasty.** The full 150 years, succession and changing technology.
    - Test: the last 50 years are as interesting as the first, and early lead does not decide the game.
-7. **Unreal Engine.** Larger cities, crowds, detailed interiors and sound.
-   - Test: the same start and the same moves give the same result as on the web.
 
-The rules stay separate from the graphics, as in the first version, so Unreal replaces the visuals and the rules are translated once. Moving earlier would mean rebuilding every design change in the slower tool.
+Better graphics come last: larger cities, crowds, detailed interiors and sound. Unreal or Godot is chosen then, and the same start with the same moves must give the same result as on the web. The rules stay separate from the graphics and depend on neither engine, so they are translated once.
+
+### Four ideas added on 27 December
+
+- **Culture (stage 5).** Theatres, museums and exhibitions cost money to build, run and renew. They bring tourists, quality of life and skilled people. A safe programme pleases many. A bold one attracts talent and starts arguments.
+- **Unemployment (stage 5).** Long joblessness leads to addiction and crime, shops close, and families and firms leave. Hard policing works at once and costs trust. Treatment, youth centres and family centres take a year or two. On the communist side it shows as idle hands, drinking and hidden trade.
+- **Links between countries (stages 7 and 8).** Rail, roads and flights, with or without visas. They bring trade and skills, and also disease, smuggling and the loss of good people. Ties make war less likely.
+- **Visible life (stage 4).** People farm, work, drive and ride trams, and their movement follows the real numbers.
+
+The tiers and the six goods are drawn in [tiers.html](tiers.html).
 
 ## Main risks
 

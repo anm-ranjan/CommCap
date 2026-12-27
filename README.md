@@ -6,7 +6,7 @@ You lead Port Selwa, a small harbour town in an invented country, for 32 years. 
 
 It runs in the browser, in real time, with a 3D town.
 
-> **Early version.** Stage 3 of 7 is in progress. Graphics are simple, and the balance still changes. The final version is planned for Unreal Engine.
+> **Early version.** Stage 3 of 9 is finished. Graphics are simple, and the balance still changes. The final version will move to a bigger engine, Unreal or Godot.
 
 ## Play
 
@@ -43,6 +43,8 @@ The game saves itself in your browser. The space bar pauses. At normal speed a w
 
 **People arrive, and want more.** War, hope and a rival port send families your way. You decide how many may stay, and the town needs homes, clinics, schools and parks for them. As people earn and learn more, they want tea and coffee, then household machines, then cars, and those need power stations and paved streets.
 
+**A town you can read.** The people in the streets follow the real numbers. Factories change shift, farmers work the fields, and carts carry what was made. People without work stand at the quay, and without a bridge, anyone who has to cross waits for the ferry.
+
 **An opponent.** Somebody else wants your job. They campaign where people are unhappy. If you lose the vote, they govern and you go into opposition, until people want you back.
 
 Both systems have real strengths and real failures. The game does not tell you which one is better.
@@ -53,11 +55,15 @@ Both systems have real strengths and real failures. The game does not tell you w
 | --- | --- | --- |
 | 1. One town | Trade, building, twelve characters | Done |
 | 2. Two economies | The same town under either system | Done |
-| 3. People and power | Families, opponents, schools, press, favours | In progress |
-| 4. A trading world | 15 territories, research, exchange rates | Planned |
-| 5. The contest | Diplomacy, security deals, war | Planned |
-| 6. Dynasty | 150 years, passed down through a family | Planned |
-| 7. Unreal Engine | Better graphics, same rules | Planned |
+| 3. People and power | Families, opponents, schools, newcomers, growing wishes | Done |
+| 4. A living town | Homes, jobs and ways to work for every household, goods on the move, a town that spreads | Next |
+| 5. A growing town | More goods in four tiers, unemployment, culture and tourism, the press | Planned |
+| 6. A country | Several towns joined by roads, rail and ports. Favours and scandals | Planned |
+| 7. A trading world | 15 territories, visas, flights, currencies, research, climate | Planned |
+| 8. The contest | Diplomacy, security deals, war | Planned |
+| 9. Dynasty | 150 years, passed down through a family | Planned |
+
+Better graphics come last, in Unreal Engine or Godot. That choice is still open.
 
 ## In this repository
 
@@ -67,7 +73,6 @@ Both systems have real strengths and real failures. The game does not tell you w
 | [`commcap/`](commcap/) | The first prototype, a turn-based 3D globe |
 | [`concept-plan/`](concept-plan/) | Small models behind design decisions |
 | [`docs/`](docs/) | The [concept plan](docs/concept-plan.md) and a review of its weak points |
-| [`HANDOVER.md`](HANDOVER.md) | Current state, test results and open problems |
 
 The rules are plain JavaScript modules without graphics, so they can be tested without a browser. With Node.js installed, run `node tools/test.mjs` in `commcap-town/`.
 

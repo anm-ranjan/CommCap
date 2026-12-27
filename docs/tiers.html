@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CommCap town tiers</title>
+<meta name="claude:search" content="A design proposal for a strategy game about running a port town. It shows four town tiers, what each one needs and opens, and six new goods with their supply problems and the government actions under capitalism and communism. Illustrated with a harbour town that grows from tier to tier. Also a tech tree or progression plan.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1d24);--ink:light-dark(#12262e,#eaf3f3);--soft:light-dark(#4b626b,#a9c0c5);--line:light-dark(#c9d8da,#2b454f);--sea:light-dark(#0f6275,#0a4452);--foam:light-dark(#e2f0f0,#12303a);--brick:light-dark(#c23f2b,#ec7058);--sun:#ffc94d;
+--sky:light-dark(#bfe3e6,#173c49);--hill:light-dark(#86bfae,#235246);--leaf:light-dark(#3f7f63,#3c7a62);--wall:light-dark(#fff3dc,#d9cdb4);--wall2:light-dark(#f2c9a0,#b88f6c);--roof:light-dark(#c23f2b,#a53d2c);--dark:light-dark(#24434e,#071418);--quay:light-dark(#8d9ea3,#435a62);--glass:light-dark(#3f7f90,#ffd36b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Barlow,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5.4vw,52px)}h2{font-size:clamp(29px,4vw,40px)}h3{font-size:24px}
+p{margin:0;max-width:68ch}
+.band{padding:clamp(32px,5vw,64px) max(5vw,16px)}
+.in{max-width:1240px;margin:auto;display:grid;gap:28px}
+.top{padding-bottom:26px}.top .in{gap:12px}
+.lead{font-size:19px}
+.town{display:grid;grid-template-columns:repeat(4,1fr);background:var(--sea);color:#fff}
+.town a{color:inherit;text-decoration:none;display:block}
+.town svg{display:block;width:100%;height:auto}
+.town div{padding:14px 16px 22px}
+.town h2{font-size:clamp(24px,2.6vw,32px)}
+.town p{font-size:16px;line-height:1.4;margin-top:4px}
+.town a:hover h2,.town a:focus-visible h2{text-decoration:underline;text-underline-offset:4px}
+a:focus-visible{outline:3px solid var(--sun);outline-offset:-3px}
+.tier{border-top:1px solid var(--line);padding-top:30px;display:grid;grid-template-columns:300px 1fr;gap:20px 44px}
+.gate{background:var(--foam);padding:14px 16px;margin-top:16px}
+.gate b,.cols b{display:block;font-weight:600}
+.gate ul{margin:6px 0 0;padding-left:20px}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:22px 32px;align-content:start}
+.cols ul{list-style:none;margin:6px 0 0;padding:0}
+.cols li{padding:5px 0;border-bottom:1px solid var(--line)}
+.new{background:var(--sun);color:#12262e;font-size:13px;font-weight:600;padding:1px 7px;margin-left:6px;white-space:nowrap}
+.why{grid-column:1/-1}
+.sea{background:var(--sea);color:#fff}
+.goods{display:grid;grid-template-columns:repeat(2,1fr);gap:36px 48px}
+.good{border-top:3px solid var(--sun);padding-top:16px;display:grid;gap:12px;align-content:start}
+.good header{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.good header span{font-size:15px}
+.chain{display:flex;flex-wrap:wrap;gap:6px 0;font-size:15px;font-weight:500}
+.chain span{background:#ffffff24;padding:5px 20px 5px 14px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%,8px 50%)}
+.chain span:first-child{clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;font-size:16px;line-height:1.45}
+.acts b{display:block;color:var(--sun)}
+.two{display:grid;grid-template-columns:1.25fr 1fr;gap:36px 52px;align-items:start}
+.two svg{display:block;width:100%;height:300px}
+.two text{font:500 14px Barlow,sans-serif;fill:var(--ink)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}
+.never{color:var(--brick);font-weight:600}
+.lock{border:2px solid var(--ink);padding:18px;display:grid;gap:12px;max-width:480px}
+.bar{background:var(--foam);height:12px;margin-top:4px}.bar i{display:block;height:100%;background:var(--sea)}.bar i.low{background:var(--brick)}
+.row{display:flex;justify-content:space-between;gap:12px}
+.rules,ol{margin:0;padding-left:22px;display:grid;gap:10px;max-width:70ch}
+.small{font-size:15px;color:var(--soft)}
+.ask{background:var(--foam)}
+@media(max-width:900px){.tier{grid-template-columns:1fr}.two{grid-template-columns:1fr}.goods{grid-template-columns:1fr}}
+@media(max-width:620px){.town{grid-template-columns:1fr 1fr}.town div{padding:10px 12px 18px}.town p{font-size:15px}.cols{grid-template-columns:1fr}table{font-size:15px}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="in">
+<h1>Your town earns its future in four tiers</h1>
+<p class="lead">Nothing can be built before the town is ready for it. Each tier opens new buildings and goods, and each new good brings a problem that only a government can handle.</p>
+<p class="small">A proposal for you to approve. Nothing here is built yet. Items marked <span class="new" style="margin:0">new</span> are not in the game today. The rest are, but can be ordered from the first day.</p>
+</div></header>
+
+<nav class="town" id="town" aria-label="The four tiers"></nav>
+
+<main>
+<section class="band"><div class="in" id="tiers">
+<h2>What each tier needs and opens</h2>
+</div></section>
+
+<section class="band sea"><div class="in">
+<h2>Six new goods, six different problems</h2>
+<p>You never run the company. You decide how the town gets the good, who may sell it, and who is protected when it goes wrong.</p>
+<div class="goods" id="goods"></div>
+<p>Later, once these six work: soap, glass, steel, fertiliser, ship instruments and film.</p>
+</div></section>
+
+<section class="band"><div class="in">
+<h2>The schools have to be fixed first</h2>
+<div class="two">
+<div>
+<p>The gate to tier 3 is 70 trained people. In today’s game the typical capitalist test town starts with 55 and only loses them. Its vocational school comes late or never, and does too little.</p>
+<svg id="chart" role="img" aria-label="Trained people over 32 years. Communist towns rise from 55 to 110 and pass 70 around year 10. Capitalist towns fall from 55 to 36 and recover to 46."></svg>
+<p class="small">Median of 8 test towns on each side, played by the computer over 32 years.</p>
+</div>
+<div>
+<h3 style="margin-bottom:8px">When a typical town meets each gate today</h3>
+<table><thead><tr><th>Needed</th><th>Capitalist</th><th>Communist</th></tr></thead><tbody id="when"></tbody></table>
+<p class="small" style="margin-top:12px">I aim for tier 2 around year 6, tier 3 around year 11 and tier 4 around year 20, about one new tier in each term. Once the schools work, I’ll measure again and adjust the numbers.</p>
+</div>
+</div></div></section>
+
+<section class="band" style="padding-top:0"><div class="in two">
+<div style="display:grid;gap:16px">
+<h2>How a locked building looks</h2>
+<p>You always see what is missing and what would help. This is an example, not a screenshot.</p>
+<div class="lock">
+<h3>Power station</h3>
+<div><div class="row"><span>Households</span><span>548 of 540</span></div><div class="bar"><i style="width:100%"></i></div></div>
+<div><div class="row"><span>Trained people</span><span>62 of 70</span></div><div class="bar"><i class="low" style="width:88.6%"></i></div></div>
+<div><div class="row"><span>Coal deal signed</span><span>Yes</span></div><div class="bar"><i style="width:100%"></i></div></div>
+<p>What would help: raise the vocational school’s budget. About 8 more trained people are needed.</p>
+</div>
+</div>
+<div style="display:grid;gap:16px">
+<h2>Rules for all tiers</h2>
+<ul class="rules">
+<li><b>No dead ends.</b> People only start to want something once the town can get it.</li>
+<li><b>A tier stays open.</b> If people leave later, buildings may stand half empty, but nothing is taken away.</li>
+<li><b>Both systems have the same gates.</b> They differ in how you reach them and in what goes wrong after.</li>
+<li><b>Opening is not getting.</b> A tier lets you order or invite something. You still need the money, the materials and the people.</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band ask"><div class="in">
+<h2>What I need from you</h2>
+<ol>
+<li><b>The four tiers and their gates.</b> Does the order feel right? The numbers will still move.</li>
+<li><b>The six goods.</b> Drop, swap or add any.</li>
+<li><b>Does a tier stay open for good?</b> I suggest yes. Losing a tier would be harsher and more realistic, but it could trap a town that is already struggling.</li>
+<li><b>Do both systems share the same gates?</b> I suggest yes, so that the comparison stays fair.</li>
+</ol>
+<p>Answer in the chat, for example: “Go, but swap spirits for soap.”</p>
+</div></section>
+</main>
+
+<script>
+{
+const N='<span class="new">new</span>',$=i=>document.getElementById(i);
+const T=[
+{n:'Port town',s:'Homes, bread and a way across the river',w:'You start here.',g:['Nothing. Every town begins in this tier.'],
+ b:['Flats and emergency homes','Clinic and fever ward','Primary school','Park and festival hall','Ferry, bridge and roads','New looms, dredging'],
+ c:['Cloth and bricks','Grain and tinned fish','Spirits'+N],p:['A roof, bread and a coat','A doctor nearby','School for the children'],
+ y:'The town learns to stand on its own feet. Trouble is simple and close: floods, fever, a poor harvest.'},
+{n:'Mill town',s:'Trades, coal and the first newspaper',w:'480 households, and school places for 80% of the children.',g:['480 households (you start with about 420)','School places for 80% of the children'],
+ b:['Vocational school','Tram','Tall chimneys and drains','Furniture works','Engine works','Coal harbour'+N,'Printing works'+N],
+ c:['Furniture and engines','Tea and coffee','Coal'+N,'Paper'+N],p:['Tea and coffee','A trade for the children','Clean air'],
+ y:'Factories need skilled hands and fuel. You depend on a foreign coal supplier, and people begin to read about you.'},
+{n:'Electric town',s:'Light, machines and cold food',w:'540 households, 70 trained people and a coal deal.',g:['540 households','70 trained people (you start with 55)','A signed coal deal'],
+ b:['Power station','Household machine works','Cold store'+N],
+ c:['Household machines','Chilled food'+N],p:['Electric light and washing machines','Fresh food all year','A way to university'],
+ y:'Everything now hangs on one power station. When the coal ship is late, the whole town feels it at once.'},
+{n:'Modern town',s:'Cars, medicine and a voice on the air',w:'580 households, 25 graduates and a running power station.',g:['580 households','25 graduates (you start with 17)','A running power station'],
+ b:['Paved streets','Car works'+N,'Medicine works'+N,'Radio station'+N,'University in town'+N],
+ c:['Cars','Medicine'+N,'Radio'+N,'Rubber and fuel'+N],p:['A car','Medicine that works','To hear the news, and to be heard'],
+ y:'The town can make almost anything, and it depends on more of the world than ever. Ideas now travel faster than ships.'}];
+const G=[
+{n:'Coal',t:'Opens in tier 2',c:['Foreign mine','Coal harbour','Power and homes'],p:'One supplier can raise the price or stop the ships. Dockers breathe the dust and fall ill, and they know the town stops when they strike.',
+ m:'Set safety rules, keep a reserve, and sign a second supplier at a higher price.',k:'Decide who gets coal first: homes, factories or the power station. Send more hands to the docks.'},
+{n:'Paper and radio',t:'Paper in tier 2, radio in tier 4',c:['Timber','Printing works','Readers and listeners'],p:'News travels, and so does bad news. Schooled people believe fewer slogans. This prepares the press step of stage 3.',
+ m:'Grant licences, or refuse them. A single owner of all papers can turn against you, or work for you.',k:'Ration paper and censor. The less people read, the more they trust rumours.'},
+{n:'Chilled food',t:'Opens in tier 3',c:['Farm and harbour','Cold store','Shops'],p:'Food keeps through a drought, until the power fails. Then a week of food spoils at once.',
+ m:'Decide who keeps power in a shortage, and help shops to pay for their own generators.',k:'Set how much goes into store and how much into the shops today. Managers may report food that has spoiled.'},
+{n:'Medicine',t:'Opens in tier 4',c:['Graduates','Medicine works','Clinics and homes'],p:'It needs graduates above all. Where it is dear or scarce, fakes appear, and people die of them.',
+ m:'Protect patents, limit prices, or test everything first. Each choice slows something down.',k:'Make it free for all, and then decide who waits. Officials will want theirs first.'},
+{n:'Rubber and fuel',t:'Opens in tier 4',c:['Far abroad','Tankers','Cars and buses'],p:'The price jumps with every crisis in the world, and every car makes you need more of it.',
+ m:'Tax fuel, build a reserve, or pay for trams so that people need fewer cars.',k:'Ration by household, or give buses priority. It all costs foreign money.'},
+{n:'Spirits',t:'Opens in tier 1',c:['Grain','Distillery','Taverns'],p:'Easy tax money from the first year. It eats grain, sends people to the clinic, and keeps them from work.',
+ m:'Tax it, limit opening hours, or ban it. A ban feeds smugglers.',k:'The state sells it and lives off the income. Close the shops, and home stills appear.'}];
+const H=(x,y,w,h,r='roof',f='wall')=>`<rect x="${x}" y="${y-h}" width="${w}" height="${h}" fill="var(--${f})"/><rect x="${x+w*.68}" y="${y-h}" width="${w*.32}" height="${h}" fill="#000" opacity=".12"/><path d="M${x-3} ${y-h}L${x+w/2} ${y-h-w*.42}L${x+w+3} ${y-h}Z" fill="var(--${r})"/><rect x="${x+w*.2}" y="${y-h+7}" width="7" height="8" fill="var(--glass)"/><rect x="${x+w*.58}" y="${y-h+7}" width="7" height="8" fill="var(--glass)"/>`;
+const F=(x,y,w,h,f='wall2')=>{let o=`<rect x="${x}" y="${y-h}" width="${w}" height="${h}" fill="var(--${f})"/><rect x="${x+w-9}" y="${y-h}" width="9" height="${h}" fill="#000" opacity=".14"/>`;for(let a=y-h+8;a<y-10;a+=15)for(let b=x+6;b<x+w-12;b+=13)o+=`<rect x="${b}" y="${a}" width="7" height="8" fill="var(--glass)"/>`;return o};
+const chim=(x,y,h)=>`<path d="M${x} ${y}L${x+3} ${y-h}H${x+11}L${x+14} ${y}Z" fill="var(--roof)"/><path d="M${x+7} ${y-h-4}q-12 -14 6 -22q18 -6 34 -2q-12 12 -26 12q-6 10 -14 12Z" fill="var(--wall)" opacity=".75"/>`;
+const tree=(x,y,r=9)=>`<rect x="${x-1.5}" y="${y-12}" width="3" height="12" fill="var(--dark)"/><circle cx="${x}" cy="${y-16}" r="${r}" fill="var(--leaf)"/>`;
+const car=(x,y)=>`<path d="M${x} ${y-4}v-7h6l5 -7h13l5 7h7v7Z" fill="var(--sun)"/><circle cx="${x+9}" cy="${y-3}" r="4" fill="var(--dark)"/><circle cx="${x+27}" cy="${y-3}" r="4" fill="var(--dark)"/>`;
+const Q=214;
+const S=[
+ H(28,Q,34,24)+H(76,Q,30,20,'roof','wall2')+tree(128,Q)+H(150,Q,38,26)+tree(210,Q,11)+H(236,Q,32,22,'roof','wall2')+`<path d="M92 252h70l-10 16h-50Z" fill="var(--dark)"/><path d="M125 250v-58l30 50Z" fill="var(--wall)"/><path d="M121 250v-46l-20 40Z" fill="var(--wall2)"/>`,
+ H(10,Q,32,24)+F(48,Q,66,52,'roof')+chim(98,Q,96)+H(126,Q,34,28)+H(168,Q,30,22,'roof','wall2')+F(210,Q,56,38)+tree(282,Q,9)+`<path d="M130 ${Q}h64" stroke="var(--dark)" stroke-width="3"/><rect x="138" y="${Q-20}" width="46" height="16" fill="var(--sun)"/><path d="M144 ${Q-16}h8v6h-8zM157 ${Q-16}h8v6h-8zM170 ${Q-16}h8v6h-8z" fill="var(--dark)"/><path d="M60 254h110l-12 16h-86Z" fill="var(--dark)"/><path d="M80 254l12 -12l12 12zM108 254l14 -15l14 15z" fill="#000" opacity=".65"/><rect x="144" y="236" width="12" height="18" fill="var(--roof)"/>`,
+ F(8,Q,40,58)+H(54,Q,32,26)+F(96,Q,78,46,'quay')+chim(104,Q-40,82)+chim(136,Q-40,82)+`<path d="M196 ${Q}l8 -92l8 92M190 ${Q-78}h28M193 ${Q-62}h22" fill="none" stroke="var(--dark)" stroke-width="2.5"/><path d="M174 ${Q-40}Q184 ${Q-54} 192 ${Q-78}M216 ${Q-78}Q246 ${Q-52} 300 ${Q-66}" fill="none" stroke="var(--dark)" stroke-width="1.5"/>`+F(226,Q,44,66,'wall')+tree(284,Q,9)+`<path d="M70 252h150l-12 18h-122Z" fill="var(--dark)"/><rect x="104" y="236" width="70" height="16" fill="var(--wall)"/><rect x="126" y="218" width="13" height="18" fill="var(--roof)"/>`,
+ F(6,Q,42,94)+F(54,Q,48,72,'wall')+F(108,Q,60,48)+`<path d="M190 ${Q}l12 -150l12 150M194 ${Q-46}h16M197 ${Q-88}h10M192 ${Q-20}l20 -26M212 ${Q-20}l-20 -26" fill="none" stroke="var(--dark)" stroke-width="2.5"/><path d="M186 ${Q-160}a20 20 0 0 0 0 26M178 ${Q-168}a32 32 0 0 0 0 42M218 ${Q-160}a20 20 0 0 1 0 26M226 ${Q-168}a32 32 0 0 1 0 42" fill="none" stroke="var(--brick)" stroke-width="3" stroke-linecap="round"/>`+F(228,Q,56,82,'wall')+car(66,Q+4)+car(140,Q+4)+`<path d="M40 250h200l-16 20h-166Z" fill="var(--roof)"/><rect x="58" y="232" width="34" height="18" fill="var(--wall)"/><rect x="104" y="242" width="110" height="8" fill="var(--wall2)"/>`];
+const hill=['M0 150Q60 96 140 130T300 118','M0 118Q80 146 160 112T300 128','M0 128Q70 92 150 124T300 104','M0 104Q90 140 180 108T300 122'];
+const pic=i=>`<svg viewBox="0 0 300 290" aria-hidden="true"><rect width="300" height="290" fill="var(--sky)"/>${i?'':'<circle cx="62" cy="58" r="22" fill="var(--sun)"/>'}<path d="${hill[i]}V${Q}H0Z" fill="var(--hill)"/><rect y="${Q}" width="300" height="16" fill="var(--quay)"/><rect y="${Q+16}" width="300" height="80" fill="var(--sea)"/>${S[i]}<path d="M0 278q15 -7 30 0t30 0t30 0t30 0t30 0t30 0t30 0t30 0t30 0t30 0" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2.5"/></svg>`;
+$('town').innerHTML=T.map((t,i)=>`<a href="#tier-${i+1}">${pic(i)}<div><h2>${i+1}. ${t.n}</h2><p>${t.w}</p></div></a>`).join('');
+const ul=a=>`<ul>${a.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+$('tiers').insertAdjacentHTML('beforeend',T.map((t,i)=>`<article class="tier" id="tier-${i+1}"><div><h3>${i+1}. ${t.n}</h3><p>${t.s}</p><div class="gate"><b>To get here</b>${ul(t.g)}</div></div><div class="cols"><div><b>You can build or invite</b>${ul(t.b)}</div><div><b>Goods in town</b>${ul(t.c)}</div><div><b>People begin to want</b>${ul(t.p)}</div><p class="why">${t.y}</p></div></article>`).join(''));
+$('goods').innerHTML=G.map(g=>`<article class="good"><header><h3>${g.n}</h3><span>${g.t}</span></header><div class="chain">${g.c.map(x=>`<span>${x}</span>`).join('')}</div><p>${g.p}</p><div class="acts"><div><b>Capitalist side</b>${g.m}</div><div><b>Communist side</b>${g.k}</div></div></article>`).join('');
+$('when').innerHTML=[['Tier 2: 480 households','Year 5','Year 6'],['Tier 2: school places for 80%','Year 2','Year 2'],['Tier 3: 540 households','Year 10','Year 8'],['Tier 3: 70 trained people','Never','Year 10'],['Tier 4: 580 households','Year 20','Year 11'],['Tier 4: 25 graduates','Year 24','Year 20']].map(r=>`<tr>${r.map(c=>`<td${c==='Never'?' class="never"':''}>${c}</td>`).join('')}</tr>`).join('');
+const X=[0,2,4,6,8,12,16,20,24,28,32],M=[55,53,52,50,48,44,40,36,36,38,46],P=[55,52,52,55,63,80,86,92,101,107,110],c=$('chart');
+const draw=()=>{const w=c.clientWidth,h=300,l=34,r=14,x=v=>l+v/32*(w-l-r),y=v=>h-30-v/120*(h-54),ln=(d,col)=>`<polyline points="${d.map((v,i)=>x(X[i])+','+y(v)).join(' ')}" fill="none" stroke="${col}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
+c.setAttribute('viewBox',`0 0 ${w} ${h}`);
+c.innerHTML=[0,40,80,120].map(v=>`<path d="M${l} ${y(v)}H${w-r}" stroke="var(--line)"/><text x="0" y="${y(v)+5}">${v}</text>`).join('')+[0,8,16,24,32].map(v=>`<text x="${x(v)}" y="${h-6}" text-anchor="${v===32?'end':v?'middle':'start'}">${v?v:'Year 0'}</text>`).join('')+`<path d="M${l} ${y(70)}H${w-r}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 5"/><text x="${w-r}" y="${y(70)+18}" text-anchor="end">Gate to tier 3: 70</text>`+ln(M,'var(--sea)')+ln(P,'var(--brick)')+`<text x="${x(17)}" y="${y(88)-14}" text-anchor="end">Communist towns</text><text x="${x(13)}" y="${y(43)+26}">Capitalist towns</text>`};
+const ro=new ResizeObserver(draw);ro.observe(c);draw();
+}
+</script>
+</body>
+</html>
