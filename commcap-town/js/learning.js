@@ -63,7 +63,7 @@ export const ideas = S => 0.1 * Math.min(1, graduates(S) / 40);
 export const swayed = S => 1.5 - 0.7 * basic(S);
 /** Workshops that graduates have opened, in this order. Each gives work to six households and sells abroad. */
 export const SHOPS = ['a workshop for ship instruments', 'a printing house', 'a workshop for electric lamps', 'a laboratory for paints and dyes', 'a clockmaker', 'a drawing office for machines', 'a workshop for radios', 'a maker of medicines'],
-  SHOP = { hands: 6, grads: 4, from: 15, earns: 104, extra: 22 }; // a week: what each household earns abroad, and its pay above other small firms
+  SHOP = { hands: 6, grads: 3, from: 14, earns: 104, extra: 22 }; // a week: what each household earns abroad, and its pay above other small firms
 /** How many workshops the town could carry: ideas from graduates, and trained hands to carry them out */
 export const shopRoom = S =>
   clamp(Math.floor(Math.min((graduates(S) - SHOP.from) / SHOP.grads, (trained(S) - 0.7 * wanted(S)) / 6)), 0, SHOPS.length);

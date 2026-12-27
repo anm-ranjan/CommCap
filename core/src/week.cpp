@@ -1,4 +1,5 @@
 #include "week.hpp"
+#include "electric.hpp"
 #include "govern.hpp"
 #include "arrivals.hpp"
 #include "bank.hpp"
@@ -59,7 +60,7 @@ double cloth(State &s, double n, double ships) {
   // Foreign mills keep improving, about 5% a year, so a mill that stands still falls behind
   const double ahead = 1 / (1 + std::max(0.0, static_cast<double>(s.week) / YEAR - 0.8) * 0.06);
   e.world = (1 + *m.grip) * ahead * (f.dump != 0 ? 0.7 : 1);
-  const double crew = stayed(workers(s, "mill")), out = 5 * (0.7 + 0.3 * (m.jobs / hands)) * m.skill * reading(s) * (1 + (1.45 - 1) * m.level * loomFit(s));
+  const double crew = stayed(workers(s, "mill")), out = 5 * (0.7 + 0.3 * (m.jobs / hands)) * m.skill * reading(s) * (1 + (1.45 - 1) * m.level * loomFit(s) * powered(s));
   const double cost = (f.wage.at("mill") / std::max(1.0, out)) * 1.04 * (e.aid != 0 ? 0.84 : 1), abroad = WORLD_CLOTH * e.world * (1 + tariff / 100);
   const double q = cost / abroad, q6 = q * q * q * q * q * q * 0.065, part = clamp(q6 / (1 + q6), 0.03, 0.97);
   m.share += (part - m.share) * 0.12;
@@ -88,6 +89,7 @@ double cloth(State &s, double n, double ships) {
   m.jobs = m.jobs > want ? std::max(want, m.jobs - std::max(1.0, jsRound(m.jobs * 0.045))) : std::min(want, m.jobs + 1);
   millConfidence(s);
   if (e.aid != 0) pay(s, "state", "mill", 260, "Help for the mill");
+  pay(s, "mill", "state", std::min(e.money.at("mill"), jsRound(millWatts(s) * gridShare(s) * WATT_PRICE)), "Electric power sold");
   if (e.sell["cloth"]) ships += exportSale(s, "cloth", clamp(e.goods.at("cloth") - 300, 0, 40));
   // How skilled the crew can become depends on training and on new ideas
   const double top = 1 + (count(s, "vocational") ? 0.12 * skillFit(s) : 0) + ideas(s);

@@ -4,11 +4,10 @@ import { makeTown, ROAD } from '../js/town.js';
 import { SEEDS } from '../js/seeds.js';
 import * as R from '../js/rules.js';
 import { hands } from '../js/planned.js';
-import { makeLife, crews, shares, UNIT, MOST } from '../js/life.js';
-import { adapt } from './recipes.mjs';
-import { adaptPlan } from './planner.mjs';
+import { makeLife, crews, keyOf, UNIT, MOST } from '../js/life.js';
+import * as Core from '../js/core.js';
 
-const side = process.argv[2] || 'market', i = +process.argv[3] || 0, terms = +process.argv[4] || 1, faults = {}, seen = {}, sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+const side = process.argv[2] || 'market', i = +process.argv[3] || 0, faults = {}, seen = {}, sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
 const bad = (k, text) => { (faults[k] ??= { n: 0, text }).n++; };
 const boxed = (b, f, m) => { const x = f.x - b.x, z = f.z - b.z; return Math.abs(x * b.ux + z * b.uz) < b.w / 2 - m && Math.abs(-x * b.uz + z * b.ux) < b.d / 2 - m; };
 let slow = 0, frames = 0, time = 0, sync = 0, syncs = 0, most = 0, through = 0, looked = 0;
@@ -29,6 +28,17 @@ let slow = 0, frames = 0, time = 0, sync = 0, syncs = 0, most = 0, through = 0, 
     }
     if (side === 'plan') { const h = hands(structuredClone(S)), t = {}; for (const g in now) for (const k in now[g]) t[k] = (t[k] || 0) + now[g][k]; for (const k in h) if ((t[k] || 0) !== h[k]) bad('state hands', `${w} ${k}: ${t[k]} is not ${h[k]}`); }
     else { const out = sum(Object.values(now), x => x.out || 0); if (out !== R.jobless(S)) bad('jobless', `${w}: ${out} is not ${R.jobless(S)}`); }
+    // Every figure is a real household: its trade, its work today, its home and its building
+    const by = new Map(S.households.list.map(h => [h.id, h])), twice = new Set();
+    for (const f of life.people) {
+      const h = by.get(f.house), id = `${w} ${f.g} ${f.key}`;
+      if (!h) { bad('no household', id); continue; }
+      if (twice.has(f.kid + ' ' + h.id)) bad('household twice', id); twice.add(f.kid + ' ' + h.id);
+      if ((f.kid ? 'kids of ' : '') + h.group !== f.g || (!f.kid && keyOf(S, h) !== f.key)) bad('another household', id);
+      if (h.home != null && f.home !== h.home) bad('wrong home', id);
+      if (!f.kid && f.job.lot != null && h.at != null && f.key !== 'pension' && f.job.lot !== h.at) bad('wrong workplace', id);
+    }
+    const ways = new Set(S.stores.loads.map(([g, a, b]) => `${g} ${a} ${b}`)); for (const c of life.carts) if (!c.quit && !ways.has(c.id.replace(/ [0-9]+$/, ''))) bad('cart without goods', `${w} ${c.id}`);
     // Places: valid, on the road, never over a missing bridge, never faster than a tram
     const open = R.linked(S), dt = 1 / 30;
     for (let k = 0; k < 120; k++) {
@@ -53,8 +63,15 @@ let slow = 0, frames = 0, time = 0, sync = 0, syncs = 0, most = 0, through = 0, 
     if (JSON.stringify(S) !== before) bad('state changed', w);
     most = Math.max(most, life.people.length);
   };
-  let left = 0; const some = S => { if (S.week < 60 ? S.week % 2 === 0 : S.week % 11 === 0) { watch(S); left++; } else if (S.week % 3 === 0) life.sync(S); };
-  const S = side === 'plan' ? adaptPlan(SEEDS[i], town, 'normal', some, terms) : adapt(SEEDS[i], town, some, 'normal', terms);
+  // The game as it is played now, on the C++ rules, with a few orders on the way
+  await Core.ready; const S = Core.newGame(town, SEEDS[i], 'normal', side), ORDERS = ['flats', 'bridge', 'clinic', 'park', 'school', 'camp', 'tram', 'flats']; let left = 0;
+  while (!S.over) {
+    if (S.ask) Core.act(S, { t: 'answer', id: S.ask.id, v: 0 });
+    if (S.week % 24 === 2) Core.act(S, { t: 'build', plan: ORDERS[(S.week / 24 | 0) % ORDERS.length], bid: side === 'plan' ? 'state' : 'solid', d: ['quarry', 'old', 'harbour'][(S.week / 24 | 0) % 3] });
+    if (side === 'market' && S.week === 90) Core.act(S, { t: 'invite', k: 'cannery', pull: 'free' });
+    Core.step(S);
+    if (S.week < 60 ? S.week % 2 === 0 : S.week % 11 === 0) { watch(S); left++; } else if (S.week % 3 === 0) life.sync(S);
+  }
   console.log(name, 'weeks', S.week, 'looked at', left, 'figures', life.people.length, 'carts', life.carts.length, 'riders', life.riders(), 'waiting', life.lines.map(l => l.length).join('+'));
 }
 console.log('seen outside', Object.entries(seen).map(([k, n]) => `${k} ${n}`).join(', '));

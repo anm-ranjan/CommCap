@@ -27,11 +27,20 @@ const sum = (a, f) => a.reduce((t, x) => t + f(x), 0),
   part = v => v - Math.floor(v),
   mix = i => part(i * 0.61803); // an even spread, always the same for the same number
 
+/** What a household does today. The core has decided it. */
+export const keyOf = (S, h) => {
+  const k = h.group === 'tomas' ? 'pension' : h.job === 'idle' || !h.work ? 'out' : h.work;
+  return S.strike?.at === k ? 'strike' : k;
+};
 /** Where the households of each group are today: { themba: { kiln: 36, out: 14 } }. The numbers add up to the group. */
 export function crews(S) {
   const out = {},
     put = (g, k, n) => n > 0 && ((out[g.id] ??= {})[k] = (out[g.id][k] || 0) + n),
     own = g => ({ nandi: 'clinic', rosa: 'school' })[g.id] || person(g.id).work;
+  if (S.households) {
+    for (const h of S.households.list) put({ id: h.group }, keyOf(S, h), 1);
+    return out;
+  }
   if (S.side === 'plan') {
     // hands() may tidy up the shifts, so it gets a copy
     const left = hands({ groups: S.groups, shift: { ...S.shift } }),
@@ -89,8 +98,18 @@ export function shares(parts, total) {
   return Object.fromEntries(list.map(x => [x.k, x.n]));
 }
 
-/** What the firms send out in a week, and where it goes: [name, good, from, to, carts] */
+const CARGO = { food: 100, tea: 100, cloth: 200, timber: 6, bricks: 9, machines: 2, fish: 13, furniture: 6, engines: 3, appliances: 10 }; // what one cart holds, as in core/src/goods.cpp
+/** Carts on the road, as in core/src/stores.cpp */
+const wagons = S => (S.side === 'plan' ? Math.max(3, hands({ groups: S.groups, shift: { ...S.shift } }).port / 3) : S.stores.carts) * (S.strike?.at === 'port' ? 0.5 : 1);
+/** What the firms send out in a week, and where it goes: [name, good, from, to, carts]. from and to: a building, or its kind */
 export function flows(S) {
+  if (S.stores) {
+    // The trips the core has made this week, shared among as many carts as there are
+    const parts = {}, trips = S.stores.loads.map(([g, a, b, n]) => [`${g} ${a} ${b}`, g, a, b, n / CARGO[g]]);
+    for (const t of trips) parts[t[0]] = t[4];
+    const full = sum(trips, t => Math.ceil(t[4])), n = shares(parts, Math.min(MOSTCARTS, full, Math.max(1, Math.round(wagons(S)))));
+    return trips.map(t => [...t.slice(0, 4), n[t[0]]]).filter(t => t[4] > 0);
+  }
   const plan = S.side === 'plan',
     made = (k, market) => (plan ? S.last?.[k]?.made || 0 : S.strike?.at === k ? 0 : market),
     busy = S.projects.filter(p => !p.wait).length,
@@ -256,6 +275,10 @@ export function makeLife(town) {
     function place(f) {
       const { key: k, d, slot: i } = f, one = list => list[i % list.length]?.b;
       let b;
+      if (f.desk != null && !['port', 'pension', 'strike', 'out'].includes(k)) {
+        b = town.lots[f.desk];
+        return ['farm', 'build'].includes(k) ? outside(b, i, k) : inside(b);
+      }
       if (k === 'port') return onPier(i, S.quarantine ? 'idle' : 'haul');
       if (k === 'farm') return (b = one(of(['farm']))) && outside(b, i);
       if (k === 'build') {
@@ -293,7 +316,7 @@ export function makeLife(town) {
         people.splice(people.indexOf(f), 1);
       }
     }
-    settle(of(['cottage', 'flats']));
+    S.households ? cast(S) : settle(of(['cottage', 'flats']));
     // A fixed number within each job, so that crowds stay together and shifts are even
     const taken = {}, seat = f => `${f.key} ${f.key === 'out' || f.key === 'street' ? f.d : ''}`;
     for (const f of people) if (f.seat === seat(f)) (taken[f.seat] ??= new Set()).add(f.slot);
@@ -309,7 +332,7 @@ export function makeLife(town) {
       shops = Object.fromEntries(Object.keys(heart).map(d => [d, handy('shop', d)]));
     for (const f of people) {
       const b = !f.kid && mix(f.i * 5 + 2) < q * 0.7 && shops[f.d][f.i % shops[f.d].length]?.b;
-      f.rest = b ? { id: 'queue' + b.id, node: nodeOf(b), path: [], act: 'queue', shop: b, line: (queues[b.id] ??= []) } : inside(town.lots[f.home]);
+      f.rest = b ? { id: 'queue' + b.id, node: nodeOf(b), path: [], act: 'queue', shop: b, line: (queues[b.id] ??= []) } : f.home == null ? stand('street', heart[f.d], f.i) : inside(town.lots[f.home]);
       f.job = place(f) || f.rest;
       if (f.mode === 'new') begin(f);
     }
@@ -321,6 +344,36 @@ export function makeLife(town) {
   }
   const queues = {};
 
+  /** Every figure is one real household: it lives in its home and goes to its place of work */
+  function cast(S) {
+    const by = new Map(), pools = {}, kids = {}, used = new Set(), camp = d => town.lots.find(l => l.kind === 'park' && l.district === d);
+    for (const h of S.households.list) {
+      by.set(h.id, h);
+      (pools[h.group + ' ' + keyOf(S, h)] ??= []).push(h);
+      if (h.kids.some(a => a >= SCHOOL[0] && a < SCHOOL[1])) (kids['kids of ' + h.group] ??= []).push(h);
+    }
+    const pool = f => (f.kid ? kids[f.g] : pools[f.g + ' ' + f.key]) || [], lost = [];
+    for (const f of people) {
+      const h = by.get(f.house);
+      if (h && pool(f).includes(h) && !used.has(f.kid + ' ' + h.id)) used.add(f.kid + ' ' + h.id);
+      else lost.push(f);
+    }
+    for (const f of lost) {
+      const all = pool(f), free = all.filter(h => !used.has(f.kid + ' ' + h.id)), list = free.length ? free : all, h = list[Math.floor(mix(f.i) * list.length)];
+      f.house = h?.id;
+      if (h) used.add(f.kid + ' ' + h.id);
+    }
+    for (const f of people) {
+      const h = by.get(f.house);
+      if (!h) {
+        f.home = null;
+        continue;
+      }
+      f.d = h.home != null ? S.lots[h.home].d : h.camp || person(h.group).home;
+      f.home = h.home ?? (h.camp ? camp(h.camp)?.id : null) ?? null;
+      f.desk = f.kid ? null : h.at ?? null;
+    }
+  }
   /** Everyone gets a home in their district. New homes fill up a few families at a time. */
   function settle(homes) {
     const size = l => (l.kind === 'flats' ? 6 * (1 + (l.up || 0)) : 1);
@@ -343,7 +396,7 @@ export function makeLife(town) {
     }
   }
   function begin(f) {
-    const p = f.rest.hide ? f.rest : inside(town.lots[f.home]);
+    const p = f.rest.path.length ? f.rest : f.home == null ? stand('street', heart[f.d], f.i) : inside(town.lots[f.home]);
     f.at = p;
     f.mode = 'spot';
     [f.x, f.z] = p.path[0];
@@ -353,6 +406,7 @@ export function makeLife(town) {
   // ---------- Goods on carts ----------
   function load(S, of, sites) {
     const spot = (k, i) => {
+      if (typeof k === 'number') return town.lots[k].kind === 'harbour' ? shore : nodeOf(town.lots[k]);
       if (k === 'harbour') return shore;
       if (k === 'site') {
         const s = sites.filter(s => s.act === 'build');
@@ -364,7 +418,7 @@ export function makeLife(town) {
     const keep = new Set();
     for (const [name, good, from, to, n] of flows(S))
       for (let i = 0; i < n; i++) {
-        const a = spot(from, i), b = spot(to, i), id = name + i;
+        const a = spot(from, i), b = spot(to, i), id = name + ' ' + i;
         if (a == null || b == null || a === b) continue;
         keep.add(id);
         let c = carts.find(c => c.id === id);

@@ -93,7 +93,7 @@ double worldPrice(const State &s, const std::string &g) {
   return product(g)->base * price(s, g).d * (g == "cloth" ? s.eco.world : edge(s, g)) * (s.plan() ? (s.facts.reformed("councils") ? 0.8 : 0.65) : 1);
 }
 double exportSale(State &s, const std::string &g, double n, bool fetched) {
-  if (s.stores && !fetched) n = std::min(n, stocked(s, g, "harbour")); // a ship takes what lies on the quay
+  if (s.stores && !fetched) n = std::min(n, std::max(0.0, stocked(s, g, "harbour") - promised(s, g))); // a ship takes what lies on the quay and nobody waits for
   if (n < 1 || s.facts.quarantine) return 0;
   const Good &p = *product(g);
   const double w = n / p.norm, k = use(s, g, n, "harbour"), v = jsRound(k * worldPrice(s, g));

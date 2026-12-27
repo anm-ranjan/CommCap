@@ -4,15 +4,21 @@ import { rescue, shield, heat } from './capital.js';
 import { forecast, free } from './arrivals.js';
 const n1 = v => (Math.round(v * 10) / 10).toString(), PLACE = { kiln: 'the brickworks', mill: 'the mill', port: 'the harbour', build: 'the building sites', farm: 'the farms', shop: 'the shops' };
 const fresh = v => (v.fresh >= 12 ? ` ${v.fresh} households have moved here in the last two years.` : '');
+const ride = v => (v.cut ? ', and there is no bridge to cross.' : v.tram ? ', even with the tram.' : '.');
 export const WHY = {
   tents: v => `Families in ${DISTRICTS[v.d]} live in emergency homes. These last ${Math.ceil(v.left / 4)} more months.`,
   fullpark: v => `${v.living} households share a park made for ${v.room}.${fresh(v)}`,
-  deartea: () => 'Tea and coffee cost more than this group has left after rent and food.', notea: v => v.plan ? 'The shops have no coffee and no tea.' : 'The harbour is closed, and the shops run out of tea and coffee.',
+  deartea: () => 'Tea and coffee cost more than what is left after rent and food.', notea: v => v.plan ? 'The shops have no coffee and no tea.' : 'The harbour is closed, and the shops run out of tea and coffee.',
   dearwares: v => `They would like ${v.k === 'cars' ? 'a car' : 'a washing machine or a radio'}, and cannot pay for one.${!v.plan && v.tar > 10 ? ` Your ${v.tar}% tariff makes it dearer.` : ''}`, nowares: v => v.k === 'cars' ? 'There are no cars to buy, at any price.' : 'The shops sell no washing machines and no radios.',
-  nopower: v => v.power ? 'The power station is too small for all the homes that want electricity.' : 'There is no electric power, so no machine for the house would run.', nostreets: () => 'Cars and motorbikes get stuck in these streets.',
+  nopower: v => v.power ? 'The power station is too small for all the homes and factories that want electricity.' : 'There is no electric power, so no machine for the house would run.', nostreets: () => 'Cars and motorbikes get stuck in these streets.',
   crowded: v => `${v.living} households live in ${DISTRICTS[v.d]}, and there are homes for ${v.cap}.${fresh(v)}`,
   rent: v => `Homes are scarce, so rent in ${DISTRICTS[v.d]} has climbed to ${n1(v.rent)} a week.`,
-  idle: v => `${v.out} of ${v.n} households in this group have no work at ${PLACE[v.at]}.` + (v.at === 'kiln' && v.cut ? ' Bricks can only leave by the small ferry.' : v.at === 'mill' ? (v.share > 0.12 ? ' Imported cloth is taking its customers.' : v.modern ? ' The new looms need fewer hands.' : ' It has too few orders.') : v.at === 'build' ? ' Too little is being built by local crews.' : ''),
+  nohome: v => `There is no free home. ${v.living} households want to live in ${DISTRICTS[v.d]}, and there are homes for ${v.cap}.`,
+  evicted: v => `They could not pay the rent and lost their home. No owner lets to them for ${v.left > 4 ? `${Math.ceil(v.left / 4)} more months` : 'about a month'}.`,
+  arrears: v => `They owe ${v.owes} in rent, at ${n1(v.rent)} a week. After three unpaid months a family loses its home.`,
+  waywork: v => `The way to work takes ${v.min} minutes${ride(v)}`, wayclinic: v => `The nearest clinic is ${v.min} minutes away${ride(v)}`, wayschool: v => `The children need ${v.min} minutes to school${ride(v)}`, waypark: v => `The nearest park is ${v.min} minutes away${ride(v)}`,
+  emptyshop: v => `Their shop has too little ${v.good === 'food' ? 'bread' : v.good}: about ${v.short}% of what its customers want is missing. ${v.strain > 100 ? `The ${v.carts} carts have ${v.strain}% of the work they can do.${v.cut ? ' Most of their time goes to waiting for the ferry.' : v.roads < 70 ? ' Bad roads slow them down.' : ''}` : 'New goods are on their way.'}`,
+  idle: v => (v.n === 1 ? `They have no work at ${PLACE[v.at]}.` : `${v.out} of ${v.n} households in this group have no work at ${PLACE[v.at]}.`) + (v.at === 'kiln' && v.cut ? ' Bricks can only leave by the small ferry.' : v.at === 'mill' ? (v.share > 0.12 ? ' Imported cloth is taking its customers.' : v.modern ? ' The new looms need fewer hands.' : ' It has too few orders.') : v.at === 'build' ? ' Too little is being built by local crews.' : ''),
   list: v => `${v.living} households live in ${DISTRICTS[v.d]}, and there are homes for ${v.cap}. Everyone else is on the list.${fresh(v)}`,
   queuefood: v => `There is not enough food. About ${v.q}% of what people want to buy is not there.`, queuecloth: v => `The cloth shop is often empty. About ${v.q}% of what people want to buy is not there.`,
   pace: v => v.t > 105 ? `The target is ${v.t}% of a normal day's work, and people are worn out.` : 'People are still tired from the high targets.', flatpay: () => 'Years of training, and the pay is almost the same as without.', lowwage: v => `The basic wage is ${v.wage} a week.`,
@@ -35,7 +41,16 @@ export const WHY = {
   roads: v => `The roads are at ${v.roads}% of their condition and getting worse.`, roadshut: () => 'The harbour road is closed after an accident.',
   nohall: () => 'The old festival hall is too small for the whole town.', nopark: v => `${DISTRICTS[v.d]} has no park.`, smoke: () => 'Smoke from the kiln drifts over the houses.',
 };
-const QUOTE = {
+/** The sentence for a reason. With a group, it also says how many of its households feel it. */
+export function reason(part, group) {
+  const many = group && part.hit;
+  if (part.why === 'idle' && many) return WHY.idle({ ...part.v, out: part.hit, n: group.n });
+  return WHY[part.why](part.v) + (many && part.hit < group.n ? ` ${part.hit} of ${group.n} households feel this.` : '');
+}
+export const QUOTE = {
+  nohome: 'We sleep at my cousin’s, all of us on one floor. {Kin} asks when we go home.', evicted: 'They put our table in the street. The neighbours looked at it, and then at us.', arrears: 'I hear the landlord on the stairs, and we all stop talking.',
+  waywork: 'I leave in the dark and come home in the dark. In between I work.', wayclinic: 'With a fever, that road has no end.', wayschool: 'The children are tired before the first lesson begins.', waypark: 'There is a park. By the time we get there, it is time to go home.',
+  emptyshop: 'They tell me the harbour is full. My shop is not at the harbour.',
   tents: 'When it rains, I hear every drop. {Kin} counts them.', fullpark: 'We queue for the bench now.', deartea: 'I use the same leaves three times.', notea: 'I dreamed of coffee. That is how far it has come.',
   dearwares: 'I looked at it through the shop window. The man inside looked away first.', nowares: 'My cousin across the water has a machine that washes. I have two hands and a bucket.', nopower: 'They sold me a radio. I have nowhere to plug it in.', nostreets: 'My neighbour bought a car. Four of us pushed it home.',
   list: 'We are number four hundred on the housing list. {Kin} asks every spring.', queuefood: 'I stood three hours for bread. The woman in front of me got the last one.', queuecloth: 'I have the money for a coat. There is no coat.',
@@ -64,8 +79,16 @@ export const feeling = t => t >= 62 ? 'on your side' : t >= 50 ? 'leaning your w
 const FACE = { themba: ['#6b412b', '#17110f', 'cap', '#4f5f63'], palesa: ['#7d4c32', '#17110f', 'curly', '#d2452f'], baraka: ['#5d3826', '#8f8a84', 'wrap', '#c79a3a'], ines: ['#d9a27c', '#3a241d', 'bun', '#2d6f8a'], tomas: ['#edc3a6', '#d8d4cc', 'cap', '#2b4a63'], nandi: ['#70452e', '#17110f', 'scarf', '#f4f1e6'], rosa: ['#f0c4a4', '#a5532d', 'long', '#4d7a4a'], karel: ['#e8b896', '#6b4a32', 'helmet', '#7a5b3a'], amara: ['#9a5f3d', '#1c1412', 'bun', '#c86a9a'], davi: ['#b97a50', '#1f1a1a', 'short', '#3f8a86'], jonah: ['#8a5636', '#17110f', 'curly', '#e0a02f'], yara: ['#dca882', '#2b1b1a', 'long', '#7b3f5c'],
   lindi: ['#6b412b', '#17110f', 'scarf', '#d99a2b'], kito: ['#5d3826', '#17110f', 'short', '#7f9a3a'], marta: ['#d9a27c', '#3a241d', 'long', '#b5563c'], thandi: ['#70452e', '#17110f', 'bun', '#f4f1e6'], emil: ['#f0c4a4', '#a5532d', 'short', '#35607a'], mila: ['#e8b896', '#6b4a32', 'helmet', '#a8553a'], milo: ['#8a5636', '#17110f', 'cap', '#2f7d7a'], clara: ['#dca882', '#2b1b1a', 'bun', '#3f4f7a'], hanne: ['#edc3a6', '#d8d4cc', 'bun', '#6a5a86'],
   cutter: ['#e8b896', '#4a3a30', 'short', '#2f5f9a'], spender: ['#8a5636', '#b9b2a8', 'bun', '#8a4a9a'], hard: ['#f0c4a4', '#8f8a84', 'short', '#a82a24'], reform: ['#b97a50', '#1f1a1a', 'long', '#2f8a5a'] };
+const SKIN = ['#6b412b', '#7d4c32', '#5d3826', '#d9a27c', '#edc3a6', '#70452e', '#f0c4a4', '#e8b896', '#8a5636', '#b97a50'], HAIR = ['#17110f', '#3a241d', '#a5532d', '#6b4a32', '#2b1b1a'], STYLE = ['cap', 'curly', 'wrap', 'bun', 'scarf', 'long', 'short', 'helmet'], TOP = ['#4f5f63', '#d2452f', '#c79a3a', '#2d6f8a', '#4d7a4a', '#7b5a8c', '#35607a', '#a8553a'];
+const SURNAMES = 'Abara Aldane Asante Belloc Brandt Calder Castel Chidera Corvo Dallow Dembe Drexel Eskola Fane Ferreira Gallo Girma Halden Hollis Imani Ivers Jansen Juma Kaspar Kimani Kovar Lanza Lindqvist Lowe Mabena Marsh Mendes Moyo Navarro Ndlovu Novak Okoro Olsen Osei Pereira Petrov Quist Ramos Rowan Sabate Selby Sorin Sithole Tamm Tembo Torres Ulmer Vance Varga Wekesa Weller Yarrow Zeman Zulu'.split(' ');
+/** A name and a face for any household. They come from its number, so a family always looks the same. */
+export function family(h) {
+  const n = h.id, pick = (l, k) => l[(n * k + (n >> 3)) % l.length], grey = h.group === 'tomas', small = h.kids.length > 0;
+  return { name: SURNAMES[(n * 23) % SURNAMES.length], kin: small ? ['my daughter', 'my son', 'my little girl', 'my youngest'][n % 4] : ['my niece', 'my nephew'][n % 2], face: [pick(SKIN, 7), grey ? '#d8d4cc' : pick(HAIR, 3), h.group === 'karel' ? 'helmet' : STYLE[(n * 5) % 7], pick(TOP, 11)] };
+}
+/** id: a character, or the four parts of a face */
 export function portrait(id, mood) {
-  const [skin, hair, style, top] = FACE[id], m = mood >= 62 ? 3 : mood >= 50 ? 2 : mood >= 38 ? 1 : 0, bg = ['#f0b7a4', '#f3d49a', '#bfdcd8', '#c4dca4'][m];
+  const [skin, hair, style, top] = Array.isArray(id) ? id : FACE[id], m = mood >= 62 ? 3 : mood >= 50 ? 2 : mood >= 38 ? 1 : 0, bg = ['#f0b7a4', '#f3d49a', '#bfdcd8', '#c4dca4'][m];
   const mouth = ['M41 67q9-7 18 0', 'M42 65h16', 'M41 63q9 4 18 0', 'M40 61q10 10 20 0'][m], brow = m === 0 ? 'M33 42l10-4M67 42l-10-4' : m === 1 ? 'M33 41l10-2M67 41l-10-2' : 'M33 40q5-4 10-1M67 40q-5-4-10-1';
   const back = { long: `<path d="M24 46q0-28 26-28t26 28v36H24z" fill="${hair}"/>`, curly: `<path d="M20 44a30 28 0 0 1 60 0q2 14-8 18H28q-10-4-8-18z" fill="${hair}"/>`, bun: `<circle cx="50" cy="14" r="10" fill="${hair}"/>`, scarf: `<path d="M22 46q0-30 28-30t28 30q0 30-28 34-28-4-28-34z" fill="${top}"/>`, wrap: `<path d="M22 44q0-28 28-28t28 28l-4 34H26z" fill="${top}"/>` }[style] || '';
   const front = { cap: `<path d="M27 38q0-20 23-20t23 20z" fill="${top}"/><path d="M48 36h32q0 6-6 6H48z" fill="#2b3d3f"/>`, helmet: `<path d="M25 38q0-23 25-23t25 23z" fill="#f0b63a"/><path d="M22 36h56v5H22z" fill="#d89a22"/>`, wrap: `<path d="M27 40q4-20 23-20t23 20q-23-9-46 0z" fill="${top}"/>`, scarf: `<path d="M29 42q4-19 21-19t21 19q-9-11-21-11t-21 11z" fill="${hair}"/>` }[style] || `<path d="M27 46q-1-26 23-26t23 26q-5-13-16-14-14 5-24 1-5 4-6 13z" fill="${hair}"/>`;
@@ -79,8 +102,8 @@ export const ASK = {
   owner: s => ['The mill owner makes an offer', `Yara Belmonte pays tax on her profits here. Maluwa offers her none.`, [['yara', 'I love this town. My accountant does not.'], ['davi', 'She has said that before. One day she will mean it.']], [['Free the mill from profit tax', 'She stays. Many people will call it a favour for the rich.'], ['Refuse', 'She may ship a third of the looms abroad. Those jobs would not come back.'], ['Buy a share for the town', '16,000 now. The town then earns from the mill, and has a say.']]],
   dump: s => ['Cloth below cost', `Your tariff is ${s.policy.tariff}%, and Maluwa is selling cloth for less than it costs to make. It wants your mill gone, and then it will raise the price.`, [['ines', 'My customers are delighted. Should I be?'], ['amara', 'Nobody can weave for that. Nobody.']], [['Bring the tariff back to 70%', 'Protects the mill. Breaks any deal that promised a low tariff.'], ['Support the mill for 15 months', 'About 15,600 in all. Shops stay cheap, and the mill survives.'], ['Let it happen', 'Cheap cloth now. The mill will shrink fast.']]],
   wall: s => ['Maluwa answers your tariff', `Your ${s.policy.tariff}% tariff keeps its cloth out. Maluwa threatens to close its harbour to you.`, [['jonah', 'Fewer ships means fewer shifts.'], ['davi', 'That tariff is the only reason I still have a job.']], [['Lower the tariff to 30%', 'Maluwa is satisfied. The mill has to compete.'], ['Stand firm', 'No trade with Maluwa for 18 months. Norrhaven will use it and charge more.']]],
-  wave: s => {
-    const w = s.wave, f = forecast(s, w.n).filter(r => r.short > 0), months = Math.max(1, Math.round((w.at - s.week) / 4)), can = Math.min(w.n, free(s));
+  wave: (s, P, power) => {
+    const w = s.wave, f = forecast(s, w.n, power).filter(r => r.short > 0), months = Math.max(1, Math.round((w.at - s.week) / 4)), can = Math.min(w.n, free(s));
     const [title, text, folk] = {
       war: ['Families are fleeing a war', `There is war on Umbeya's coast. About ${w.n} families are on their way here.`, [['nandi', 'They need a doctor and a dry room. After that, they need work.'], ['tomas', 'And where do we put them? My street is full.']]],
       village: ['The villages are emptying', `Word is out that life is better in Port Selwa. About ${w.n} families are packing.`, [['baraka', 'My cousins are coming, all of them. There is nothing left up there.'], ['karel', 'I can use the hands. But they will want walls, too.']]],

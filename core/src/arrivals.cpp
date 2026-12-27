@@ -1,4 +1,5 @@
 #include "arrivals.hpp"
+#include "electric.hpp"
 #include "people.hpp"
 #include "politics.hpp"
 #include "wants.hpp"
@@ -8,7 +9,7 @@
 namespace commcap {
 namespace {
 constexpr int WEEKS = 12; // a wave arrives over this many weeks
-constexpr double PARK = 170, POWER = 260;
+constexpr double PARK = 170;
 const char *const INTO[] = {"palesa", "karel", "jonah", "amara", "themba"}; // the trades newcomers look for work in
 
 int freeHomes(const State &s) { return static_cast<int>(std::max(0.0, std::floor(homes(s) - population(s) - s.young / 2.0))); }
@@ -41,8 +42,8 @@ std::optional<Shortage> shortage(const State &s) {
   add("places at a clinic", n, (count(s, "clinic") + soon("clinic")) * 230);
   add("school places", pupils(s), (count(s, "school") + soon("school")) * 60);
   add("households with a park", n, (count(s, "park") + soon("park")) * PARK);
-  const double watts = (wanting(s)[Appliances] * n) / population(s);
-  if (watts >= 10) add("households with electric power", watts, (s.facts.power + soon("power")) * POWER);
+  const double watts = (wanting(s)[Appliances] * n) / population(s) + factoryWatts(s);
+  if (watts >= 10) add("homes' worth of electric power", watts, (s.facts.power + soon("power")) * POWER);
   const Shortage *worst = nullptr;
   for (const auto &r : rows) if (r.short_ > r.need * 0.03 && (!worst || r.short_ / r.need > worst->short_ / worst->need)) worst = &r;
   return worst ? std::optional<Shortage>(*worst) : std::nullopt;

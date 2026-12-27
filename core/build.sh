@@ -20,6 +20,10 @@ case "$1" in
     compile "em++ -fexceptions" wasm src/*.cpp
     em++ $FLAGS -fexceptions build/wasm/*.o -o build/commcap.mjs \
       -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,node -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=1MB \
-      -sEXPORTED_FUNCTIONS=_commcap_run -sEXPORTED_RUNTIME_METHODS=ccall ;;
+      -sEXPORTED_FUNCTIONS=_commcap_run -sEXPORTED_RUNTIME_METHODS=ccall
+    # The game loads its own copy, so that it runs from any plain web host. source.txt lets tools/test.mjs notice an old one.
+    mkdir -p ../commcap-town/core
+    cp build/commcap.mjs build/commcap.wasm ../commcap-town/core/
+    LC_ALL=C sh -c 'cat src/*.cpp src/*.hpp' | { sha256sum 2>/dev/null || shasum -a 256; } | cut -d' ' -f1 > ../commcap-town/core/source.txt ;;
   *) echo "Usage: $0 native | wasm"; exit 1 ;;
 esac

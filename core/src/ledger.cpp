@@ -38,16 +38,16 @@ double pay(State &s, const std::string &from, const std::string &to, double amou
   return a;
 }
 void make(State &s, const std::string &g, double n, const Spot &at) { s.eco.goods.at(g) += n; s.eco.made.at(g) += n; land(s, g, n, at); }
-static double take(State &s, const std::string &g, double n, const Spot *near) {
+static double take(State &s, const std::string &g, double n, const Spot *near, bool owed = false) {
   double &have = s.eco.goods.at(g);
   const double k = std::min(n, have);
   have -= k;
   s.eco.used.at(g) += k;
-  fetch(s, g, k, near);
+  fetch(s, g, k, near, owed);
   return k;
 }
 double use(State &s, const std::string &g, double n) { return take(s, g, n, nullptr); }
-double use(State &s, const std::string &g, double n, const Spot &near) { return take(s, g, n, &near); }
+double use(State &s, const std::string &g, double n, const Spot &near, bool owed) { return take(s, g, n, &near, owed); }
 void tell(State &s, const std::string &key, const std::string &text, const std::string &tone, std::optional<std::string> id, int gap) {
   double &last = s.eco.told[key];
   if (last != 0 && s.week - last < gap) return;

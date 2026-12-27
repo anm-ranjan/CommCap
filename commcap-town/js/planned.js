@@ -2,7 +2,7 @@
 // What a market shows as a price, a planned town shows as a queue. Managers report what you want to hear, so your figures can be wrong.
 import { eats, leave } from './people.js';
 import { next } from './rng.js';
-import { change } from './politics.js'; import * as E from './learning.js'; import { wantsWeek } from './wants.js';
+import { change } from './politics.js'; import * as E from './learning.js'; import { wantsWeek } from './wants.js'; import { powered } from './electric.js';
 import * as R from './rules.js';
 
 const { round } = Math, sum = (a, f) => a.reduce((t, x) => t + f(x), 0), clamp = (v, a, b) => v < a ? a : v > b ? b : v, all = S => sum(S.groups, g => g.n), G = (S, id) => S.groups.find(g => g.id === id);
@@ -60,7 +60,7 @@ export const brickPrice = S => round(80 * clamp(1.3 - S.bricksOut * 0.013, 0.3, 
 /** How many people a firm can use. Beyond that, more hands change nothing, so the order is refused. */
 export const room = (S, k) => (['shop', 'service'].includes(k) ? round({ shop: 60, service: 50 }[k] * Math.max(1, all(S) / S.folk.start)) : { farm: 110, mill: 120, kiln: 86, build: 66, port: 60 }[k]) || R.FIRMS[k].jobs * (S.firms.find(f => f.k === k)?.size || 1);
 /** What a pair of hands makes at the looms of today, with the skill there is */
-export const loomLevel = S => (1 + 0.45 * S.mill.level * E.loomFit(S)) * S.mill.skill;
+export const loomLevel = S => (1 + 0.45 * S.mill.level * E.loomFit(S) * powered(S)) * S.mill.skill;
 /** Shops need one household for about 18 that they serve */
 export const clerks = S => Math.ceil(all(S) / 18);
 export const exists = (S, k) => !R.FIRMS[k] || open(S, k);
@@ -73,7 +73,7 @@ export function stepPlan(S) {
 
   // Production. What is made, and what the managers write down.
   const made = {}, norm = {}; for (const k of TARGETED) {
-    if (!exists(S, k)) continue; const F = STATE[k], cap = room(S, k), w = Math.min(h[k], cap), level = (k === 'farm' ? 1 : E.reading(S)) * (k === 'mill' ? loomLevel(S) : k === 'engines' ? E.engineFit(S) : 1);
+    if (!exists(S, k)) continue; const F = STATE[k], cap = room(S, k), w = Math.min(h[k], cap), level = (k === 'farm' ? 1 : E.reading(S)) * (k === 'mill' ? loomLevel(S) : k === 'engines' ? E.engineFit(S) : 1) * (R.FIRMS[k] ? powered(S) : 1);
     norm[k] = w * F.rate * level; let x = norm[k] * effort(S, k) * fit(S, k); if (k === 'farm') x = x * (S.drought ? 0.5 : 1) + (S.reforms.plots ? 95 * (S.drought ? 0.6 : 1) : 0); if (k === 'kiln') x = Math.min(x, linked(S) ? 60 : S.ferry2 ? 36 : 26);
     const use1 = k === 'furniture' ? Math.ceil(w * 0.08) : 0; if (use1) { if (S.goods.timber < use1 + 36) x /= 3; else R.use(S, 'timber', use1); }
     const got = x + (S.last[k]?.rest || 0), whole = Math.floor(got); made[k] = whole; R.make(S, F.good, whole);
@@ -205,10 +205,11 @@ export function planRemedies(S, g, add, only, { plus }) {
 
 /** Why the shelves are not full, in the player's words, largest loss first. The screen shows these with the number of pieces each one costs. */
 export function shelfWhy(S, g) {
-  const s = S.shelf[g], P = S.policy, k = g === 'food' ? 'farm' : 'mill', o = [], h = hands(S); if (!s) return o; const need = s.want - s.got; if (need < s.want * 0.03) return o;
+  const s = S.shelf[g], P = S.policy, k = g === 'food' ? 'farm' : 'mill', o = [], h = hands({ groups: S.groups, shift: { ...S.shift } }); if (!s) return o; const need = s.want - s.got; if (need < s.want * 0.03) return o;
   const idle = STATE[k].rate * (g === 'cloth' ? loomLevel(S) * E.reading(S) : 1) * Math.min(h[k], room(S, k));
   if (g === 'food' && P.grain > S.landed) o.push([P.grain - S.landed, S.quarantine ? 'The harbour is closed, so no grain can land.' : S.broke && S.landed >= Math.min(P.grain, 120) ? 'The treasury is empty, so only emergency grain is bought.' : `You ordered ${P.grain} grain, but the foreign money paid for only ${S.landed}.`]);
   if (s.staff < 1 && s.left > 20) o.push([s.want * (1 - s.staff), `There are goods in store, but the shops have too few people to hand them out: ${h.shop}, and they need about ${clerks(S)}.`]);
+  if (S.stores) { const late = sum(S.stores.list, x => (x.shelves?.[g] ? x.shelves[g].late * x.shelves[g].want : 0)); if (late > 5) o.push([late, `About ${round(late)} a week lie somewhere else in town, because there are too few carts. People at the harbour drive them.`]); }
   if (s.sent) o.push([s.sent, `${s.sent} pieces a week go abroad before your shops open.`]);
   if (s.gone > 5) o.push([s.gone, `About ${s.gone} a week vanish into the hidden trade on the quay.`]);
   if (S.jam[k]) o.push([idle * 0.7, `${STATE[k].name}: the machines stand still for ${S.jam[k]} more weeks.`]); else if (fit(S, k) < 0.93) o.push([idle * (1 - fit(S, k)), `Worn machines cost about ${round(idle * (1 - fit(S, k)))} a week.`]);

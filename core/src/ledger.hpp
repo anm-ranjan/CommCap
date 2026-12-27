@@ -13,7 +13,7 @@ void make(State &, const std::string &good, double n, const Spot &at = "harbour"
 /** Takes goods from the stores, as many as there are. Returns how many. */
 double use(State &, const std::string &good, double n);
 /** The same, for somebody who needs them in one place. The nearest stores first, and carts bring them. */
-double use(State &, const std::string &good, double n, const Spot &near);
+double use(State &, const std::string &good, double n, const Spot &near, bool owed = false);
 /** Says something once, and not again for a while */
 void tell(State &, const std::string &key, const std::string &text, const std::string &tone, std::optional<std::string> id = {}, int gap = 40);
 /** Changes the trust of some groups. An empty list means everybody. */

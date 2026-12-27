@@ -2,16 +2,24 @@
 import { makeTown } from './town.js';
 import { SEEDS } from './seeds.js';
 import { makeView } from './view.js';
-import * as R from './rules.js';
-import * as C from './planned.js';
+import * as Core from './core.js';
+import * as Rules from './rules.js';
+import * as Grid from './electric.js';
+import * as Plan from './planned.js';
 import * as K from './capital.js';
 import * as F from './people.js';
-import * as O from './politics.js';
+import * as Foe from './politics.js';
 import * as E from './learning.js';
 import * as A from './arrivals.js';
-import * as W from './wants.js';
+import * as Wants from './wants.js';
 import * as Firm from './firms.js';
-import { ASK, WHY, voice, feeling, portrait } from './stories.js';
+import { ASK, reason, voice, feeling, portrait, family } from './stories.js';
+// The C++ core decides and answers. From the JavaScript rules come only tables, texts and plain counts.
+const R = { ...Rules, ...Core },
+  { facts, failures, noRecall, share, wanting } = Core,
+  O = { ...Foe, facts, failures, noRecall, share },
+  W = { ...Wants, wanting },
+  C = { ...Plan, hands: S => Plan.hands({ groups: S.groups, shift: { ...S.shift } }) }; // counting may tidy up the shifts, so it gets a copy
 const $ = id => document.getElementById(id),
   num = v => Math.round(v).toLocaleString('en'),
   esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`),
@@ -51,7 +59,11 @@ let ui = {
   side: 'market',
   move: null,
   tab: 'people',
-  who: null,
+  who: null, // one of the twelve characters
+  fam: null, // a household, by its number
+  lot: null, // a building
+  area: '',
+  craft: '',
   plan: null,
   d: 'quarry',
   bid: 'solid',
@@ -94,10 +106,23 @@ const short = (k, got) =>
           : `The first ${num(R.promisedFx(S))} of foreign money are kept for the ships of signed deals and for emergencies.`
       }`
     : '';
+/** Homes and newcomers, always in view above the town while something is missing */
+function roomSign() {
+  const W = S.wave?.gate ? S.wave : null,
+    more = W && W.gate === 'open' ? W.left : W && W.gate === 'room' ? Math.min(W.left, A.free(S)) : 0,
+    x = A.forecast(S, more, wanting(S).appliances).find(r => r.name === 'homes');
+  if (!x || (!W && x.short < 5)) return '';
+  const months = W ? Math.max(1, Math.round((W.at - S.week) / 4)) : 0;
+  return `<button data-go="room">${
+    W ? `${num(W.left)} families ${S.week < W.at ? `arrive from ${plural(months, 'month')} on` : 'are arriving'}` : `${plural(x.short, 'home')} short`
+  }<small>${num(x.need)} homes needed${W ? ' with them' : ''}, ${num(x.have)} there or being built. ${
+    x.short ? `${W ? `${num(x.short)} short: ` : ''}${x.units === 1 ? 'One block' : x.units + ' blocks'} of flats would do.` : 'That is enough.'
+  }</small></button>`;
+}
 function growing() {
   const W = S.wave?.gate ? S.wave : null,
     more = W && W.gate === 'open' ? W.left : W && W.gate === 'room' ? Math.min(W.left, A.free(S)) : 0,
-    rows = A.forecast(S, more),
+    rows = A.forecast(S, more, wanting(S).appliances),
     recent = A.newcomers(S);
   return `<h3 id="growing">Room for everyone</h3><p class="soft">${
     recent > 0 ? `${num(recent)} households have moved here in the last two years. ` : ''
@@ -150,20 +175,58 @@ function wishing() {
       const top = Object.keys(why).sort((a, b) => why[b] - why[a])[0];
       return `<div class="bars"><span>${W.LADDER[k].name}</span><div><i style="width:${x * 100}%;--c:${tone(x * 100)}"></i></div><b>${pct(x)}%</b></div><p class="soft">${num(all[k])} of ${num(n)} households want this, and ${num(have[k] || 0)} have it.${
         top && x < 0.97 ? ' ' + HOLD[top] : ''
-      }</p>`;
+      }${k === 'appliances' ? ' ' + powerLine() : ''}</p>`;
     })
     .join('')}`;
+}
+/** What the power stations do, and whether one more would help */
+function powerLine() {
+  const home = W.wanting(S).appliances,
+    works = Grid.factoryWatts(S),
+    want = home + works,
+    can = S.power * R.POWER,
+    soon = S.projects.filter(p => p.plan === 'power').length * R.POWER,
+    share = Grid.gridShare(S, home),
+    now = Math.round((Grid.powered(S) - 1) * 100);
+  return `Homes ask for ${num(home)} units and factories for ${num(works)}. ${
+    can ? `Your ${S.power === 1 ? 'station gives' : S.power + ' stations give'} ${num(can)}, so everybody gets ${pct(share)}% of what they ask for.` : 'There is no station yet.'
+  } ${works ? `Factory machines run ${now ? `${Math.abs(now)}% ${now > 0 ? 'above' : 'below'}` : 'at'} their normal output because of it.` : ''} ${soon ? 'More is being built. ' : ''}${
+    want > can + soon ? `Another station would cover ${num(Math.min(R.POWER, want - can - soon))} more.` : '<b>Another station would change nothing today.</b> The demand grows with new factory halls, better looms and richer homes.'
+  }`;
+}
+/** How far the next workshop of graduates is */
+function shopRow() {
+  const L = S.learn;
+  if (planned() || L.shops >= E.SHOPS.length) return '';
+  const n = L.shops + 1,
+    grads = E.SHOP.from + E.SHOP.grads * n,
+    free = Math.max(0, Math.floor(E.trained(S) - 0.7 * E.wanted(S))),
+    voc = R.count(S, 'vocational'),
+    lackG = L.adults.high < grads,
+    lackT = free < 6 * n,
+    line = (name, has, need) =>
+      `<span>${name}</span><div><i style="width:${Math.min(100, (100 * has) / need)}%;--c:${tone(Math.min(100, (100 * has) / need))}"></i></div><b>${num(Math.floor(has))}/${need}</b>`;
+  return `<h3>The ${L.shops ? 'next' : 'first'} workshop</h3><div class="bars">${line('Graduates', L.adults.high, grads)}${line('Free trained people', free, 6 * n)}</div><p class="soft">${
+    lackG || lackT
+      ? [
+          lackG && 'Graduates come home four years after they leave, so this follows your university budget slowly.',
+          lackT && `The mill and the factories employ most trained people, and only the rest can work in workshops. ${voc ? 'A larger budget for the vocational school trains more.' : 'There is no vocational school, so nobody new is trained.'}`,
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : 'Everything is there. It opens within three months.'
+  }</p>${lackT && !voc && !S.foe.power ? `<div class="acts">${btn('plan', 'vocational', '<b>Fund: vocational school</b>')}</div>` : ''}`;
 }
 const HOLD = {
   deartea: 'Many cannot pay for it. A deal for tea makes it cheaper.',
   notea: 'The shops do not get enough of it.',
   dearwares: 'Many cannot pay for it. Taxes, tariffs and rents decide what is left.',
   nowares: 'The shops do not get enough of it.',
-  nopower: 'Too few homes have electric power.',
+  nopower: 'There is too little electric power for homes and factories together.',
   nostreets: 'The streets are too bad for cars.',
 };
 function townsfolk() {
-  const w = F.wishes(S);
+  const w = F.wishes(S, R.needs);
   return `<p class="soft">${plural(R.population(S), 'household')} with ${plural(F.children(S), 'child', 'children')} live here. ${
     w.v >= 1.05
       ? 'Families are growing faster than usual.'
@@ -182,11 +245,11 @@ function start(state) {
   $('marks').innerHTML = '';
   town = makeTown(state ? state.seed : S.seed);
   if (state) S = state;
-  R.migrate(S);
+  R.migrate(S, town);
   view = makeView($('stage'), town, {
     pick: b => {
-      const id = b && Object.keys(view.spot).find(k => view.spot[k].id === b.id);
-      if (id) open({ tab: 'people', who: id });
+      const l = b && S.lots[b.id];
+      if (l && (l.on || l.rise || (l.kind === 'park' && S.camp[l.d] > 0) || S.projects.some(p => p.lot === l.id))) open({ tab: 'people', lot: l.id });
     },
   });
   marks = {};
@@ -221,6 +284,11 @@ function start(state) {
           : town.lots.find(l => l.kind === { looms: 'mill', clean: 'kiln', ward: 'hall', roads: 'harbour' }[p.plan]);
       return [t, b.x, b.y + 5, b.z];
     });
+  // What the panel shows is marked in the town
+  const over = (id, up = 0.3) => [town.lots[id].x, town.lots[id].y + up, town.lots[id].z];
+  tag('sel', () => (ui.tab === 'people' && ui.lot != null ? [lotName(S.lots[ui.lot]), ...over(ui.lot, -0.3)] : null));
+  tag('sel', () => (kin()?.home != null ? ['Home', ...over(kin().home)] : null));
+  tag('sel', () => (kin()?.at != null && kin().at !== kin().home ? ['Work', ...over(kin().at)] : null));
   clock = new R.Clock();
   seenNews = S.news[0] ? S.news.length + S.week * 100 : 0;
   $('wait').hidden = true;
@@ -242,9 +310,11 @@ const faces = () => {
   }
 };
 function open(o) {
+  if ('who' in o || 'fam' in o || 'lot' in o) Object.assign(ui, { who: null, fam: null, lot: null });
   Object.assign(ui, o);
   document.body.classList.remove('low');
   if (o.who) view.look(o.who);
+  if (kin()) view.lookLot(kin().home ?? kin().at ?? -1);
   if (o.tab === 'trade' && o.partner) {
     ui.good = o.good || null;
     ui.size = null;
@@ -260,6 +330,8 @@ const btn = (go, v, inner, extra = '') => `<button data-go="${go}" data-v="${esc
   on = b => `aria-pressed="${!!b}"`;
 const PANEL = {
   people() {
+    if (kin()) return household(kin());
+    if (ui.lot != null) return building(S.lots[ui.lot]);
     const g = S.groups.find(g => g.id === ui.who);
     if (!g) {
       const list = S.groups.slice().sort((a, b) => a.trust - b.trust);
@@ -274,7 +346,7 @@ const PANEL = {
             }</small><i class="t" style="--c:${tone(g.trust)}">${Math.round(g.trust)}</i>`,
           );
         })
-        .join('')}</div>${growing()}${wishing()}`;
+        .join('')}</div>${growing()}${wishing()}${search()}`;
     }
     const p = R.person(g.id),
       w = R.worst(S, g),
@@ -293,7 +365,7 @@ const PANEL = {
       top
         ? `<div class="why"><span>Needs most, and why</span><b>${R.NEEDS[top.k]}</b><p>${top.parts
             .slice(0, 2)
-            .map(x => WHY[x.why](x.v))
+            .map(x => reason(x, g))
             .join(' ')}</p></div>`
         : ''
     }
@@ -301,34 +373,13 @@ const PANEL = {
       S.foe.power
         ? `<h3>What you can do for them</h3>${campaigning(g, top)}`
         : fix.length
-          ? `<h3>What would help</h3><div class="acts">${fix
-              .map((x, i) =>
-                btn(
-                  'fix',
-                  i,
-                  `<b>${x.text}</b>${x.gain > 0 ? `<em>+${x.gain}</em>` : ''}${
-                    x.no
-                      ? `<small>${x.no}</small>`
-                      : x.busy
-                        ? '<small>Under construction</small>'
-                        : x.slow && !(x.gain > 0)
-                          ? `<small>${x.slow === true ? 'Works slowly, over many months' : x.slow}</small>`
-                          : ''
-                  }`,
-                  x.no ? 'disabled' : '',
-                ),
-              )
-              .join('')}</div><p class="soft">+ shows how much this person’s daily life improves, out of 100.</p>`
+          ? helps(fix, `the daily life of these ${g.n} households improves on average`)
           : top
             ? '<p class="soft">You have done what can be done about this. Now it needs time.</p>'
             : ''
     }
-    <h3>All needs</h3><div class="bars">${all
-      .map(
-        n =>
-          `<span>${R.NEEDS[n.k]}</span><div><i style="width:${n.v}%;--c:${tone(n.v)}"></i></div><b>${Math.round(n.v)}</b>`,
-      )
-      .join('')}</div>`;
+    <h3>Families in this group</h3><p class="soft">They do not all live alike. These have it hardest now.</p>${folk(hardest(S.households.list.filter(h => h.group === g.id)).slice(0, 4))}${btn('own', g.id, `See the household of ${who(g.id).name}`)}
+    <h3>All needs, on average</h3>${bars(all)}`;
   },
   build() {
     const stock = `<div class="stock">${['timber', 'bricks', 'machines']
@@ -351,8 +402,8 @@ const PANEL = {
           lot == null || ['looms', 'dredge'].includes(ui.plan)
             ? []
             : S.groups
-                .map(g => [g, R.whatIf(S, g, R.preview(ui.plan, ui.d))])
-                .filter(x => x[1] > 0)
+                .map(g => [g, R.lift(S, g, ui.plan, ui.d)])
+                .filter(x => x[1] >= 0.1)
                 .sort((a, b) => b[1] - a[1])
                 .slice(0, 3);
       return `${btn('plan', '', 'All projects', 'class="back"')}<div><h2>${pl.name}</h2><p class="soft">Needs ${[
@@ -379,7 +430,7 @@ const PANEL = {
                 : ''
             }<p>${
               help.length
-                ? 'Helps most: ' + help.map(([g, v]) => `${who(g.id).name} (+${v})`).join(', ') + '.'
+                ? 'Helps most: ' + help.map(([g, v]) => `${who(g.id).name} (${v < 1 ? 'a little' : '+' + Math.round(v)})`).join(', ') + '.'
                 : ui.plan === 'looms'
                   ? `Your looms are generation ${S.mill.level + 1}. Foreign mills are at about ${Math.min(7, Math.floor(S.week / 100) + 1)}. New ones let each weaver make far more, so cloth gets cheaper, and the mill may need fewer weavers. They would need ${num(E.wanted(S, S.mill.level + 1))} trained households, and the town has ${num(E.trained(S))}. With fewer, they run below what they could do.`
                   : ui.plan === 'dredge'
@@ -387,7 +438,7 @@ const PANEL = {
                     : ui.plan === 'tram'
                       ? 'People reach work anywhere in town, and firms like a town with a tram.'
                       : ui.plan === 'power'
-                        ? `Serves ${R.POWER} households. ${num(W.wanting(S).appliances)} want machines at home today, and the number grows. The coal costs 90 a week, and users pay a small fee.`
+                        ? ''
                         : ui.plan === 'streets'
                           ? `Cars need them. ${num(W.wanting(S).cars)} households want one today, and the number grows.`
                           : ui.plan === 'clean'
@@ -395,7 +446,7 @@ const PANEL = {
                         : ui.plan === 'vocational'
                           ? `The looms and engines need ${num(E.wanted(S))} trained households, and the town has ${num(E.trained(S))}. Teenagers learn for three years, so it takes time. People without work find new work sooner.`
                           : 'Nobody lacks this much right now.'
-            }</p>
+            }</p>${ui.plan === 'power' ? `<p class="hold">${powerLine()}</p>` : ''}
       <h3>${planned() ? 'Who builds it' : 'Who gets the job?'}</h3><div class="acts">${bids
         .map(b =>
           btn(
@@ -493,7 +544,7 @@ const PANEL = {
         .map(g => `${R.GOODS[g]} for ${num1(R.quote(S, ui.partner, g))}`)
         .join(' and ')} each today. ${R.wantText(S, ui.partner)} It also likes ${S.likes[ui.partner]
         .map(g => R.GOODS[g])
-        .join(' and ')}. Trust in you: ${Math.round(S.trust[ui.partner])}.</p>${
+        .join(' and ')}. Trust in you: ${Math.round(S.trust[ui.partner])}.</p><p class="soft">Every ship on time adds half a point, and a late one costs 3. Cancelling a deal costs 20, and breaking a tariff promise 28. Below 40, old quarrels fade by a point a month.</p>${
         wall >= 5
           ? `<p class="hold">It keeps ${wall}% of what your goods earn there. ${
               deal?.cap != null || S.policy[tar] <= (tar === 'tariff' ? 35 : 20)
@@ -816,7 +867,7 @@ const PANEL = {
       })
       .join(
         '',
-      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 3 of 7, with families, a campaign of 32 years, an opponent, three levels of schooling, and private firms with a mind of their own. Still to come: the press and favours (3), the world map with exchange rates (4), diplomacy and war (5), 150 years (6), and Unreal (7).</p>${btn(
+      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 4 of 9. Every family has its own home, work, purse and vote, and goods lie in real buildings until a cart moves them. Still to come: a town that spreads, more goods, culture and the press (5), a country of several towns (6), a trading world (7), diplomacy and war (8), and 150 years (9).</p>${btn(
       'new',
       '',
       ui.stop === 'new' ? 'Really start a new town?' : 'Start a new town',
@@ -924,7 +975,7 @@ function rivalPanel() {
   return `${head}${
     c
       ? `<div class="why"><span>Campaigns with ${who(c.id).name} on</span><b>${R.NEEDS[c.k]}</b><p>“${O.SLOGAN[c.k]}”</p><p>${
-          part.parts.length ? WHY[part.parts[0].why](part.parts[0].v) : ''
+          part.parts.length ? reason(part.parts[0], g) : ''
         }</p></div><h3>Your answer</h3><div class="acts">${btn(
           'who',
           c.id,
@@ -1200,13 +1251,12 @@ function invite() {
 }
 const cond = c =>
   c.k === 'build'
-    ? `a new ${c.plan === 'school' ? 'primary school' : c.plan} in ${R.DISTRICTS[c.d]}`
-    : `${{ pension: 'pensions', tariff: 'cloth tariff', dole: 'jobless pay', upkeep: 'upkeep' }[c.k]} at ${
+    ? `${{ school: 'a new primary school', flats: 'a new block of flats' }[c.plan] || 'a new ' + c.plan} in ${R.DISTRICTS[c.d]}`
+    : `${{ pension: 'pensions', tariff: 'cloth tariff', dole: 'jobless pay', upkeep: 'upkeep', tax: 'income tax', primary: 'the budget for primary schools' }[c.k]} at ${
         c.max != null ? 'most ' + c.max : 'least ' + c.min
       }%`;
 function borrow() {
-  const c = R.terms(S),
-    credit = S.credit >= 70 ? 'very good' : S.credit >= 50 ? 'good' : S.credit >= 30 ? 'weak' : 'bad';
+  const credit = S.credit >= 70 ? 'very good' : S.credit >= 50 ? 'good' : S.credit >= 30 ? 'weak' : 'bad';
   return `${btn(
     'loan',
     '',
@@ -1219,7 +1269,14 @@ function borrow() {
       ([k, L]) =>
         `<div class="job"><h3>${L.name}</h3><p>${L.note}</p>${
           k === 'fund'
-            ? `<p><b>12,000</b> in about two months. <b>12,000</b> after ${cond(c[0])}. <b>12,000</b> once you hold ${cond(c[1])}, for as long as the loan runs.</p>`
+            ? L.sizes
+                .map(([a]) => {
+                  const [first, ...rest] = R.fundParts(S, a);
+                  return `<p><b>${num(a)}:</b> ${num(first.a)} in about two months${rest
+                    .map(p => `, ${num(p.a)} ${p.c.k === 'build' ? 'after ' + cond(p.c) : `once you hold ${cond(p.c)}`}`)
+                    .join('')}.</p>`;
+                })
+                .join('') + '<p class="soft">You must keep to the policies as long as the loan runs. What the fund asks for follows what your town lacks, and changes every half year.</p>'
             : ''
         }<div class="acts">${L.sizes
           .map(([a, r]) => {
@@ -1254,6 +1311,172 @@ function chart() {
         .map((r, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${(100 - ((r[k] - lo) / (hi - lo)) * 84).toFixed(1)}`)
         .join('');
   return `<svg class="line" viewBox="0 0 360 120" role="img" aria-label="Mill jobs and cloth price over time"><path d="M8 100H352" stroke="#d5dfdc"/><path d="${line(3, 0, 84)}" fill="none" stroke="#b8432f" stroke-width="3"/><path d="${line(4, 4, 16)}" fill="none" stroke="#1d6e7c" stroke-width="3" stroke-dasharray="6 4"/><text x="8" y="117" font-size="13" fill="#b8432f" font-weight="600">Mill jobs</text><text x="352" y="117" font-size="13" text-anchor="end" fill="#1d6e7c" font-weight="600">Cloth price (dashed)</text></svg>`;
+}
+// ---------- Single households and buildings ----------
+const kin = () => (ui.tab === 'people' && ui.fam != null && S.households.list.find(h => h.id === ui.fam)) || null,
+  LOT = { cottage: 'Cottage', flats: 'Block of flats', shop: 'Shop', farm: 'Farm', kiln: 'Brickworks', mill: 'Cloth mill', harbour: 'Harbour', clinic: 'Clinic', school: 'Primary school', vocational: 'Vocational school', hall: 'Festival hall', park: 'Park' },
+  WORK = { kiln: 'the brickworks', farm: 'the farms', mill: 'the mill', port: 'the harbour', build: 'the building sites', shop: 'the shops', clinic: 'the clinic', school: 'the school', state: 'the town hall', owner: 'their own firms' },
+  firmAt = id => S.firms.find(f => f.lot === id),
+  lotName = l => (l.kind === 'park' && !l.on && S.camp[l.d] > 0 ? 'Emergency homes' : !l.on && !firmAt(l.id) ? 'Building site' : l.kind === 'works' ? R.FIRMS[firmAt(l.id)?.k]?.name || 'Empty works' : LOT[l.kind] || cap1(l.kind)),
+  spotName = l => (l.kind === 'harbour' ? 'the harbour' : `${low1(lotName(l))}, ${R.DISTRICTS[l.d]}`),
+  ageing = kids => (kids.length ? `${plural(kids.length, 'child', 'children')} (${kids.slice().sort((a, b) => a - b).map(a => a || 'a baby').join(', ')})` : 'no children'),
+  called = h => (h.speaks ? who(h.group).name : 'Family ' + family(h).name),
+  look = h => (h.speaks ? face(h.group, h.trust) : portrait(family(h).face, h.trust)),
+  hardest = list => {
+    const by = R.lives(S);
+    return list.slice().sort((a, b) => (by.get(b.id).pain || 0) - (by.get(a.id).pain || 0) || a.trust - b.trust);
+  },
+  bars = list =>
+    `<div class="bars">${list
+      .map(n => `<span>${R.NEEDS[n.k]}</span><div><i style="width:${n.v}%;--c:${tone(n.v)}"></i></div><b>${Math.round(n.v)}</b>`)
+      .join('')}</div>`;
+/** Where somebody works, in words */
+const placeOf = h =>
+  h.group === 'tomas'
+    ? 'Retired'
+    : h.job === 'idle'
+      ? 'No work'
+      : !h.work
+        ? 'Waiting for a place'
+        : h.work === 'service'
+          ? planned() ? 'Canteens and laundries' : 'A small business'
+          : h.job === 'other' && h.work === 'port'
+            ? 'Helps at the harbour'
+            : cap1(WORK[h.work] || 'the ' + (R.FIRMS[h.work]?.name || h.work).toLowerCase());
+/** One line for each household. A tap opens it. */
+function folk(list) {
+  const by = R.lives(S);
+  return `<div class="folk">${list
+    .map(h => {
+      const x = by.get(h.id);
+      return btn(
+        'fam',
+        h.id,
+        `${look(h)}<b>${called(h)}</b><small>${placeOf(h)}, ${h.kids.length ? plural(h.kids.length, 'child', 'children') : 'no children'}. ${x.k ? 'Needs: ' + R.NEEDS[x.k].toLowerCase() : 'Content'}</small><i class="t" style="--c:${tone(h.trust)}">${Math.round(h.trust)}</i>`,
+      );
+    })
+    .join('')}</div>`;
+}
+/** Any household in town, by district and trade. The ones who have it hardest come first. */
+function search() {
+  const dOf = h => (h.home != null ? S.lots[h.home].d : h.camp || ''),
+    list = S.households.list.filter(h => (!ui.area || (ui.area === 'none' ? h.home == null : dOf(h) === ui.area)) && (!ui.craft || (ui.craft === 'idle' ? h.job === 'idle' : h.group === ui.craft))),
+    none = S.households.list.filter(h => h.home == null).length;
+  return `<h3 id="families">Every family</h3><p class="soft">Tap a house in the town, or choose here. ${none ? `${plural(none, 'household has', 'households have')} no home of their own.` : 'Every household has a home.'}</p><div class="pick">${[
+    ['', 'Everywhere'],
+    ...Object.entries(R.DISTRICTS),
+    ['none', 'Without a home'],
+  ]
+    .map(([k, n]) => btn('area', k, n, on(ui.area === k)))
+    .join('')}</div><label class="soft">Trade <select data-pick="craft">${[['', 'All trades'], ...S.groups.map(g => [g.id, cap1((planned() && { yara: 'officials and directors', ines: 'shop staff', baraka: 'farm workers' }[g.id]) || R.person(g.id).trade)]), ...(planned() ? [] : [['idle', 'Everybody without work']])]
+    .map(([k, n]) => `<option value="${k}"${ui.craft === k ? ' selected' : ''}>${n}</option>`)
+    .join('')}</select></label>${
+    list.length ? `<p class="soft">${plural(list.length, 'household')}${list.length > 8 ? '. The 8 who have it hardest' : ''}:</p>${folk(hardest(list).slice(0, 8))}` : '<p class="soft">Nobody fits both.</p>'
+  }`;
+}
+/** What the player can do, for a group or a household */
+const helps = (fix, what) =>
+  `<h3>What would help</h3><div class="acts">${fix
+    .map((x, i) =>
+      btn(
+        'fix',
+        i,
+        `<b>${x.text}</b>${x.gain > 0 ? `<em>+${x.gain}</em>` : ''}${
+          x.no
+            ? `<small>${x.no}</small>`
+            : x.busy
+              ? '<small>Under construction</small>'
+              : x.slow && !(x.gain > 0)
+                ? `<small>${x.slow === true ? 'Works slowly, over many months' : x.slow}</small>`
+                : ''
+        }`,
+        x.no ? 'disabled' : '',
+      ),
+    )
+    .join('')}</div><p class="soft">+ shows how much ${what}, out of 100.</p>`;
+function household(h) {
+  const life = R.lives(S).get(h.id),
+    g = S.groups.find(g => g.id === h.group),
+    list = R.worst(S, h),
+    top = list[0],
+    fix = S.foe.power ? [] : R.remedies(S, h),
+    f = family(h),
+    learned = [h.school & 4 && 'a degree', h.school & 2 && 'a trade', h.school & 1 && 'primary school'].filter(Boolean),
+    shop = life.shop >= 0 ? S.lots[life.shop] : null,
+    row = (name, text, lot) => `<span>${name}</span>${lot != null ? btn('lot', lot, text, 'class="tiny"') : `<b>${text}</b>`}`;
+  return `${btn('who', '', 'All people', 'class="back"')}<div class="who">${look(h)}<div><h2>${called(h)}</h2><p class="soft">${
+    h.group === 'tomas' ? 'Pensioners' : 'Learned trade: ' + low1(trade(h.group))
+  }, ${ageing(h.kids)}.</p><p><b style="color:${tone(h.trust)}">Trust ${Math.round(h.trust)}</b>, ${feeling(h.trust)}</p></div><blockquote>“${esc(
+    voice({ id: h.group, n: h.id }, top, h.speaks ? who(h.group) : f),
+  )}”</blockquote></div>
+  <div class="facts">${row('Home', h.home != null ? `${lotName(S.lots[h.home])}, ${R.DISTRICTS[S.lots[h.home].d]}` : h.camp ? `Emergency home, ${R.DISTRICTS[h.camp]}` : 'None', h.home)}${row('Work', placeOf(h), h.at)}${
+    life.way != null ? row('Way to work', plural(Math.max(1, Math.round(life.way)), 'minute')) : ''
+  }${shop ? row('Buys at', `Shop, ${R.DISTRICTS[shop.d]}`, shop.id) : ''}${row('Savings', num(h.savings) + ' crowns')}${h.owes ? row('Owes in rent', num(h.owes) + ' crowns') : ''}${row('Schooling', learned.length ? cap1(learned[0]) : 'None')}</div>
+  ${
+    top
+      ? `<div class="why"><span>Needs most, and why</span><b>${R.NEEDS[top.k]}</b><p>${top.parts
+          .slice(0, 2)
+          .map(x => reason(x))
+          .join(' ')}</p></div>`
+      : ''
+  }${
+    S.foe.power
+      ? `<p class="soft">${O.foe(S).name} governs now. You can win over the whole group.</p>`
+      : fix.length
+        ? helps(fix, 'the daily life of this household improves')
+        : top
+          ? '<p class="soft">You have done what can be done about this. Now it needs time.</p>'
+          : ''
+  }${btn('who', g.id, `${who(g.id).name} speaks for ${g.n} households like this`)}
+  <h3>All needs</h3>${bars(R.needs(S, h).list.slice().sort((a, b) => a.v - b.v))}`;
+}
+/** What lies here, what the carts brought and took last week */
+function goodsAt(l) {
+  const x = S.stores.list.find(x => x.lot === l.id),
+    name = g => cap1(R.GOODS[g] || g),
+    rows = x ? Object.entries(x.goods).filter(([g, n]) => n > 0 && !x.shelves?.[g]) : [],
+    trips = S.stores.loads.filter(t => t[1] === l.id || t[2] === l.id),
+    trip = ([g, a, b, n]) => `<span>${name(g)} ${a === l.id ? 'to' : 'from'} ${spotName(S.lots[a === l.id ? b : a])}</span><b>${a === l.id ? '−' : '+'}${num(n)}</b>`;
+  return `${rows.length ? `<h3>In store</h3><div class="flow">${rows.map(([g, n]) => `<span>${name(g)}</span><b>${num(n)}</b>`).join('')}</div>` : ''}${
+    trips.length ? `<h3>Carts last week</h3><div class="flow">${trips.sort((a, b) => b[3] - a[3]).slice(0, 8).map(trip).join('')}</div>` : ''
+  }`;
+}
+function shelves(l) {
+  const x = S.stores.list.find(x => x.lot === l.id);
+  if (!x?.shelves) return '';
+  return `<h3>On the shelves</h3>${Object.entries(x.shelves)
+    .filter(([, q]) => q.want > 0)
+    .map(([g, q]) => {
+      const got = 1 - q.lack;
+      return `<div class="bars"><span>${cap1(R.GOODS[g])}</span><div><i style="width:${got * 100}%;--c:${tone(got * 100)}"></i></div><b>${pct(got)}</b></div><p class="soft">Customers want ${num(q.want)} a week. ${num(x.goods[g] || 0)} are left for the next one, before the carts come. ${
+        q.lack < 0.03 ? 'Nobody goes without.' : `Lately ${pct(q.lack)}% was missing.${q.late > 0.03 ? ` ${q.late > q.lack * 0.9 ? 'It lies' : 'Part of it lies'} elsewhere in town and waits for a cart.` : ' The whole town has too little.'}`
+      }</p>`;
+    })
+    .join('')}`;
+}
+function building(l) {
+  const by = R.lives(S),
+    H = S.households.list,
+    live = hardest(H.filter(h => h.home === l.id)),
+    camp = l.kind === 'park' && S.camp?.[l.d] > 0 ? hardest(H.filter(h => h.camp === l.d)) : [],
+    work = H.filter(h => h.at === l.id),
+    buys = l.kind === 'shop' && l.on ? H.filter(h => by.get(h.id).shop === l.id).length : 0,
+    job = S.projects.find(p => p.lot === l.id),
+    ways = work.map(h => by.get(h.id).way).filter(w => w != null),
+    far = ways.length ? ways.reduce((a, w) => a + w, 0) / ways.length : 0,
+    road = R.carts(S),
+    lead = Object.keys(view.spot || {}).filter(id => view.spot[id]?.id === l.id);
+  return `${btn('who', '', 'All people', 'class="back"')}<div><h2>${lotName(l)}</h2><p class="soft">${R.DISTRICTS[l.d]}${
+    l.on > 1 ? `, built in year ${R.date(l.on).year}` : ''
+  }.${buys ? ` ${plural(buys, 'household buys', 'households buy')} here.` : ''}${work.length ? ` ${plural(work.length, 'household works', 'households work')} here, and the way takes ${plural(Math.max(1, Math.round(far)), 'minute')} on average.` : ''}</p></div>${
+    job ? `<div class="job"><h3>${R.PLANS[job.plan].name}</h3><p class="soft">${job.wait ? `Waiting for ${job.wait}.` : `${Math.round(job.done * 25)}% finished.`}</p></div>` : ''
+  }${shelves(l)}${goodsAt(l)}${
+    ['harbour', 'shop'].includes(l.kind) && l.on
+      ? `<p class="${road.strain > 1.1 ? 'hold' : 'soft'}">${plural(Math.round(road.n), 'cart')} serve the whole town. ${road.strain > 1.1 ? `They have ${pct(road.strain)}% of the work they can do, so some goods wait.` : `They are busy ${pct(road.strain)}% of their time.`}${planned() ? ' People at the harbour drive them.' : ''}</p>`
+      : ''
+  }${live.length ? `<h3>${live.length === 1 ? 'One family lives' : live.length + ' families live'} here</h3>${folk(live)}` : ['cottage', 'flats'].includes(l.kind) && l.on ? '<p class="soft">Nobody lives here yet.</p>' : ''}${
+    camp.length ? `<h3>Emergency homes, ${plural(camp.length, 'family', 'families')}</h3>${folk(camp.slice(0, 10))}` : ''
+  }${work.length ? `<h3>Who works here</h3>${work.length > 6 ? '<p class="soft">The six who have it hardest:</p>' : ''}${folk(hardest(work).slice(0, 6))}` : ''}${lead.map(id => btn('who', id, `Talk to ${who(id).name}`)).join('')}`;
 }
 // ---------- The communist side ----------
 const slider = (k, name, min, max, unit, text, step = 1) =>
@@ -1293,15 +1516,15 @@ function schools() {
     'university',
     'University places abroad',
     0,
-    150,
+    100,
     '%',
     `${num(bill.university)} a week now${planned() ? ', in foreign money' : ''}. Students are away for four years, and one in five never comes home. ${num(E.graduates(S))} households have a graduate, and ${
       L.away.reduce((t, x) => t + x, 0) >= 1
         ? plural(Math.round(L.away.reduce((t, x) => t + x, 0)), 'student is', 'students are')
         : 'nobody is'
-    } abroad. Graduates improve the machines${planned() ? ' and make better managers' : ', give firms confidence and open workshops'}.${!planned() && L.shops ? ` They run ${L.shops === 1 ? 'one workshop' : L.shops + ' workshops'} so far: ${E.SHOPS.slice(0, L.shops).join(', ')}.` : ''}${!planned() && L.shops < E.SHOPS.length && L.adults.high > E.SHOP.from ? ` ${E.trained(S) - 0.7 * E.wanted(S) < (L.shops + 1) * 6 ? 'More workshops need more trained people.' : 'More workshops need more graduates.'}` : ''}`,
+    } abroad. Graduates improve the machines${planned() ? ' and make better managers' : ', give firms confidence and open workshops'}.${!planned() && L.shops ? ` They run ${L.shops === 1 ? 'one workshop' : L.shops + ' workshops'} so far: ${E.SHOPS.slice(0, L.shops).join(', ')}.` : ''}`,
     10,
-  )}<p class="soft">People with little schooling are easier to win with promises, for you and for ${O.foe(S).name}.</p>`;
+  )}${shopRow()}<p class="soft">People with little schooling are easier to win with promises, for you and for ${O.foe(S).name}.</p>`;
 }
 /** What people wanted, what they got, and what stands in the way */
 function shelf(g) {
@@ -1649,7 +1872,7 @@ function draw(force) {
     .join('');
   faces();
   dirty = false;
-  $('signs').innerHTML = R.signs(S)
+  $('signs').innerHTML = roomSign() + R.signs(S)
     .map(
       x =>
         `<p>${{ flood: 'High water', drought: 'Drought', fever: 'Fever' }[x.id]} ${
@@ -1677,7 +1900,7 @@ const GO = {
     document.body.classList.remove('low');
     ui.tab = v;
     ui.stop = null;
-    if (v === 'people') ui.who = null;
+    if (v === 'people') ui.who = ui.fam = ui.lot = null;
     if (v === 'build') ui.plan = null;
     if (v === 'trade') ui.partner = null;
     ui.loan = null;
@@ -1685,15 +1908,30 @@ const GO = {
     $('panel').scrollTop = 0;
   },
   who: v => open({ tab: 'people', who: v || null }),
+  room: () => {
+    open({ tab: 'people', who: null });
+    $('growing')?.scrollIntoView();
+  },
+  fam: v => open({ tab: 'people', fam: +v }),
+  own: v => open({ tab: 'people', fam: S.households.list.find(h => h.speaks && h.group === v).id }),
+  lot: v => {
+    open({ tab: 'people', lot: +v });
+    view.lookLot(+v);
+  },
+  area: v => {
+    ui.area = v;
+    draw(true);
+  },
+  craft: v => {
+    ui.craft = v;
+    draw(true);
+  },
   speed: v => {
     speed = +v;
     draw(true);
   },
   fix: v => {
-    const x = R.remedies(
-      S,
-      S.groups.find(g => g.id === ui.who),
-    )[+v];
+    const x = R.remedies(S, kin() || S.groups.find(g => g.id === ui.who))[+v];
     if (!x) return;
     const [tab, a, d] = x.go;
     if (x.no) return;
@@ -2002,7 +2240,7 @@ function fresh() {
   const pool = SEEDS.filter(s => s !== S?.seed),
     seed = pool[Math.floor(Math.random() * pool.length)];
   store.clear();
-  ui = { ...ui, tab: 'people', who: null, plan: null, partner: null, stop: null };
+  ui = { ...ui, tab: 'people', who: null, fam: null, lot: null, plan: null, partner: null, stop: null };
   $('wait').hidden = false;
   close();
   setTimeout(() => {
@@ -2023,6 +2261,7 @@ document.addEventListener('input', e => {
   if (k) $('out-' + k).textContent = e.target.value + e.target.dataset.u;
 });
 document.addEventListener('change', e => {
+  if (e.target.dataset.pick) return GO[e.target.dataset.pick](e.target.value);
   const k = e.target.dataset.k;
   if (k) {
     const no = R.act(S, { t: 'policy', k, v: +e.target.value });
@@ -2119,7 +2358,7 @@ function offer() {
   );
 }
 function question() {
-  const [title, text, folk, opts] = JSON.parse(F.named(S, JSON.stringify(ASK[S.ask.id](S, R.PARTNERS))));
+  const [title, text, folk, opts] = JSON.parse(F.named(S, JSON.stringify(ASK[S.ask.id](S, R.PARTNERS, W.wanting(S).appliances))));
   card(
     `<h2>${title}</h2><p>${text}</p><div class="two">${folk
       .map(([id, q]) => `${P(id)}<p>“${q}”</p>`)
@@ -2141,7 +2380,7 @@ function review() {
   card(
     `<h2>Year ${y} is over</h2><p>${
       f >= 0 ? `The town earned ${num(f)} more than it spent.` : `The town spent ${num(-f)} more than it earned.`
-    } ${voted} ${R.votes(S)}%.</p><div class="two">${P(g.id)}<p><b>${who(g.id).name}</b> ${S.foe.power ? 'has the hardest life now' : 'trusts you least'}. ${w ? WHY[w.parts[0].why](w.parts[0].v) : ''}</p></div><p>${
+    } ${voted} ${R.votes(S)}%.</p><div class="two">${P(g.id)}<p><b>${who(g.id).name}</b> ${S.foe.power ? 'has the hardest life now' : 'trusts you least'}. ${w ? reason(w.parts[0], g) : ''}</p></div><p>${
       S.rival.life > R.approval(S)
         ? `Life is better in ${R.RIVAL} now, ${Math.round(S.rival.life)} against ${Math.round(R.approval(S))}.`
         : `Life is better here than in ${R.RIVAL}, ${Math.round(R.approval(S))} against ${Math.round(S.rival.life)}.`
@@ -2228,7 +2467,14 @@ function loop(t) {
   if (speed && !S.over) {
     clock.speed = speed * (S.foe.power ? 3 : 1); // years in opposition pass faster
     n = clock.weeks(ms);
-    while (n-- > 0 && speed) week();
+    try {
+      while (n-- > 0 && speed) week();
+    } catch (e) {
+      speed = 0; // the state is still the one from before this week
+      console.error(e);
+      toast('Something went wrong in the rules, so the clock has stopped. Your last saved game is safe.', 'bad');
+      draw(true);
+    }
   }
   if (dirty && t - drawn > 700) {
     drawn = t;
@@ -2332,8 +2578,24 @@ addEventListener('visibilitychange', () => {
 });
 function boot(data) {
   const kept = data?.S || store.get(),
-    good = kept && kept.v === R.VERSION && (!kept.over || R.goesOn(R.migrate(kept)));
-  setTimeout(() => {
+    fits = kept && kept.v === R.VERSION;
+  setTimeout(async () => {
+    try {
+      await Core.ready;
+    } catch (e) {
+      console.error(e);
+      $('wait').textContent = 'The rules of the game could not be loaded. Check your connection and open the page again.';
+      return;
+    }
+    let good = fits;
+    if (fits)
+      try {
+        R.migrate(kept, makeTown(kept.seed));
+        good = !kept.over || R.goesOn(kept);
+      } catch (e) {
+        console.error(e);
+        good = false;
+      }
     const seed = good ? kept.seed : SEEDS[1],
       t = makeTown(seed);
     S = good ? kept : R.newGame(t, seed);

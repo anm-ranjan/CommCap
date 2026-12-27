@@ -3,6 +3,7 @@
 import * as R from './rules.js';
 import { arrive, pupils } from './people.js';
 import { powerNeed } from './wants.js';
+import { factoryWatts } from './electric.js';
 import { next } from './rng.js';
 
 const { round, floor, ceil } = Math,
@@ -20,8 +21,8 @@ export function setupArrivals(S) {
 /** Households who came in the last two years, in waves or one by one */
 export const newcomers = S => S.folk.arrived - (S.flow.h[0] ?? 0);
 
-/** What a town with so many more households needs, has, and lacks. Building sites count as finished. */
-export function forecast(S, extra = 0) {
+/** What a town with so many more households needs, has, and lacks. Building sites count as finished. power: how many want electricity */
+export function forecast(S, extra = 0, power = powerNeed(S)) {
   const n = R.population(S) + extra,
     soon = plan => S.projects.filter(p => p.plan === plan).length,
     rows = [],
@@ -35,8 +36,8 @@ export function forecast(S, extra = 0) {
   add('health', 'places at a clinic', n, (R.count(S, 'clinic') + soon('clinic')) * r.serves.clinic, r.serves.clinic, 'clinic');
   add('learn', 'school places', pupils(S) + extra * 0.37, (R.count(S, 'school') + soon('school')) * r.serves.school, r.serves.school, 'school');
   add('rest', 'households with a park', n, (R.count(S, 'park') + soon('park')) * PARK, PARK, 'park');
-  const watts = (powerNeed(S) * n) / R.population(S);
-  if (watts >= 10) add('more', 'households with electric power', watts, (S.power + soon('power')) * R.POWER, R.POWER, 'power');
+  const watts = (power * n) / R.population(S) + factoryWatts(S);
+  if (watts >= 10) add('more', "homes' worth of electric power", watts, (S.power + soon('power')) * R.POWER, R.POWER, 'power');
   return rows;
 }
 /** Homes that stand empty now */

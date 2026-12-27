@@ -402,6 +402,12 @@ Feelings needs(State &s, const Household &h, bool words) {
   Town town = survey(s);
   return feel(s, town, whoIs(s, h), words);
 }
+std::vector<Feelings> eachNeeds(State &s) {
+  Town town = survey(s);
+  std::vector<Feelings> out;
+  if (s.houses) for (const auto &h : s.houses->list) out.push_back(feel(s, town, whoIs(s, h)));
+  return out;
+}
 std::vector<int> worst(const Feelings &f) {
   std::vector<int> out;
   for (int k = 0; k < NEEDS; k++) if (!f.list[k].parts.empty()) out.push_back(k);

@@ -32,6 +32,8 @@ node tools/money.mjs            # sudden jumps in ordinary payments
 node tools/foe.mjs market         # the opponent in office and your return: market or plan
 node tools/schools.mjs market 0 cut # cutting schools against investing (invest): one line per run
 node tools/firms.mjs            # one firm in a slump and a boom, with and without a trade deal
+node tools/core.mjs market 0    # the built C++ rules are up to date, and new games and old saves play: market or plan
+node tools/screens.mjs market 0 # clicks through every screen in a simulated page: market or plan, add old for an old save
 node tools/life.mjs market 0    # visible people and carts match the numbers: market or plan, towns 0 to 29
 node tools/towns.mjs 100 1      # faults in generated towns: run after changes to town.js or check.js
 ```
@@ -87,7 +89,7 @@ After each finished step of a stage, and whenever Tommie asks, write a progress 
 
 ## Code rules
 
-- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `people.js`, `politics.js`, `learning.js`, `firms.js`, `arrivals.js`, `wants.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They are being moved to C++, which must not depend on Unreal or Godot.
+- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `people.js`, `politics.js`, `learning.js`, `firms.js`, `arrivals.js`, `wants.js`, `electric.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They are being moved to C++, which must not depend on Unreal or Godot.
 - **What moves in the town follows the numbers.** `life.js` decides who walks where. It reads the state, never changes it, and knows no graphics. `view.js` only draws it.
 - **The same start number and the same decisions give the same game.** Use `next(S)` from `rng.js` for chance. Use only `+ - * /` on fractions.
 - **Money moves only through `pay()`**, in whole numbers, with a payer and a receiver. Goods change only through `make()` and `use()`. Households come and go through `arrive()` and `leave()`, and children are counted too. `audit(S)` must return an empty list after every step.
@@ -95,6 +97,7 @@ After each finished step of a stage, and whenever Tommie asks, write a progress 
 - **One step is one week.** A year has 48 weeks, a term has 8 years and a campaign has 4 terms. At 1× a week takes four seconds.
 - **Old saves must keep loading.** Give each new state field a default in `migrate(S)`. Raise `VERSION` only when an old game cannot be carried over.
 - **No powers, roots or trigonometry in the rules.** Write `x * x`, not `x ** 2`: JavaScript and C++ may round them differently.
+- **The game runs on the C++ rules.** After a change in `core/src/`, build on Jarvis with `core/build.sh wasm` and copy `commcap-town/core/` back. `tools/core.mjs` notices an old copy.
 - **While the rules move to C++, both versions must match.** After a change to a ported JavaScript module, change the C++ too and run `core/tests/compare.mjs`.
 - **The game must run from a plain web host:** no server code, one thread, relative paths, no secrets in the page.
 - **Plain ES modules and the bundled three.js** for the screens. Do not add a framework, a bundler or a package without asking.
@@ -118,6 +121,6 @@ These are settled. Do not change them without asking Tommie, the owner.
 
 - Be direct. Point out mistakes in logic, and praise only what is truly creative.
 - When Tommie reports odd behaviour, reproduce it in a test game first. Then say whether it is a bug, a design flaw or intended, with numbers from before and after.
-- Finish a stage and let Tommie play it before starting the next one.
+- Ask Tommie to play only when the interface or the gameplay has changed a lot. Test fixes and small steps yourself, also by playing on Jarvis, and report the result.
 - Check changes to screens in a real browser at phone width (390 px).
 - Text in the game is plain English in short sentences.

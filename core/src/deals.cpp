@@ -76,7 +76,7 @@ double deliver(State &s, const Deal &d) {
   if (n != 0) {
     const auto own = e.own.find(g);
     const double ours = std::max(0.0, n - (e.goods.at(g) - (own == e.own.end() ? 0 : own->second)));
-    use(s, g, n, "harbour");
+    use(s, g, n, "harbour", true);
     if (ours != 0) {
       own->second -= ours;
       pay(s, "abroad", "state", ours * passes * basePrice(g) * edge(s, g), "Goods sold");
@@ -172,6 +172,7 @@ double ships(State &s) {
       say(s, "The deal with " + name + " has ended. It knows you need its " + goodName(d.good) + ", so the next one will cost more.");
     }
   }
+  for (auto &t : e.trust) if (t.second < 40) t.second = std::min(40.0, t.second + 1); // old quarrels fade
   e.deals.erase(std::remove_if(e.deals.begin(), e.deals.end(), [](const Deal &d) { return !(d.left > 0); }), e.deals.end());
   if (std::none_of(e.deals.begin(), e.deals.end(), [](const Deal &d) { return d.cap && feels(d.who) == "tariff"; })) e.promised.reset();
   return t;

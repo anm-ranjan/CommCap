@@ -967,9 +967,9 @@ Each stage is playable and must pass its test before the next one starts. All ni
    - Test: both sides can succeed, and players describe them as different games.
 3. **People and power.** Families, ageing, education, elections, opposition, newcomers and growing wishes.
    - Test: players feel tempted to cut schools, and regret it later.
-4. **A living town.** Every household has a home, a job and a way to work. Goods are carried, people visibly farm, work and ride, and the town can spread onto new land. The rules move to C++.
+4. **A living town.** Every household has a home, a job and a way to work. Goods are carried, and people visibly farm, work and ride. The rules move to C++.
    - Test: you spot a problem by watching, before you open a panel.
-5. **A growing town.** Better schools first. Then four tiers of buildings and six new goods, unemployment and its effects, culture and tourism, and a press that arrives with paper and radio.
+5. **A growing town.** Better schools first, and a town that spreads onto new land. Then four tiers of buildings and six new goods, unemployment and its effects, culture and tourism, and a press that arrives with paper and radio.
    - Test: you can follow one good by eye, and no good always pays.
 6. **A country.** Several towns with different strengths, starting with two, joined by roads, rail and ports that you fund. Favours and scandals.
    - Test: a new line changes life at both ends, for better and worse.

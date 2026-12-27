@@ -1,4 +1,5 @@
 #include "firms.hpp"
+#include "electric.hpp"
 #include "learning.hpp"
 #include "ledger.hpp"
 #include "people.hpp"
@@ -126,7 +127,7 @@ double workWeek(State &s, Firm &f) {
     hired.push_back(k);
   }
   // Output goes to partners first (see ships), the rest to the open market or into the warehouse
-  const double got = f.hands * x.rate * reading(s) * (f.k == "engines" ? engineFit(s) : 1) + f.rest, made = std::floor(got), all = full(x, f);
+  const double got = f.hands * x.rate * reading(s) * (f.k == "engines" ? engineFit(s) : 1) * powered(s) + f.rest, made = std::floor(got), all = full(x, f);
   f.rest = got - made;
   if (made != 0) make(s, good, made, f.k);
   const bool poor = cash < f.hands * x.wage * 2;
@@ -136,6 +137,7 @@ double workWeek(State &s, Firm &f) {
     if (out != 0) tell(s, "must" + f.k, "The " + n + " had to sell part of its stock to pay wages.", "note", {}, 30);
   }
   exportSale(s, good, std::floor(out));
+  pay(s, f.k, "state", std::min(cash, jsRound(watts(s, f) * gridShare(s) * WATT_PRICE)), "Electric power sold");
   if (part != 0 && f.hands) {
     const double u = use(s, uses, std::max(0.0, std::min(e.goods.at(uses) - kept, std::ceil(f.hands * x.each))), f.lot);
     const std::string sold = sentence(goodName(uses)) + " sold";
@@ -199,6 +201,9 @@ Place place(const State &s, const Industry &x) {
   if (f.roads >= 75) p.v += 6;
   else if (f.roads < 60) no(10, "Our wagons would break on your roads.");
   if (f.tram) p.v += 8;
+  const double grid = gridShare(s);
+  p.v += 4 * grid;
+  if (grid < 1) no(12 * (1 - grid), "Your town has too little electric power for our machines.");
   const double free = trained(s) - wanted(s), lack = FITTERS - free;
   p.v += 8 * std::min(1.0, std::max(0.0, free) / 30) + 60 * ideas(s);
   if (x.skilled && lack > 0) no(20 + std::min(20.0, lack * 2), "We need trained fitters, and yours are all busy. Train about " + whole(std::ceil(lack)) + " more, then we talk.");
@@ -228,6 +233,7 @@ std::vector<Weight> weighs(const State &s, const Firm &f) {
   for (const auto &b : place(s, x).bad) w.add(-b.points * 0.45, b.why);
   if (s.facts.roads >= 75) w.add(3, "Good roads");
   if (s.facts.tram) w.add(4, "The tram brings its people to work");
+  w.add(9 * gridShare(s), "Electric power runs its machines");
   w.add(ideas(s) * 130, "Graduates improve its products");
   w.add((skillFit(s) - 1) * 14, "Too few people here have a trade");
   const double cash = s.eco.money.at(f.k), bill = std::max(1, f.hands) * x.wage;
@@ -259,6 +265,11 @@ std::vector<Weight> millWeighs(const State &s) {
   w.add(clamp((1.35 - q) * 45, -34, 24), q > 1.35 ? "Foreign cloth is much cheaper" : "Its cloth can compete with the ships");
   w.add(c * 9, c > 1 ? "Partners have ordered cloth" : "A partner has ordered cloth");
   w.add((skillFit(s) - 1) * 14, "Too few people here can look after the looms");
+  if (s.mill.level) {
+    const double grid = gridShare(s);
+    w.add(7 * grid, "Electric power runs its looms");
+    w.add(-6 * (1 - grid), "Its looms get too little electric power");
+  }
   w.add(ideas(s) * 100, "Graduates improve its patterns");
   if (cash < 2500) w.add(-12 * (1 - clamp(cash / 2500, 0, 1)), "It hardly has the money for wages");
   if (s.facts.rule("tax") > 24) w.add(-4, "High taxes");

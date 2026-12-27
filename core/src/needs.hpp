@@ -30,6 +30,8 @@ Feelings needs(State &, const Group &, bool words = true);
 std::vector<Feelings> allNeeds(State &, bool words = true);
 /** Everything one household lacks now */
 Feelings needs(State &, const Household &, bool words = true);
+/** The same for every household, in their order. The town is counted only once. */
+std::vector<Feelings> eachNeeds(State &);
 /** The needs that are not fulfilled, the most painful first */
 std::vector<int> worst(const Feelings &);
 /** Sets the mood of every household and every group */

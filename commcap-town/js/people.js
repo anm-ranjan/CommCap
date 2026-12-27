@@ -86,8 +86,8 @@ export const pupils = (S, fits = () => true) => sum(S.groups, g => (fits(g) ? ki
 export const eats = g => g.n + 0.25 * (kidsOf(g) - g.n * (LARGE[g.id] ?? USUAL));
 
 /** How ready a group is to have children. 1 is usual. The reason shown is the part that holds it back most. */
-export function wish(S, g) {
-  const v = Object.fromEntries(R.needs(S, g).list.map(x => [x.k, x.v])),
+export function wish(S, g, needs = R.needs) {
+  const v = Object.fromEntries(needs(S, g).list.map(x => [x.k, x.v])),
     parts = [
       ['home', v.home * 0.4],
       ['cost', v.cost * 0.3],
@@ -100,12 +100,12 @@ export function wish(S, g) {
   };
 }
 /** The same for the whole town, weighed by households */
-export function wishes(S) {
+export function wishes(S, needs = R.needs) {
   const by = {},
     list = S.groups.filter(g => g.id !== 'tomas');
   let v = 0;
   for (const g of list) {
-    const w = wish(S, g);
+    const w = wish(S, g, needs);
     v += w.v * g.n;
     by[w.why] = (by[w.why] || 0) + g.n;
   }

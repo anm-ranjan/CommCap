@@ -7,7 +7,7 @@ namespace commcap {
 namespace {
 constexpr int FROM = 6, TO = 14;       // ages at the primary school
 constexpr double SERVES_SCHOOL = 60;   // children one school has room for
-constexpr int SHOP_GRADS = 4, SHOP_FROM = 15;
+constexpr int SHOP_GRADS = 3, SHOP_FROM = 14;
 const std::array<std::string, 8> SHOPS = {"a workshop for ship instruments", "a printing house", "a workshop for electric lamps", "a laboratory for paints and dyes", "a clockmaker", "a drawing office for machines", "a workshop for radios", "a maker of medicines"};
 
 /** What a budget buys. Above 100% it still helps, but less. */

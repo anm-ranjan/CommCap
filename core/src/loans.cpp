@@ -2,13 +2,14 @@
 #include "ledger.hpp"
 #include "people.hpp"
 #include "politics.hpp"
+#include "works.hpp"
 #include <algorithm>
 
 namespace commcap {
 namespace {
 constexpr double LIMIT_DEBT = -8000;
 struct Lender { const char *id, *name; std::vector<std::pair<double, double>> sizes; int wait; double weeks; }; // sizes: the sum and its yearly rate
-const Lender LENDERS[] = {{"bank", "Meridian Bank", {{15000, 10}, {30000, 13}, {45000, 17}}, 0, 144}, {"bonds", "Town bonds", {{6000, 4}, {12000, 5}}, 6, 144}, {"fund", "World Development Fund", {{36000, 3}}, 10, 240}};
+const Lender LENDERS[] = {{"bank", "Meridian Bank", {{15000, 10}, {30000, 13}, {45000, 17}}, 0, 144}, {"bonds", "Town bonds", {{6000, 4}, {12000, 5}}, 6, 144}, {"fund", "World Development Fund", {{24000, 2}, {36000, 3}, {54000, 4.5}}, 10, 240}};
 const Lender *lender(const std::string &id) { for (const auto &l : LENDERS) if (id == l.id) return &l; return nullptr; }
 
 bool meets(const State &s, const Condition &c) {
@@ -94,19 +95,32 @@ double debt(const State &s) {
   return t + std::max(0.0, -s.eco.money.at("state"));
 }
 Json terms(const State &s) {
-  const double clinic = (count(s, "clinic") * 230.0) / population(s), school = (count(s, "school") * 60.0) / std::max(1, pupils(s));
-  const std::string plan = clinic <= school ? "clinic" : "school";
-  std::string d = "quarry";
-  for (const char *x : {"quarry", "harbour", "old"}) if (!count(s, plan, x)) { d = x; break; }
-  std::vector<Json> hard;
+  const double n = population(s);
+  struct Lack { const char *plan; double cover; };
+  Lack lacks[] = {{"clinic", (count(s, "clinic") * 230.0) / n}, {"school", (count(s, "school") * 60.0) / std::max(1, pupils(s))}, {"flats", homes(s) / n}, {"park", count(s, "park") / 3.0}};
+  std::stable_sort(std::begin(lacks), std::end(lacks), [](const Lack &a, const Lack &b) { return a.cover < b.cover; });
+  std::vector<Json> builds, hard;
+  for (const auto &x : lacks) {
+    std::string best;
+    for (const char *d : {"quarry", "harbour", "old"}) if (site(s, *findPlan(x.plan), d) && (best.empty() || (count(s, x.plan, best) && !count(s, x.plan, d)))) best = d;
+    if (best.empty()) continue;
+    Json j = Json::object();
+    j["k"] = "build"; j["plan"] = x.plan; j["d"] = best; j["n"] = count(s, x.plan, best) + 1;
+    builds.push_back(std::move(j));
+  }
   const auto add = [&](const char *k, const char *limit, double v) { Json j = Json::object(); j["k"] = k; j[limit] = v; hard.push_back(std::move(j)); };
   if (s.facts.rule("pension") > 80) add("pension", "max", 80);
   if (s.facts.rule("tariff") > 30) add("tariff", "max", 30);
   if (s.facts.rule("dole") > 40) add("dole", "max", 40);
-  add("upkeep", "min", 100);
-  Json build = Json::object(), out = Json::array();
-  build["k"] = "build"; build["plan"] = plan; build["d"] = d; build["n"] = count(s, plan, d) + 1;
-  out.items = {std::move(build), hard[(s.week / 24) % hard.size()]};
+  if (s.facts.rule("tax") < 20) add("tax", "min", 20);
+  if (s.facts.rule("primary") < 100) add("primary", "min", 100);
+  if (s.facts.rule("upkeep") < 100 || hard.empty()) add("upkeep", "min", 100);
+  const size_t turn = s.week / 24;
+  Json out = Json::array();
+  if (!builds.empty()) out.items.push_back(builds[0]);
+  out.items.push_back(hard[turn % hard.size()]);
+  if (hard.size() > 1) out.items.push_back(hard[(turn + 1) % hard.size()]);
+  else if (builds.size() > 1) out.items.push_back(builds[1]);
   return out;
 }
 std::optional<std::string> mayBorrow(const State &s, const std::string &who, double size) {
@@ -144,8 +158,9 @@ std::optional<std::string> borrow(State &s, const std::string &who, double size)
   };
   if (who == "fund") {
     const Json asks = terms(s);
-    part(size / 3, nullptr);
-    for (const auto &c : asks.items) part(size / 3, &c);
+    const size_t k = std::min(asks.items.size(), static_cast<size_t>(size == 24000 ? 1 : size == 36000 ? 2 : 3)); // the more money, the more conditions
+    part(size / (k + 1), nullptr);
+    for (size_t i = 0; i < k; i++) part(size / (k + 1), &asks.items[i]);
   } else part(size, nullptr);
   s.eco.loans.push_back(std::move(l));
   if (!from.wait) loans(s);

@@ -1,6 +1,6 @@
 # Households and goods as data
 
-The design for stage 4, approved by Tommie on 27 December 2026. Steps 1 to 5 of the order of work are built in C++, and step 6 is next. Numbers marked "today" come from the game. All others are first guesses.
+The design for stage 4, approved by Tommie on 27 December 2026. All six steps of the order of work are built. Numbers marked "today" come from the game. All others are first guesses.
 
 ## What changes for the player
 
@@ -76,7 +76,7 @@ This only holds if totals for the whole town are counted once a week. Today ever
 3. Give each household a home, a job and a way to work. **Done.**
 4. Calculate needs for each household, and let the vote follow. **Done.** How many people work in each trade is still decided for the twelve groups.
 5. Move goods and firms into tables, with stocks in real places. **Done.**
-6. Connect the screens. **This is the next version you can play.**
+6. Connect the screens. **Done, ready to be played.**
 
 ## How a household lives since step 4
 

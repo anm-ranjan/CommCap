@@ -1,4 +1,5 @@
 #include "planning.hpp"
+#include "electric.hpp"
 #include "deals.hpp"
 #include "firms.hpp"
 #include "learning.hpp"
@@ -44,7 +45,7 @@ const StateFirm *find(const std::string &k) { for (const auto &f : stateFirms())
 bool targeted(const std::string &k) { return std::find(makers().begin(), makers().end(), k) != makers().end(); }
 double wear(const State &s, const std::string &k) { const auto w = s.facts.wear.find(k); return w == s.facts.wear.end() ? 100 : w->second; }
 bool jammed(const State &s, const std::string &k) { const auto j = s.facts.jam.find(k); return j != s.facts.jam.end() && j->second != 0; }
-double loomLevel(const State &s) { return (1 + 0.45 * s.mill.level * loomFit(s)) * s.mill.skill; }
+double loomLevel(const State &s) { return (1 + 0.45 * s.mill.level * loomFit(s) * powered(s)) * s.mill.skill; }
 double take(State &s, const Group &g, double x, const char *why) { return pay(s, g.id, "state", std::min(s.eco.money.at(g.id), x), why); }
 double groupsMoney(const State &s) { double t = 0; for (const auto &g : s.groups) t += s.eco.money.at(g.id); return t; }
 using Hands = std::vector<std::pair<std::string, double>>;
@@ -59,7 +60,7 @@ Numbers produce(State &s, const Hands &h) {
     const StateFirm &firm = *find(k);
     const Industry *x0 = findIndustry(k);
     const bool dry = f.drought > 0;
-    const double w = std::min(crew(h, k), places(s, k)), level = (k == "farm" ? 1 : reading(s)) * (k == "mill" ? loomLevel(s) : x0 && x0->skilled ? engineFit(s) : 1), norm = w * firm.rate * level;
+    const double w = std::min(crew(h, k), places(s, k)), level = (k == "farm" ? 1 : reading(s)) * (k == "mill" ? loomLevel(s) : x0 && x0->skilled ? engineFit(s) : 1) * (x0 ? powered(s) : 1), norm = w * firm.rate * level;
     double x = norm * effort(s, k) * fit(s, k);
     if (k == "farm") x = x * (dry ? 0.5 : 1) + (f.reformed("plots") ? 95 * (dry ? 0.6 : 1) : 0);
     if (k == "kiln") x = std::min(x, f.linked() ? 60.0 : f.ferry2 ? 36.0 : 26.0);

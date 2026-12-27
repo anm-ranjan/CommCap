@@ -1,6 +1,6 @@
 # CommCap core
 
-The rules of the game in C++. The browser uses them through WebAssembly, and Unreal or Godot will use the same files later. Every rule that stays has been moved. The game still runs on the JavaScript rules in `commcap-town/js/`.
+The rules of the game in C++. The browser uses them through WebAssembly, and Unreal or Godot will use the same files later. Every rule that stays has been moved. The game runs on it since 27 December 2026, through `commcap-town/js/core.js`.
 
 **The core plays in two ways.** Without the field `households` the twelve groups decide, exactly as in JavaScript, and `compare.mjs` guards that. With it, every household has its own purse, needs, trust and vote. Both use the same formulas: a `Who` is a group or one household.
 
@@ -30,6 +30,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/decisions.*` | `act()`: every decision of the player, answers and the next term included. |
 | `src/facts.*` | What the town is like this week: roads, strikes, fever, prices, wages and every setting of the player |
 | `src/profile.*` | What each kind of household is like, as a table |
+| `api.cpp`: `look`, `families` | What the screens ask for: the whole town in one call, and one line for each household |
 | `src/json.hpp`, `src/num.hpp` | JSON, rounding and random numbers |
 | `tests/compare.mjs` | Gives the same states to both versions and compares every field |
 | `tests/households.mjs` | Plays whole campaigns with households. Counts goods, purses, trust, the vote, homes, places of work and ways again, and saves and loads every week |
@@ -43,7 +44,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 ```bash
 core/build.sh native                      # any C++20 compiler
 . ~/tools/emsdk/emsdk_env.sh              # on Jarvis, before building for the browser
-core/build.sh wasm
+core/build.sh wasm                        # also puts a copy into commcap-town/core, which the game loads. Commit that copy
 node core/tests/compare.mjs native 0 2    # native or wasm, first town, number of towns. Run the parts side by side
 node core/tests/households.mjs native 0 1 # native or wasm, first town, number of towns
 node core/tests/remedies.mjs native 0 1   # native or wasm, first town, number of towns

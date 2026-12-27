@@ -58,6 +58,7 @@ import {
   TARIFFS,
 } from './trade.js';
 import * as E from './learning.js';
+import * as Grid from './electric.js';
 import { setupArrivals, arrivals, gate, newcomers, CAMP, PARK } from './arrivals.js';
 import { setupWants, wantsWeek, wantNeeds, wantRemedies, weight, driving } from './wants.js';
 import * as Firm from './firms.js';
@@ -124,10 +125,14 @@ export const LENDERS = {
   },
   fund: {
     name: 'World Development Fund',
-    sizes: [[36000, 3]],
+    sizes: [
+      [24000, 2],
+      [36000, 3],
+      [54000, 4.5],
+    ],
     wait: 10,
     weeks: 240,
-    note: 'Very cheap, but paid in three parts. The second and third come only when you meet a condition.',
+    note: 'Very cheap, but paid in parts. After the first, each part comes only when you meet a condition. What it asks for depends on what your town lacks.',
   },
 };
 export const DISTRICTS = { harbour: 'Harbour', old: 'Old Town', quarry: 'Quarry Hill' };
@@ -1191,7 +1196,7 @@ export function step(S) {
       (0.7 + 0.3 * size) *
       M.skill *
       E.reading(S) *
-      (1 + (RULES.mill.gain - 1) * M.level * E.loomFit(S));
+      (1 + (RULES.mill.gain - 1) * M.level * E.loomFit(S) * Grid.powered(S));
   const cost = (S.wage.mill / Math.max(1, out)) * 1.04 * (S.aid ? 0.84 : 1),
     abroad = RULES.mill.world * S.world * (1 + P.tariff / 100);
   const q = cost / abroad,
@@ -1221,6 +1226,7 @@ export function step(S) {
     M.jobs > wantJobs ? Math.max(wantJobs, M.jobs - Math.max(1, R(M.jobs * 0.045))) : Math.min(wantJobs, M.jobs + 1);
   if (S.side !== 'plan') Firm.millConfidence(S);
   if (S.aid) pay(S, 'state', 'mill', 260, 'Help for the mill');
+  pay(S, 'mill', 'state', Math.min(S.money.mill, R(Grid.millWatts(S) * Grid.gridShare(S) * Grid.PRICE)), 'Electric power sold');
   if (S.sell.cloth) traffic += exportSale(S, 'cloth', clamp(S.goods.cloth - 300, 0, PRODUCTS.cloth.norm));
   // How skilled the crew can become depends on training and on new ideas
   const top = 1 + (count(S, 'vocational') ? 0.12 * E.skillFit(S) : 0) + E.ideas(S);
@@ -1774,6 +1780,9 @@ export function place(S, k) {
   if (S.roads >= 75) v += 6;
   else if (S.roads < 60) no(10, 'Our wagons would break on your roads.');
   if (S.tram) v += 8;
+  const grid = Grid.gridShare(S);
+  v += 4 * grid;
+  if (grid < 1) no(12 * (1 - grid), 'Your town has too little electric power for our machines.');
   v += 8 * Math.min(1, Math.max(0, E.trained(S) - E.wanted(S)) / 30) + 60 * E.ideas(S);
   const lack = E.FITTERS - (E.trained(S) - E.wanted(S));
   if (F.skilled && lack > 0)
@@ -1960,7 +1969,7 @@ export function industry(S, wages) {
       } else g.pay = 0;
     }
     // Output goes to partners first (see ships), the rest to the open market or into the warehouse
-    const got = f.hands * P.rate * E.reading(S) * (f.k === 'engines' ? E.engineFit(S) : 1) + (f.rest || 0),
+    const got = f.hands * P.rate * E.reading(S) * (f.k === 'engines' ? E.engineFit(S) : 1) * Grid.powered(S) + (f.rest || 0),
       whole = Math.floor(got);
     f.rest = got - whole;
     if (whole) make(S, g0, whole);
@@ -1974,6 +1983,7 @@ export function industry(S, wages) {
       if (out) tell(S, 'must' + f.k, `The ${n} had to sell part of its stock to pay wages.`, 'note', null, 30);
     }
     exportSale(S, g0, Math.floor(out));
+    pay(S, f.k, 'state', Math.min(S.money[f.k], R(Grid.watts(S, f) * Grid.gridShare(S) * Grid.PRICE)), 'Electric power sold');
     if (use1 && f.hands) {
       const u = use(S, 'timber', Math.max(0, Math.min(S.goods.timber - 36, Math.ceil(f.hands * F.timber))));
       pay(S, f.k, 'state', Math.min(S.money[f.k], u * 70), 'Timber sold');
@@ -2259,6 +2269,7 @@ export function ships(S) {
       );
     }
   }
+  for (const k in S.trust) if (S.trust[k] < 40) S.trust[k] = Math.min(40, S.trust[k] + 1); // old quarrels fade
   S.deals = S.deals.filter(d => d.left > 0);
   if (!S.deals.some(d => d.cap != null && FEELS[d.who] === 'tariff')) S.promised = null;
   return t;
@@ -2695,19 +2706,39 @@ export function meets(S, c) {
   const v = S.policy[c.k];
   return c.max != null ? v <= c.max : v >= c.min;
 }
-/** What the fund will ask for: one building the town lacks, and one policy that hurts somebody. Shown before you sign. */
+/** What the fund will ask for: the building the town lacks most, and policies that hurt somebody. Shown before you sign. */
 export function terms(S) {
-  const cover = k => (count(S, k) * RULES.serves[k]) / (k === 'school' ? Math.max(1, pupils(S)) : all(S)),
-    plan = cover('clinic') <= cover('school') ? 'clinic' : 'school',
-    d = ['quarry', 'harbour', 'old'].find(d => !count(S, plan, d)) || 'quarry';
-  const P = S.policy,
+  const n = all(S),
+    P = S.policy,
+    turn = Math.floor(S.week / 24),
+    builds = [
+      ['clinic', (count(S, 'clinic') * RULES.serves.clinic) / n],
+      ['school', (count(S, 'school') * RULES.serves.school) / Math.max(1, pupils(S))],
+      ['flats', homes(S) / n],
+      ['park', count(S, 'park') / 3],
+    ]
+      .sort((a, b) => a[1] - b[1])
+      .map(([plan]) => {
+        const free = ['quarry', 'harbour', 'old'].filter(d => site(S, plan, d) != null),
+          d = free.find(d => !count(S, plan, d)) || free[0];
+        return d && { k: 'build', plan, d, n: count(S, plan, d) + 1 };
+      })
+      .filter(Boolean),
     hard = [
       P.pension > 80 && { k: 'pension', max: 80 },
       P.tariff > 30 && { k: 'tariff', max: 30 },
       P.dole > 40 && { k: 'dole', max: 40 },
-      { k: 'upkeep', min: 100 },
+      P.tax < 20 && { k: 'tax', min: 20 },
+      P.primary < 100 && { k: 'primary', min: 100 },
     ].filter(Boolean);
-  return [{ k: 'build', plan, d, n: count(S, plan, d) + 1 }, hard[Math.floor(S.week / 24) % hard.length]];
+  if (P.upkeep < 100 || !hard.length) hard.push({ k: 'upkeep', min: 100 });
+  return [builds[0], hard[turn % hard.length], hard.length > 1 ? hard[(turn + 1) % hard.length] : builds[1]].filter(Boolean);
+}
+/** The parts of a loan from the fund: the more money, the more conditions */
+export function fundParts(S, size) {
+  const c = terms(S).slice(0, { 24000: 1, 36000: 2 }[size] || 3),
+    a = size / (c.length + 1);
+  return [{ a }, ...c.map(c => ({ a, c }))];
 }
 export function mayBorrow(S, who, size) {
   const L = LENDERS[who],
@@ -2905,7 +2936,7 @@ export function act(S, a, byFoe = false) {
       if (no) return no;
       const L = LENDERS[a.who],
         z = L.sizes.find(z => z[0] === a.size),
-        c = a.who === 'fund' ? terms(S) : null;
+        parts = a.who === 'fund' ? fundParts(S, a.size) : [{ a: a.size }];
       S.loans.push({
         who: a.who,
         left: 0,
@@ -2914,7 +2945,7 @@ export function act(S, a, byFoe = false) {
         weeks: L.weeks,
         start: S.week + L.wait + 1,
         next: S.week + L.wait,
-        open: c ? [{ a: a.size / 3 }, { a: a.size / 3, c: c[0] }, { a: a.size / 3, c: c[1] }] : [{ a: a.size }],
+        open: parts,
         kept: [],
       });
       if (!L.wait) loans(S);

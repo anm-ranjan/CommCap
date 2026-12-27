@@ -21,6 +21,57 @@ static const Household &houseOf(const State &s, int id) {
   if (s.houses) for (const auto &h : s.houses->list) if (h.id == id) return h;
   throw std::runtime_error("unknown household: " + std::to_string(id));
 }
+Json factsOf(State &s) {
+  Json r = Json::array();
+  for (const auto &f : debateFacts(s)) {
+    Json x = Json::object();
+    x["t"] = f.t; x["w"] = f.w;
+    if (f.from) x["from"] = *f.from, x["to"] = *f.to;
+    r.items.push_back(std::move(x));
+  }
+  return r;
+}
+Json failuresOf(State &s) {
+  Json r = Json::array();
+  for (const auto &f : failures(s)) {
+    Json x = Json::object();
+    x["id"] = f.id; x["k"] = NEED_NAMES[f.k]; x["was"] = f.was; x["now"] = f.now; x["vow"] = f.vow; x["w"] = f.w;
+    r.items.push_back(std::move(x));
+  }
+  return r;
+}
+/** Everything about the whole town that the screens ask for. One call, because reading and writing the state takes most of the time. */
+Json look(State &s) {
+  Json r = Json::object(), all = Json::array(), share = Json::object(), want = Json::object();
+  for (const auto &x : allNeeds(s)) all.items.push_back(x.write());
+  for (const auto &g : s.groups) share[g.id] = commcap::share(s, g);
+  const Wishes w = wanting(s);
+  for (int k = 0; k < WANTS; k++) want[LADDER[k].name] = w[k];
+  r["needs"] = std::move(all), r["share"] = std::move(share), r["wanting"] = std::move(want);
+  r["votes"] = votes(s), r["streets"] = streets(s), r["gini"] = gini(s);
+  r["facts"] = factsOf(s), r["failures"] = failuresOf(s);
+  const auto no = noRecall(s);
+  r["noRecall"] = no ? Json(*no) : Json();
+  if (s.stores) r["carts"] = carts(s), r["strain"] = cartStrain(s);
+  return r;
+}
+/** One short line for each household, in their order: what it lacks most and why, the minutes to work, and its shop */
+Json familyLines(State &s) {
+  Json r = Json::array();
+  const auto felt = eachNeeds(s);
+  for (size_t i = 0; i < felt.size(); i++) {
+    const Household &h = s.houses->list[i];
+    const auto bad = worst(felt[i]);
+    const auto way = commute(s, h);
+    Json x = Json::object();
+    x["id"] = h.id;
+    if (!bad.empty()) x["k"] = NEED_NAMES[bad[0]], x["why"] = felt[i].list[bad[0]].parts[0].why, x["pain"] = felt[i].list[bad[0]].pain;
+    if (way) x["way"] = *way;
+    if (s.stores) x["shop"] = shopOf(s, h);
+    r.items.push_back(std::move(x));
+  }
+  return r;
+}
 /** Runs a list of calls, one after the other, on one state */
 static Json run(const Json &request) {
   State s = State::read(request.at("state"));
@@ -47,22 +98,11 @@ static Json run(const Json &request) {
     else if (fn == "votes") r = votes(s);
     else if (fn == "noRecall") { if (const auto no = noRecall(s)) r = *no; }
     else if (fn == "handOver") r = handOver(s, c.at("won").flag);
-    else if (fn == "facts") {
-      r = Json::array();
-      for (const auto &f : debateFacts(s)) {
-        Json x = Json::object();
-        x["t"] = f.t; x["w"] = f.w;
-        if (f.from) x["from"] = *f.from, x["to"] = *f.to;
-        r.items.push_back(std::move(x));
-      }
-    } else if (fn == "failures") {
-      r = Json::array();
-      for (const auto &f : failures(s)) {
-        Json x = Json::object();
-        x["id"] = f.id; x["k"] = NEED_NAMES[f.k]; x["was"] = f.was; x["now"] = f.now; x["vow"] = f.vow; x["w"] = f.w;
-        r.items.push_back(std::move(x));
-      }
-    } else if (fn == "do") { if (const auto no = act(s, c.at("a"), c.at("foe").flag)) r = *no; }
+    else if (fn == "facts") r = factsOf(s);
+    else if (fn == "failures") r = failuresOf(s);
+    else if (fn == "look") r = look(s);
+    else if (fn == "families") r = familyLines(s);
+    else if (fn == "do") { if (const auto no = act(s, c.at("a"), c.at("foe").flag)) r = *no; }
     else if (fn == "step") step(s);
     else if (fn == "split") split(s);
     else if (fn == "ways") { // the way to work of every household, and the plain way between two lots

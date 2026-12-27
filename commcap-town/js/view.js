@@ -100,7 +100,7 @@ export function makeView(host, town, on) {
   let built = null, sig = ''; const live = new Map();
   function refresh(S) {
     const on = S.lots.filter(l => l.on || l.rise), sites = S.projects.filter(p => typeof p.lot === 'number'), s = on.map(l => l.id + 'u' + (l.up || 0) + (l.rise ? 'r' + (l.rise >> 1) : '')).join() + '|' + sites.map(p => p.lot + ':' + Math.floor(p.done * 3)).join();
-    const bp = S.projects.find(p => p.plan === 'bridge'); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); life.sync(S); paint(); rails(S.tram); meet(S);
+    const bp = S.projects.find(p => p.plan === 'bridge'); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); life.sync(S); paint(); stack(S); rails(S.tram); meet(S);
     if (s === sig) return; sig = s; const k = new Kit(); live.clear();
     for (const l of on) { const b = town.lots[l.id]; if (l.rise) drawSite(k, b, 1 - l.rise / (b.kind === 'works' ? 20 : 10)); else { drawLot(k, b, l.up || 0, S.firms.find(f => f.lot === l.id)?.k); live.set(l.id, b); } } for (const p of sites) { const l = S.lots.find(l => l.id === p.lot); drawSite(k, town.lots[p.lot], p.done / 4, !!l.on, l.up || 0); }
     if (built) { scene.remove(built); built.geometry.dispose(); } k.at(0, 0, 0); scene.add(built = k.mesh(mat)); gl.shadowMap.needsUpdate = true;
@@ -117,10 +117,27 @@ export function makeView(host, town, on) {
   // Where everybody is comes from life.js, which reads the real numbers. Here they only get a shape and a colour.
   const life = makeLife(town), CROWD = 340;
   const TRADE = { kiln: '#b4523a', farm: '#e0b83e', mill: '#2d6f8a', shop: '#8a5aa0', service: '#8a5aa0', port: '#3fa7a0', build: '#ee8a2a', clinic: '#ffffff', school: '#4d8a4a', pension: '#a9a39a', owner: '#35302e', out: '#5f5a57', strike: '#e0a02f', cannery: '#7fb6d8', furniture: '#8a5f3c', engines: '#7a2f2a', appliances: '#d86a8a', pupil: '#e8564a', street: '#e8564a' };
-  const LOAD = { bricks: '#c2583c', food: '#e6c04a', cloth: '#6f9fc4', timber: '#a9784a', fish: '#9cc3d6', furniture: '#7d4a3a', engines: '#4b4a50', appliances: '#f0ece2' };
+  const LOAD = { bricks: '#c2583c', food: '#e6c04a', cloth: '#6f9fc4', tea: '#6d8a4a', machines: '#8b9298', timber: '#a9784a', fish: '#9cc3d6', furniture: '#7d4a3a', engines: '#4b4a50', appliances: '#f0ece2' };
   const figure = inst(one(k => k.cyl(0, 0, 0, .13, .09, .34, C.white, 6).cyl(0, .34, 0, .09, .07, .16, '#a06a48', 6)), new T.MeshLambertMaterial({ vertexColors: true }), CROWD);
   const carts = inst(one(k => k.box(0, .16, 0, .5, .2, .8, C.wood).box(0, .1, .85, .26, .42, .55, C.roof2).cyl(0, .5, 1.05, .1, .08, .2, C.roof2, 5)), mat, 24);
   const loads = inst(one(k => k.box(0, 0, 0, .42, .24, .62, C.white)), new T.MeshLambertMaterial({ vertexColors: true }), 60);
+  // What lies in each building, as crates along the free side that faces the viewer. One crate for each cart load, up to 6 of one good and 12 in all.
+  const CRATE = { food: 100, tea: 100, cloth: 200, timber: 6, bricks: 9, machines: 2, fish: 13, furniture: 6, engines: 3, appliances: 10 }, PILES = 260;
+  const piles = inst(one(k => k.box(0, 0, 0, .3, .24, .3, C.white)), new T.MeshLambertMaterial({ vertexColors: true }), PILES, true); piles.count = 0; let heap = '';
+  const yards = new Map(); // for each building: the places for one row of six crates, on free ground
+  function yard(b) {
+    if (yards.has(b.id)) return yards.get(b.id);
+    const fx = b.uz * b.side, fz = -b.ux * b.side, inside = (o, x, z) => Math.abs((x - o.x) * o.ux + (z - o.z) * o.uz) < o.w / 2 + .15 && Math.abs(-(x - o.x) * o.uz + (z - o.z) * o.ux) < o.d / 2 + .15;
+    const near = town.lots.filter(o => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 14), pts = town.roads.flatMap(r => r.pts).filter(p => Math.hypot(p[0] - b.x, p[1] - b.z) < 9), trees = town.trees.filter(t => Math.hypot(t[0] - b.x, t[2] - b.z) < 9);
+    const sides = [[0, 1], [0, -1], [1, 0], [-1, 0]].map(([p, q]) => ({ z: -fx * p + fz * q, row: Array.from({ length: 6 }, (_, i) => { const s = (i - 2.5) * .33, u = p ? p * (b.w / 2 + .2) : s, v = q ? q * (b.d / 2 + .2) : s; return [b.x + fz * u + fx * v, b.z - fx * u + fz * v]; }) })).sort((a, c) => c.z - a.z);
+    const clear = ([x, z]) => H(x, z) > .3 && !near.some(o => inside(o, x, z)) && !pts.some(p => Math.hypot(p[0] - x, p[1] - z) < ROAD + .35) && !trees.some(t => Math.hypot(t[0] - x, t[2] - z) < .7);
+    const best = sides.reduce((a, c) => (c.row.filter(clear).length > a.row.filter(clear).length ? c : a)), row = best.row.filter(clear); yards.set(b.id, row); return row;
+  }
+  function stack(S) {
+    const list = (S.stores?.list || []).filter(x => S.lots[x.lot]?.on).map(x => [x.lot, Object.entries(x.goods).filter(([g, n]) => n > 0 && CRATE[g]).flatMap(([g, n]) => Array(Math.min(6, Math.ceil(n / CRATE[g]))).fill(g)).slice(0, 12)]), key = JSON.stringify(list); if (key === heap) return; heap = key;
+    let n = 0; for (const [id, goods] of list) { const b = town.lots[id], fx = b.uz * b.side, fz = -b.ux * b.side, row = yard(b), m = row.length; goods.forEach((g, i) => { if (n >= PILES || i >= m * 2) return; const [x, z] = row[i % m]; D.position.set(x, H(x, z) - .03 + (i >= m ? .24 : 0), z); D.rotation.set(0, Math.atan2(fx, fz) + (i * 7 % 5 - 2) * .06, 0); D.scale.setScalar(1); D.updateMatrix(); piles.setMatrixAt(n, D.matrix); piles.setColorAt(n++, rgb(LOAD[g])); }); }
+    piles.count = n; piles.instanceMatrix.needsUpdate = true; if (piles.instanceColor) piles.instanceColor.needsUpdate = true; gl.shadowMap.needsUpdate = true;
+  }
   const tint = ['#c8452f', '#2d6f8a', '#edb33c', '#4d7a4a', '#f3e8d2', '#7b5a8c'].map(c => new T.Color(c));
   // Politics in the street: a rally where the opponent campaigns, pickets at the gate, a crowd at the town hall, posters
   const crowd = inst(one(k => k.cyl(0, 0, 0, .13, .09, .34, C.white, 6).cyl(0, .34, 0, .09, .07, .16, '#a06a48', 6)), new T.MeshLambertMaterial({ vertexColors: true }), 72), boards = inst(one(k => k.cyl(0, 0, 0, .03, .03, 1, C.wood, 4).box(0, .75, 0, .62, .4, .05, C.white)), new T.MeshLambertMaterial({ vertexColors: true }), 24); crowd.count = boards.count = 0;

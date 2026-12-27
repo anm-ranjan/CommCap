@@ -2,6 +2,8 @@
 
 Real-time town and trade game in the browser. The player funds and signs; the town builds itself.
 
+**The game runs on the C++ rules** in `../core/`, built to WebAssembly and kept in `core/`. The rule files in `js/` still hold the tables and texts for the screens, and `core/tests/compare.mjs` uses them as the reference.
+
 | File | What it holds | Needed for Unreal |
 | --- | --- | --- |
 | `js/rules.js` | Every rule. Plain JSON state in and out, one step is one week. Whole-number money, own random numbers. | Port this |
@@ -15,6 +17,9 @@ Real-time town and trade game in the browser. The player funds and signs; the to
 | `js/trade.js` | What partners make and how that changes, tariffs on both sides, the home market for factory goods, and the four starting towns. | Port this |
 | `js/planned.js` | The communist side: its weekly step, needs, events and orders. Shares the rest with `rules.js`. | Port this |
 | `js/town.js`, `js/rng.js` | Town generator. Reserves the ground for everything first, including future buildings. | Port this |
+| `js/electric.js` | Electric power: what homes and factories ask for, and what a shortage does. | Port, done as `core/src/electric.*` |
+| `js/core.js` | The way to the C++ rules: every week, every decision and every question of the screens goes through it. | Replace |
+| `core/` | The built rules and `source.txt`, which names the sources they came from. Made by `core/build.sh wasm` on Jarvis. Copy it back and commit it. | Not needed |
 | `js/check.js` | Independent inspector: overlaps, floating parts, slopes, access, crossings. | Port for tests |
 | `js/seeds.js` | Start numbers that pass at the first draw. Made by `tools/seeds.mjs`. | Import |
 | `js/stories.js` | What people say, the reasons in words, portraits. | Text only |
@@ -27,6 +32,8 @@ After a change: `node tools/test.mjs` (speed, replay, money totals, balance) and
 `node tools/ways.mjs` checks that every need has something the player can do about it, and `node tools/lenders.mjs bank` compares the lenders. `node tools/planner.mjs 0 1 normal` plays the communist side. `node tools/selling.mjs` compares four ways of selling.
 `node tools/bank.mjs late` compares ways of handling the bank, and `node tools/money.mjs` counts sudden jumps in ordinary payments. `node tools/schools.mjs market 0 cut` plays four terms with schools cut, and `invest` in its place plays them with schools paid for.
 `node tools/life.mjs market 0` checks that the people and carts you see match the numbers, stay on the roads and never use a missing bridge. The second value is a town from 0 to 29. Run it for `plan` too.
+
+`node tools/core.mjs market 0` checks that the built rules are up to date, that every reason has a sentence, and that new games and old saves play on. `node tools/screens.mjs market 0` clicks through every screen in a simulated page. Run both for `plan` too.
 
 `tools/browser.mjs` is not a test by itself. It lets a script play the game in a real Firefox on Jarvis, in a hidden window at phone width.
 New fields in the state get a default in `migrate(S)`, so old saved games still load. Raise `VERSION` only when an old game cannot be carried over.

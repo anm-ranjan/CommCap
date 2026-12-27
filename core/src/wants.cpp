@@ -1,4 +1,5 @@
 #include "wants.hpp"
+#include "electric.hpp"
 #include "deals.hpp"
 #include "learning.hpp"
 #include "ledger.hpp"
@@ -10,7 +11,6 @@
 namespace commcap {
 namespace {
 constexpr double CHEST = 0.08, TEA = 22; // chests a household drinks in a week, and what the shops pay for one
-constexpr double POWER = 260;            // households one power station can serve
 double ramp(double x, double a, double b) { return clamp((x - a) / (b - a), 0, 1); }
 double net(const State &s, const Who &w) { return income(s, w) * (1 - (s.plan() ? 0 : s.facts.rule("tax") / 100)); }
 /** The standard of living people are heading for */
@@ -85,7 +85,7 @@ std::array<Supply, WANTS> supply(const State &s, const Who &g, const Wishes &all
   const double ware = plan ? (f.rule("wares") / 100) * f.ware : 1, shipped = std::min(1.0, (f.rule("treats") / 25) * f.ship);
   const Wishes price = {CHEST * teaPrice(s, now), LADDER[Appliances].cost * goodsPrice(s, Appliances), LADDER[Cars].cost * goodsPrice(s, Cars)};
   const Wishes got = {plan ? std::min(1.0, shipped + f.leaf) : f.quarantine ? 0.5 : 1, std::min(1.0, ware + (plan ? f.own : 0)), ware};
-  const Wishes can = {1, std::min(1.0, (f.power * POWER) / std::max(1.0, all[Appliances])), (f.paved ? 1 : 0.3) * clamp(f.roads / 60, 0.3, 1)};
+  const Wishes can = {1, gridShare(s, all[Appliances]), (f.paved ? 1 : 0.3) * clamp(f.roads / 60, 0.3, 1)};
   std::array<Supply, WANTS> o{};
   double cash = spareCash(s, g);
   for (int k = 0; k < WANTS; k++) {

@@ -11,6 +11,7 @@ const { round } = Math,
   sum = (a, f) => a.reduce((t, x) => t + f(x), 0),
   ramp = (x, a, b) => clamp((x - a) / (b - a), 0, 1);
 /** from, to: the standard of living at which the first and the last households want it. w: how much it matters. cost: a week. */
+import { gridShare } from './electric.js';
 export const LADDER = {
   tea: { name: 'Tea and coffee', from: 0.64, to: 0.8, w: 0.35 },
   appliances: { name: 'Household machines', from: 0.76, to: 1, w: 0.4, cost: 2.6 },
@@ -104,7 +105,7 @@ export function supply(S, g, all = wanting(S)) {
     },
     works = {
       tea: 1,
-      appliances: Math.min(1, (S.power * R.POWER) / Math.max(1, all.appliances)),
+      appliances: gridShare(S, all.appliances),
       cars: (S.paved ? 1 : 0.3) * clamp(S.roads / 60, 0.3, 1),
     },
     o = {};

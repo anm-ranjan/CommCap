@@ -6,7 +6,7 @@ You lead Port Selwa, a small harbour town in an invented country, for 32 years. 
 
 It runs in the browser, in real time, with a 3D town.
 
-> **Early version.** Stage 3 of 9 is finished. Graphics are simple, and the balance still changes. The final version will move to a bigger engine, Unreal or Godot.
+> **Early version.** Stage 4 of 9 is finished. Graphics are simple, and the balance still changes. The final version will move to a bigger engine, Unreal or Godot.
 
 ## Play
 
@@ -33,17 +33,17 @@ The game saves itself in your browser. The space bar pauses. At normal speed a w
 | What goes wrong | Bank crises, monopolies, firms that leave | Queues, false reports, worn-out machines, hidden trade |
 | Who judges you | Voters, every eight years | A party congress, every eight years |
 
-**People.** Click any of the twelve characters to see what they need, why they lack it and what you can do about it now. Their families have children, grow old, and hand over to the next generation.
+**People.** Click any of the twelve characters to see what they need, why they lack it and what you can do about it now. Their families have children, grow old, and hand over to the next generation. Behind them stand about 400 households, each with its own home, work, savings, needs and vote. Tap a house to meet the people who live there.
 
 **Trade.** Your hills have clay and grain, but no timber and no machines. Four partner towns sell and want different things, and that changes over the years. You can sign deals, or buy and sell on a market with booms and slumps.
 
-**Firms with a mind of their own.** Private firms weigh prices, deals, skills and taxes. Confident ones hire and build. Worried ones send people home and finally leave. A trade deal in a bad year can save one.
+**Firms with a mind of their own.** Private firms weigh prices, deals, skills and taxes. Confident ones hire and build. Worried ones send people home and finally leave. A trade deal in a bad year can save one. Factories share electric power with people's homes, and make less when there is too little.
 
 **Schools.** You fund primary schools, a vocational school and university places. Cutting them saves money at once. The bill comes years later, when those children start work.
 
 **People arrive, and want more.** War, hope and a rival port send families your way. You decide how many may stay, and the town needs homes, clinics, schools and parks for them. As people earn and learn more, they want tea and coffee, then household machines, then cars, and those need power stations and paved streets.
 
-**A town you can read.** The people in the streets follow the real numbers. Factories change shift, farmers work the fields, and carts carry what was made. People without work stand at the quay, and without a bridge, anyone who has to cross waits for the ferry.
+**A town you can read.** The people in the streets follow the real numbers. Factories change shift, farmers work the fields, and carts carry what was made. Goods lie in real buildings, and you can look at the shelves of every shop. People without work stand at the quay, and without a bridge, anyone who has to cross waits for the ferry.
 
 **An opponent.** Somebody else wants your job. They campaign where people are unhappy. If you lose the vote, they govern and you go into opposition, until people want you back.
 
@@ -56,8 +56,8 @@ Both systems have real strengths and real failures. The game does not tell you w
 | 1. One town | Trade, building, twelve characters | Done |
 | 2. Two economies | The same town under either system | Done |
 | 3. People and power | Families, opponents, schools, newcomers, growing wishes | Done |
-| 4. A living town | Homes, jobs and ways to work for every household, goods on the move, a town that spreads | Next |
-| 5. A growing town | More goods in four tiers, unemployment, culture and tourism, the press | Planned |
+| 4. A living town | Homes, jobs and ways to work for every household, goods on the move | Done |
+| 5. A growing town | A town that spreads, more goods in four tiers, unemployment, culture and tourism, the press | Next |
 | 6. A country | Several towns joined by roads, rail and ports. Favours and scandals | Planned |
 | 7. A trading world | 15 territories, visas, flights, currencies, research, climate | Planned |
 | 8. The contest | Diplomacy, security deals, war | Planned |

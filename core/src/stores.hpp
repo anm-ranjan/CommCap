@@ -29,10 +29,13 @@ struct Store {
 };
 /** What the carts had to do in a week, so that better roads or a bridge can be tried on it */
 struct Haul { double trips = 0, dry = 0, water = 0; }; // loads, minutes on the road, and times at the river
+/** Goods that went from one building to another this week. Only for the picture: no rule reads it. */
+struct Load { std::string good; int from = -1, to = -1; double n = 0; };
 struct Stores {
   std::vector<Store> list;  // by the number of the lot
   double carts = 0;         // capitalist side only: private carts. The communist side sends people from the harbour.
   Haul asked, booked;       // all of last week's work, and what building sites and works have fetched since
+  std::vector<Load> loads, next; // the same work, trip by trip
   mutable std::map<int, int> near; // the shop for each home. Never saved.
   mutable int nearKey = -1;
   static Stores read(const Json &);
@@ -45,7 +48,9 @@ double stocked(const State &, const std::string &good, const Spot &);
 // make() and use() call these
 void land(State &, const std::string &good, double n, const Spot &);
 /** Takes goods from the nearest places first and books the carts. Without a place: from the fullest stores. */
-void fetch(State &, const std::string &good, double n, const Spot *near);
+void fetch(State &, const std::string &good, double n, const Spot *near, bool owed = false); // owed: it is for the partner it was promised to
+/** What signed deals still take with the next ship. It stays on the quay until then. */
+double promised(const State &, const std::string &good);
 
 /** The week's customers of every shop. weight: how much of the total each household wants */
 void customers(State &, const std::string &good, double total, const std::function<double(const Who &)> &weight);

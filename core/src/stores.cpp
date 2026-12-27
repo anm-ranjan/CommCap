@@ -61,10 +61,15 @@ Haul trip(const State &s, const std::string &good, double n, int from, int to) {
   return {loads, 2 * loads * (w.steps - w.water) / PACE, w.water ? 2 * loads : 0};
 }
 void add(Haul &a, const Haul &b) { a.trips += b.trips, a.dry += b.dry, a.water += b.water; }
-struct Move { std::string good; int from, to; double n; };
+/** Remembers a trip for the picture. The same way for the same good counts together. */
+void note(std::vector<Load> &list, const std::string &good, int from, int to, double n) {
+  if (n <= 0 || from == to) return;
+  for (auto &l : list) if (l.good == good && l.from == from && l.to == to) { l.n += n; return; }
+  list.push_back({good, from, to, n});
+}
 /** The goods that ought to be on the road this week, everybody looking at the same stores */
-std::vector<Move> orders(const State &s) {
-  std::vector<Move> out;
+std::vector<Load> orders(const State &s) {
+  std::vector<Load> out;
   const int quay = lotsOf(s, "harbour").front();
   for (const auto &g : GOODS) {
     struct Aim { int lot; double n; };
@@ -101,7 +106,7 @@ std::vector<Move> orders(const State &s) {
   }
   return out;
 }
-void carry(State &s, const Move &m, double n) {
+void carry(State &s, const Load &m, double n) {
   if (n <= 0) return;
   store(s, m.from).goods[m.good] -= n;
   store(s, m.to).goods[m.good] += n;
@@ -109,6 +114,16 @@ void carry(State &s, const Move &m, double n) {
 /** Everything a shop has room for is on its list, also what it has never sold */
 void openShops(State &s) { for (const int l : lotsOf(s, "shop")) for (const char *g : SHOPPED) store(s, l).shelves.try_emplace(g); }
 Haul haulOf(const Json &j) { return {j.at("trips").number(), j.at("dry").number(), j.at("water").number()}; }
+std::vector<Load> loadsOf(const Json *j) {
+  std::vector<Load> out;
+  if (j) for (const auto &l : j->items) out.push_back({l.items[0].text(), l.items[1].integer(), l.items[2].integer(), l.items[3].number()});
+  return out;
+}
+Json jsonOf(const std::vector<Load> &list) {
+  Json j = Json::array();
+  for (const auto &l : list) { Json x = Json::array(); x.items = {l.good, l.from, l.to, l.n}; j.items.push_back(std::move(x)); }
+  return j;
+}
 Json jsonOf(const Haul &h) { Json j = Json::object(); j["trips"] = h.trips, j["dry"] = h.dry, j["water"] = h.water; return j; }
 } // namespace
 
@@ -163,25 +178,35 @@ void land(State &s, const std::string &good, double n, const Spot &at) {
   const auto part = shares(n, std::vector<double>(lots.size(), 1));
   for (size_t i = 0; i < lots.size(); i++) store(s, lots[i]).goods[good] += part[i];
 }
-void fetch(State &s, const std::string &good, double n, const Spot *near) {
+double promised(const State &s, const std::string &good) {
+  double n = 0;
+  for (const auto &d : s.eco.deals) if (d.give == good) n += d.amount;
+  return n;
+}
+void fetch(State &s, const std::string &good, double n, const Spot *near, bool owed) {
   if (!s.stores || n <= 0) return;
   const std::vector<int> aim = near ? lotsOf(s, *near) : std::vector<int>{};
-  struct From { Store *x; double way; int to; bool shop; };
+  struct From { Store *x; double way; int to; int rank; double n; }; // rank: free goods first, then what a partner waits for, then the shops
+  const int quay = lotsOf(s, "harbour").front();
   std::vector<From> from;
   for (auto &x : s.stores->list) {
     if (have(x, good) <= 0) continue;
-    From f{&x, -have(x, good), -1, x.shelves.count(good) > 0};
+    From f{&x, -have(x, good), -1, near && x.shelves.count(good) ? 2 : 0, have(x, good)};
     for (size_t i = 0; i < aim.size(); i++) if (const double m = minutesOf(s, trip(s, good, 1, x.lot, aim[i])); !i || m < f.way) f.way = m, f.to = aim[i];
+    if (const double kept = owed || x.lot != quay ? 0 : std::min(f.n, promised(s, good)); kept > 0) {
+      From last = f;
+      last.rank = 1, last.n = kept, f.n -= kept;
+      from.push_back(last);
+    }
     from.push_back(f);
   }
-  // Nobody empties a shop while there is another store
-  std::stable_sort(from.begin(), from.end(), [&](const From &a, const From &b) { return near && a.shop != b.shop ? b.shop : a.way < b.way; });
+  std::stable_sort(from.begin(), from.end(), [&](const From &a, const From &b) { return a.rank != b.rank ? a.rank < b.rank : a.way < b.way; });
   for (const auto &f : from) {
     if (n <= 0) break;
-    const double k = std::min(n, have(*f.x, good));
+    const double k = std::min(n, f.n);
     f.x->goods[good] -= k;
     n -= k;
-    if (f.to >= 0) add(s.stores->booked, trip(s, good, k, f.x->lot, f.to));
+    if (f.to >= 0) add(s.stores->booked, trip(s, good, k, f.x->lot, f.to)), note(s.stores->next, good, f.x->lot, f.to, k);
   }
 }
 
@@ -224,7 +249,11 @@ void haul(State &s) {
   x.asked = x.booked, add(x.asked, bread), add(x.asked, rest);
   const double all = carts(s) * WEEK, free = std::max(all * 0.3, all - minutesOf(s, x.booked)), first = minutesOf(s, bread), then = minutesOf(s, rest);
   const double eat = first > 0 ? std::min(1.0, std::max(free * BREAD, free - then) / first) : 1, other = then > 0 ? clamp((free - first * eat) / then, 0, 1) : 1;
-  for (const auto &m : list) carry(s, m, jsRound(m.n * (m.good == "food" ? eat : other)));
+  x.loads = std::move(x.next), x.next.clear();
+  for (const auto &m : list) {
+    const double n = jsRound(m.n * (m.good == "food" ? eat : other));
+    carry(s, m, n), note(x.loads, m.good, m.from, m.to, n);
+  }
   x.booked = {};
   const double now = minutesOf(s, x.asked) / WEEK;
   if (!s.plan()) x.carts = fine(std::max(LEAST, x.carts + (now * 1.15 - x.carts) * (now * 1.15 > x.carts ? 0.12 : 0.02))); // carters come where goods wait, and leave slowly
@@ -273,6 +302,7 @@ std::vector<std::string> misplacedGoods(const State &s) {
 Stores Stores::read(const Json &j) {
   Stores x;
   x.carts = j.at("carts").number(), x.asked = haulOf(j.at("asked")), x.booked = haulOf(j.at("booked"));
+  x.loads = loadsOf(j.find("loads")), x.next = loadsOf(j.find("next"));
   for (const auto &r : j.at("list").items) {
     Store t;
     t.lot = r.at("lot").integer();
@@ -284,7 +314,8 @@ Stores Stores::read(const Json &j) {
 }
 Json Stores::write() const {
   Json j = Json::object(), rows = Json::array();
-  j["carts"] = carts, j["asked"] = jsonOf(asked), j["booked"] = jsonOf(booked);
+  j["carts"] = carts, j["asked"] = jsonOf(asked), j["booked"] = jsonOf(booked), j["loads"] = jsonOf(loads);
+  if (!next.empty()) j["next"] = jsonOf(next);
   for (const auto &x : list) {
     Json r = Json::object(), g = Json::object();
     r["lot"] = x.lot;

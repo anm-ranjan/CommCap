@@ -1,0 +1,76 @@
+// The way to the C++ rules. Everything that decides or lives runs in the core, and this file only passes the state in and out.
+// JSON goes in and JSON comes out, so an answer is kept until the state changes again. Never call this for every picture drawn.
+import make from '../core/commcap.mjs';
+import * as Rules from './rules.js';
+import { roadMap } from './town.js';
+
+let core = null;
+/** Resolves once the rules are loaded. Nothing below works before that. */
+export const ready = make().then(m => (core = m));
+
+function ask(S, calls) {
+  const r = JSON.parse(core.ccall('commcap_run', 'string', ['string'], [JSON.stringify({ state: S, calls })]));
+  if (r.error) throw new Error('The rules stopped: ' + r.error);
+  return r;
+}
+let seen = { S: null, answers: new Map() };
+/** The screens and the picture hold on to the state object, so its contents are replaced and the object stays */
+function become(S, next) {
+  for (const k in S) delete S[k];
+  Object.assign(S, next);
+  seen = { S, answers: new Map() };
+}
+function once(S, call) {
+  if (seen.S !== S) seen = { S, answers: new Map() };
+  const key = JSON.stringify(call);
+  if (!seen.answers.has(key)) seen.answers.set(key, ask(S, [call]).results[0]);
+  return seen.answers.get(key);
+}
+const town = S => once(S, { fn: 'look' }),
+  at = (S, g) => S.groups.findIndex(x => x.id === g.id),
+  single = x => x.group != null; // a household, not a group
+
+/** Any saved or new game gets what it lacks, also the streets, the households and the stocks in their places */
+export function migrate(S, T) {
+  Rules.migrate(S);
+  delete S.town;
+  S.map ??= roadMap(T);
+  if (!S.households) become(S, ask(S, [{ fn: 'split' }]).state);
+  return S;
+}
+export const newGame = (T, seed, pace, side) => migrate(JSON.parse(JSON.stringify({ ...Rules.newGame(T, seed, pace, side), town: undefined })), T);
+export const step = S => become(S, ask(S, [{ fn: 'step' }]).state);
+/** Null when it worked, or the reason why not. Then nothing has changed. */
+export function act(S, a) {
+  const r = ask(S, [{ fn: 'do', a, foe: false }]);
+  if (r.results[0]) return r.results[0];
+  become(S, r.state);
+  return null;
+}
+
+// ---------- Questions. x is one of the twelve groups or a single household. ----------
+export const needs = (S, x) => (single(x) ? once(S, { fn: 'needs', house: x.id }) : town(S).needs[at(S, x)]);
+export const worst = (S, x) =>
+  needs(S, x)
+    .list.filter(n => n.parts.length)
+    .sort((a, b) => b.pain - a.pain);
+export const remedies = (S, x) => once(S, single(x) ? { fn: 'remedies', house: x.id } : { fn: 'remedies', group: at(S, x) });
+/** How much a building would lift the mood of a group. Not rounded, because it may help only a few of its households. */
+export const lift = (S, g, plan, d) => once(S, { fn: 'lifts', plan, d: d || '' })[at(S, g)];
+export const votes = S => town(S).votes;
+export const streets = S => town(S).streets;
+export const gini = S => town(S).gini;
+export const share = (S, g) => town(S).share[g.id];
+export const facts = S => town(S).facts;
+export const failures = S => town(S).failures;
+export const noRecall = S => town(S).noRecall;
+export const wanting = S => town(S).wanting;
+/** Carts on the road, and their work against their time: above 1 something stays where it is */
+export const carts = S => ({ n: town(S).carts, strain: town(S).strain });
+/** What every household lacks most and why, its minutes to work and its shop, by the number of the household */
+export function lives(S) {
+  const list = once(S, { fn: 'families' });
+  return (list.by ??= new Map(list.map(x => [x.id, x])));
+}
+/** For tests: everything that does not add up */
+export const mismatches = S => ask(S, [{ fn: 'mismatches' }]).results[0];
