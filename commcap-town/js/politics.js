@@ -2,6 +2,7 @@
 // Support for the opponent is kept apart from trust. Trust follows daily life, support is what words can win or lose.
 import * as R from './rules.js';
 import { hands, exists, idleCash } from './planned.js';
+import { swayed } from './learning.js';
 
 const { round, floor } = Math,
   clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
@@ -156,7 +157,7 @@ function campaign(S) {
       to = g.id === F.focus.id ? clamp((85 - v) * 0.45, 0, 22) : clamp((72 - v) * 0.28, 0, 13);
     }
     if (F.vows.some(w => w.id === g.id)) to *= Math.min(0.9, 0.4 + 0.2 * F.broken);
-    to *= quiet * loud;
+    to *= quiet * loud * swayed(S); // people with little schooling are easier to persuade
     F.pull[g.id] += (to - F.pull[g.id]) * (to > F.pull[g.id] ? 0.22 : 0.1);
   }
   if (S.side === 'plan') {
@@ -270,7 +271,7 @@ export function actFoe(S, a, byFoe) {
       if (!(a.t === 'visit' && a.id === 'party' && S.side === 'plan') && !g) return 'Unknown group.';
       if (S.week < F.busy)
         return `You are on the road for ${F.busy - S.week} more ${F.busy - S.week === 1 ? 'week' : 'weeks'}.`;
-      const win = (id, x) => (F.pull[id] = Math.min(20, F.pull[id] + x * (1 - F.pull[id] / 24)));
+      const win = (id, x) => (F.pull[id] = Math.min(20, F.pull[id] + x * swayed(S) * (1 - F.pull[id] / 24)));
       if (a.t === 'visit') {
         if (a.id === 'party') F.inner = Math.min(14, F.inner + 4);
         else win(a.id, 4 + clamp((60 - g.trust) / 8, 0, 4));
@@ -381,16 +382,25 @@ function opening(S) {
     case 'cutter':
       set('tax', Math.max(12, S.policy.tax - 6), 'Cut the income tax');
       set('upkeep', 80, 'Cut spending on repairs');
+      set('primary', 50, 'Cut the budget of the primary schools');
+      set('trades', 40, 'Cut the vocational school');
+      set('university', 0, 'Stopped paying for university places');
       break;
     case 'spender':
       set('pension', Math.min(150, S.policy.pension + 20), 'Raised the pensions');
+      set('primary', 110, 'Spent more on primary schools');
+      set('trades', 100, 'Spent more on the vocational school');
+      set('university', 40, 'Paid for university places');
       break;
     case 'hard':
+      set('trades', 120, 'Spent more on the vocational school');
+      set('university', 0, 'Stopped paying for university places');
       set('perks', Math.min(100, S.policy.perks + 30), 'Gave officials more');
       for (const k of ['farm', 'mill', 'kiln']) order(S, { t: 'target', k, v: 115 });
       S.foe.done.unshift({ w: S.week, text: 'Raised the targets' });
       break;
     case 'reform':
+      set('university', 40, 'Paid for university places');
       set('perks', 0, 'Closed the special shops');
       set('spread', Math.max(25, S.policy.spread), 'Paid skilled work better');
   }
@@ -400,6 +410,7 @@ const STEP = {
   tax: ['tax', -2, 'Lowered the income tax'],
   pension: ['pension', 15, 'Raised the pensions'],
   upkeep: ['upkeep', 10, 'Spent more on repairs'],
+  primary: ['primary', 20, 'Spent more on primary schools'],
   wage: ['wage', 2, 'Raised wages'],
   spread: ['spread', 15, 'Paid skilled work better'],
   grain: ['grain', 40, 'Ordered more grain'],
@@ -523,6 +534,7 @@ export function govern(S) {
       } else if (STEP[x.id]) {
         const [p, by, text] = STEP[x.id],
           costs = [
+            'primary',
             'tax',
             'pension',
             'upkeep',

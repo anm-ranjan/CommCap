@@ -56,6 +56,7 @@ import {
   applyStart,
   TARIFFS,
 } from './trade.js';
+import * as E from './learning.js';
 import { setupFoe, politics, govern, share, actFoe, handOver, foe } from './politics.js';
 export { foe };
 export { CAN, SIZES, FEELS, sellers, wantText, offerText, STARTS, TARIFFS };
@@ -149,7 +150,7 @@ export const RULES = {
   wage: { kiln: 46, farm: 44, shop: 44, state: 48, build: 47, mill: 48, port: 46 },
   perHome: 5,
   perFlats: 30,
-  serves: { clinic: 230, school: 60, hall: 260, vocational: 230 },
+  serves: { clinic: 230, school: 60, hall: 260 },
   mill: { out: 5, gain: 1.45, taste: 0.065, world: 6.3 },
   brick: { perHand: 0.5, price: 96, ferry: 26 },
   food: { farm: 9, price: 8, abroad: 10 },
@@ -501,6 +502,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
   fate(S);
   S.folk.start = sum(S.groups, g => g.n);
   setupPeople(S);
+  E.setupLearning(S);
   S.total = total(S);
   S.stock = { ...S.goods };
   S.made = zero();
@@ -526,6 +528,7 @@ export function migrate(S) {
   setupTrade(S);
   S.side ??= 'market';
   setupPeople(S);
+  E.setupLearning(S);
   S.past ??= [];
   S.doctors ??= 0;
   if (S.side === 'plan') {
@@ -704,6 +707,7 @@ export function needs(S, g) {
     if (cut && side === 'east' && !here) L(k, why + 'far', S.ferry2 ? 32 : 62, { d });
     else if (kind === 'clinic' || kidsOf(g))
       L(k, why, Math.max(0, 1 - mine) * 90, { d, serve: R(Math.min(1, mine) * 100) });
+    if (kind === 'school' && kidsOf(g) && S.learn) E.learnNeeds(S, g, L);
   }
   if (S.fever) L('health', 'fever', Math.min(45, S.fever * 3), {});
   if (cut)
@@ -897,11 +901,21 @@ export function remedies(S, g, only) {
               T.strike = null;
             });
             break;
+          case 'crowdedclass':
+          case 'untaught':
+            E.learnRemedies(S, x, add, d, plus('school', d));
+            break;
           case 'fever':
-            add('ward', 'Set up a fever ward in the festival hall, ready within weeks', ['build', 'ward'], T => {
-              preview('ward')(T);
-              T.fever = R(T.fever / 2);
-            });
+            add(
+              'ward',
+              'Set up a fever ward in the festival hall, ready within weeks',
+              ['build', 'ward'],
+              T => {
+                preview('ward')(T);
+                T.fever = R(T.fever / 2);
+              },
+              'Halves the fever',
+            );
             add('doctors', DOCTOR_TEXT, ['act', 'doctors'], doctorsHelp, 'Works at once');
             add('clinic', `Fund a clinic in ${DISTRICTS[d]}`, ['build', 'clinic', d], plus('clinic', d));
             break;
@@ -1098,7 +1112,12 @@ export function step(S) {
   S.world = (1 + M.grip) * ahead * (S.dump ? 0.7 : 1);
   const crew = sum(at2('mill'), g => g.n - g.moved),
     size = M.jobs / hands,
-    out = RULES.mill.out * (0.7 + 0.3 * size) * M.skill * (1 + (RULES.mill.gain - 1) * M.level);
+    out =
+      RULES.mill.out *
+      (0.7 + 0.3 * size) *
+      M.skill *
+      E.reading(S) *
+      (1 + (RULES.mill.gain - 1) * M.level * E.loomFit(S));
   const cost = (S.wage.mill / Math.max(1, out)) * 1.04 * (S.aid ? 0.84 : 1),
     abroad = RULES.mill.world * S.world * (1 + P.tariff / 100);
   const q = cost / abroad,
@@ -1128,10 +1147,12 @@ export function step(S) {
     M.jobs > wantJobs ? Math.max(wantJobs, M.jobs - Math.max(1, R(M.jobs * 0.045))) : Math.min(wantJobs, M.jobs + 1);
   if (S.aid) pay(S, 'state', 'mill', 260, 'Help for the mill');
   if (S.sell.cloth) traffic += exportSale(S, 'cloth', clamp(S.goods.cloth - 300, 0, PRODUCTS.cloth.norm));
+  // How skilled the crew can become depends on training and on new ideas
+  const top = 1 + (count(S, 'vocational') ? 0.12 * E.skillFit(S) : 0) + E.ideas(S);
   M.skill = clamp(
-    M.skill + (M.jobs < 45 ? -0.0016 : 0.0008) + (count(S, 'vocational') ? 0.0012 : 0),
+    M.skill + clamp(top - M.skill, -0.002, (M.jobs < 45 ? -0.0016 : 0.0008) + 0.0012 * E.training(S)),
     0.7,
-    count(S, 'vocational') ? 1.12 : 1,
+    1.22,
   );
   // customers pay the shops, the shops pay the makers, the makers pay their people
   let clothCash = 0,
@@ -1313,10 +1334,7 @@ export function step(S) {
       Math.floor(S.serv.jobs),
     movedAll = sum(S.groups, g => g.moved);
   for (let i = 0; i < (S.tram ? 2 : 1); i++)
-    if (
-      S.week % (count(S, 'vocational') ? 1 : S.firms.some(f => f.want > f.hands) ? 3 : 6) === 0 &&
-      movedAll + i < vac
-    ) {
+    if (S.week % (E.training(S) > 0.3 ? 1 : S.firms.some(f => f.want > f.hands) ? 3 : 6) === 0 && movedAll + i < vac) {
       const g = S.groups
         .filter(g => g.out > 1 && person(g.id).work !== 'build')
         .sort((a, b) => b.out / b.n - a.out / a.n)[0];
@@ -1343,19 +1361,23 @@ export function step(S) {
 
   // Upkeep: a debt nobody sees until something breaks
   const keep = (P.upkeep / 100) * (S.broke ? paid * 0.7 : 1),
-    built = count(S, 'clinic') + count(S, 'school') + count(S, 'vocational');
-  pay(S, 'state', 'build', (330 + built * 25 + S.thin * 45 + (S.bridge.open ? 90 : 0)) * keep, 'Upkeep');
+    built = count(S, 'clinic') + count(S, 'school') + count(S, 'vocational'),
+    bill = E.bills(S);
+  pay(S, 'state', 'build', (180 + built * 25 + S.thin * 45 + (S.bridge.open ? 90 : 0)) * keep, 'Upkeep');
   S.build.work += 3.2 * keep;
-  const extra = Math.max(0, built - 2) * 280 * 1;
+  const extra = Math.max(0, count(S, 'clinic') - 1) * 280;
   if (extra) {
     const each = R(extra);
-    pay(S, 'state', 'nandi', each * 0.4, 'Clinics and schools');
-    pay(S, 'state', 'rosa', each * 0.4, 'Clinics and schools');
-    pay(S, 'state', 'shop', each * 0.2, 'Clinics and schools');
+    pay(S, 'state', 'nandi', each * 0.8, 'Clinics');
+    pay(S, 'state', 'shop', each * 0.2, 'Clinics');
   }
+  pay(S, 'state', 'rosa', bill.primary * 0.8, 'Primary schools');
+  pay(S, 'state', 'shop', bill.primary * 0.2, 'Primary schools');
+  pay(S, 'state', 'rosa', bill.trades, 'Vocational school');
+  pay(S, 'state', 'abroad', bill.university, 'University places abroad');
   if (P.dept) pay(S, 'state', 'karel', 520, 'Works department');
   if (S.tram && !S.broke) pay(S, 'state', 'build', 150, 'Tram');
-  if (S.ward) pay(S, 'state', 'nandi', 90, 'Clinics and schools');
+  if (S.ward) pay(S, 'state', 'nandi', 90, 'Clinics');
   if (S.hard && S.week % 80 === 0) S.hard--;
   S.roads = clamp(S.roads - 0.42 + 0.44 * keep, 0, 100);
   accidents(S, keep);
@@ -1403,6 +1425,7 @@ export function people(S) {
     }
   }
   if (S.week % YEAR === 0) birthdays(S);
+  E.learning(S);
   if (S.week % 12 === 0) for (const g of S.groups) g.was = g.trust;
 }
 export function finishWeek(S) {
@@ -1662,8 +1685,13 @@ function place(S, k) {
   if (S.roads >= 75) v += 6;
   else if (S.roads < 60) no(10, 'Our wagons would break on your roads.');
   if (S.tram) v += 8;
-  if (count(S, 'vocational')) v += 8;
-  if (F.skilled && !count(S, 'vocational')) no(40, 'We need trained fitters. Open a vocational school, then we talk.');
+  v += 8 * Math.min(1, Math.max(0, E.trained(S) - E.wanted(S)) / 30) + 60 * E.ideas(S);
+  const lack = E.FITTERS - (E.trained(S) - E.wanted(S));
+  if (F.skilled && lack > 0)
+    no(
+      20 + Math.min(20, lack * 2),
+      `We need trained fitters, and yours are all busy. Train about ${Math.ceil(lack)} more, then we talk.`,
+    );
   if (F.timber && S.goods.timber < 40 && !S.deals.some(d => d.good === 'timber'))
     no(24, 'Furniture without a regular supply of timber? Sign a timber deal first.');
   if (S.policy.tariff > 45) no(9, 'With a tariff that high, other countries tax everything we would ship from here.');
@@ -1837,7 +1865,7 @@ function industry(S, wages) {
       } else g.pay = 0;
     }
     // Output goes to partners first (see ships), the rest to the open market or into the warehouse
-    const got = f.hands * P.rate + (f.rest || 0),
+    const got = f.hands * P.rate * E.reading(S) * (f.k === 'engines' ? E.engineFit(S) : 1) + (f.rest || 0),
       whole = Math.floor(got);
     f.rest = got - whole;
     if (whole) make(S, g0, whole);
@@ -2901,6 +2929,9 @@ export function act(S, a, byFoe = false) {
         duty: [0, 30],
         wealth: [0, 50],
         reserve: [10, 60],
+        primary: [0, 150],
+        trades: [0, 150],
+        university: [0, 150],
         tarFood: [0, 60],
         tarGoods: [0, 60],
       };

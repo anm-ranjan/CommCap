@@ -7,6 +7,7 @@ import * as C from './planned.js';
 import * as K from './capital.js';
 import * as F from './people.js';
 import * as O from './politics.js';
+import * as E from './learning.js';
 import { ASK, WHY, voice, feeling, portrait } from './stories.js';
 const $ = id => document.getElementById(id),
   num = v => Math.round(v).toLocaleString('en'),
@@ -299,7 +300,7 @@ const PANEL = {
               help.length
                 ? 'Helps most: ' + help.map(([g, v]) => `${who(g.id).name} (+${v})`).join(', ') + '.'
                 : ui.plan === 'looms'
-                  ? `Your looms are generation ${S.mill.level + 1}. Foreign mills are at about ${Math.min(7, Math.floor(S.week / 100) + 1)}. New ones let each weaver make far more, so cloth gets cheaper, and the mill may need fewer weavers.`
+                  ? `Your looms are generation ${S.mill.level + 1}. Foreign mills are at about ${Math.min(7, Math.floor(S.week / 100) + 1)}. New ones let each weaver make far more, so cloth gets cheaper, and the mill may need fewer weavers. They would need ${num(E.wanted(S, S.mill.level + 1))} trained households, and the town has ${num(E.trained(S))}. With fewer, they run below what they could do.`
                   : ui.plan === 'dredge'
                     ? 'A deeper river carries high water past the town. It shows its worth only when the flood comes.'
                     : ui.plan === 'tram'
@@ -307,7 +308,7 @@ const PANEL = {
                       : ui.plan === 'clean'
                         ? 'Smoke and smells no longer settle over the houses.'
                         : ui.plan === 'vocational'
-                          ? 'People without work can learn a trade that is needed. Mill skills improve.'
+                          ? `The looms and engines need ${num(E.wanted(S))} trained households, and the town has ${num(E.trained(S))}. Teenagers learn for three years, so it takes time. People without work find new work sooner.`
                           : 'Nobody lacks this much right now.'
             }</p>
       <h3>${planned() ? 'Who builds it' : 'Who gets the job?'}</h3><div class="acts">${bids
@@ -610,6 +611,7 @@ const PANEL = {
       '%',
       `Taken every year from savings above a limit and shared out. The gap between rich and poor is ${Math.round(R.gini(S) * 100)} of 100.`,
     )}${set('dole', 'Jobless pay', 0, 80, '%', 'Share of the last wage for people without work.')}
+    ${schools()}
     <h3 id="bank">The bank</h3><p>Loans in town: <b>${num(S.bank.credit)}</b>. Land costs <b>${Math.abs(pct(S.bank.land - 1))}% ${S.bank.land >= 1 ? 'more' : 'less'}</b> than at the start. ${
       S.bank.bust
         ? `<b style="color:#b8432f">Crisis, about ${Math.ceil(S.bank.bust / 4)} more months.</b>`
@@ -659,7 +661,12 @@ const PANEL = {
           ? `<p class="hold">The case against Belmonte Stores is being heard. Judgment in about ${Math.max(
               1,
               Math.ceil((S.suit.w - S.week) / 4),
-            )} months.</p>`
+            )} months.</p>` +
+            btn(
+              'act1',
+              'drop',
+              '<b>Drop the case</b><small>The owners are relieved, small shopkeepers are not. You can sue again in a year.</small>',
+            )
           : btn(
               'act1',
               'sue',
@@ -726,7 +733,7 @@ const PANEL = {
       })
       .join(
         '',
-      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 3 of 7, with families, a campaign of 32 years, and an opponent. Still to come: schooling, the press, favours (3), the world map with exchange rates (4), diplomacy and war (5), 150 years (6), and Unreal (7).</p>${btn(
+      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 3 of 7, with families, a campaign of 32 years, an opponent and three levels of schooling. Still to come: the press and favours (3), the world map with exchange rates (4), diplomacy and war (5), 150 years (6), and Unreal (7).</p>${btn(
       'new',
       '',
       ui.stop === 'new' ? 'Really start a new town?' : 'Start a new town',
@@ -1131,6 +1138,50 @@ function chart() {
 const slider = (k, name, min, max, unit, text, step = 1) =>
   `<label class="set"><span>${name}</span><b id="out-${k}">${S.policy[k]}${unit}</b><input type="range" id="set-${k}" data-k="${k}" data-u="${unit}" min="${min}" max="${max}" step="${step}" value="${S.policy[k]}"><small>${text}</small></label>`;
 const pct = v => Math.round(v * 100);
+/** The three school budgets, what they cost, and what has come of them */
+function schools() {
+  const bill = E.bills(S),
+    all = bill.primary + bill.trades + bill.university,
+    a = E.trained(S),
+    b = E.wanted(S),
+    voc = R.count(S, 'vocational'),
+    L = S.learn;
+  return `<h3 id="schools">Schools</h3><p>All schools cost <b>${num(all)}</b> a week. <b>${num(a)}</b> households have a trade, and the machines need <b>${num(b)}</b>.${
+    a < b
+      ? ` The looms reach ${pct(E.loomFit(S))}% of what they could gain.`
+      : ' Nothing stands still for lack of skill.'
+  }</p>${slider(
+    'primary',
+    'Primary schools',
+    0,
+    150,
+    '%',
+    `${num(bill.primary)} a week now. ${pct(E.places(S))}% of the children have a place. Teenagers today got ${pct(E.leavers(S))}% of their schooling. A child you teach now starts work in four to twelve years.`,
+    10,
+  )}${slider(
+    'trades',
+    'Vocational school',
+    0,
+    150,
+    '%',
+    voc
+      ? `${num(bill.trades)} a week now. Trains teenagers for three years, and a few adults in the evening. Needed for new looms and for engines.`
+      : 'There is none yet. Order one under Build.',
+    10,
+  )}${slider(
+    'university',
+    'University places abroad',
+    0,
+    150,
+    '%',
+    `${num(bill.university)} a week now${planned() ? ', in foreign money' : ''}. Students are away for four years, and one in five never comes home. ${num(E.graduates(S))} households have a graduate, and ${
+      L.away.reduce((t, x) => t + x, 0) >= 1
+        ? plural(Math.round(L.away.reduce((t, x) => t + x, 0)), 'student is', 'students are')
+        : 'nobody is'
+    } abroad. Graduates improve the machines${planned() ? ' and make better managers' : ', attract firms and open workshops'}.`,
+    10,
+  )}<p class="soft">People with little schooling are easier to win with promises, for you and for ${O.foe(S).name}.</p>`;
+}
 /** What people wanted, what they got, and what stands in the way */
 function shelf(g) {
   const s = S.shelf[g],
@@ -1337,6 +1388,7 @@ function planPanel() {
     `Reported condition of the roads: ${Math.min(100, Math.round(S.roads + (S.reforms.press ? 0 : 6)))}%.`,
     10,
   )}
+  ${schools()}
   <h3>The party</h3><div class="bars"><span>Mood in the streets</span><div><i style="width:${R.streets(S)}%;--c:${tone(R.streets(S))}"></i></div><b>${R.streets(S)}</b><span>Mood in the party</span><div><i style="width:${S.party}%;--c:${tone(S.party)}"></i></div><b>${Math.round(S.party)}</b></div><p class="soft">The congress weighs both, the streets a little more. If trust falls too low, people will not wait for a congress.</p>${slide(
     'perks',
     'Privileges for officials',
@@ -1391,7 +1443,7 @@ function found() {
         {
           cannery: 'Easy to run. The harbour will smell of fish.',
           furniture: 'Needs about eight timber a month from your yard.',
-          engines: 'The best prices abroad. Needs a vocational school first.',
+          engines: 'The best prices abroad. Needs ten trained households who are not busy elsewhere.',
         }[k]
       }</p>${
         f

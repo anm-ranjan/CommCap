@@ -1,8 +1,14 @@
 // How the adapting players deal with the opponent: answer in office, campaign in opposition.
 import * as R from '../js/rules.js'; import { facts, failures, noRecall, PLANKS } from '../js/politics.js';
+/** What the adapting players spend on schools. tools/schools.mjs changes this to compare. */
+export const SCHOOLS = { primary: 100, trades: 100, university: 40 };
+export function school(S) {
+  if (S.week % 24 !== 6 || S.foe.power) return;
+  for (const k in SCHOOLS) { const v = k === 'university' && (S.week < 96 || S.money.state < 9000) ? S.policy[k] : SCHOOLS[k]; if (S.policy[k] !== v) R.act(S, { t: 'policy', k, v }); }
+}
 /** Returns true while the other side governs, because then there is nothing else to decide */
 export function campaign(S) {
-  const F = S.foe;
+  const F = S.foe; school(S);
   if (!F.power) {
     if (S.week % 4 === 3 && F.focus) {
       if (facts(S).reduce((t, f) => t + f.w, 0) >= 2) R.act(S, { t: 'debate' });

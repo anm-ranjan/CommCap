@@ -1,5 +1,6 @@
 // What only the capitalist side has: small businesses, a bank whose credit can run too hot, and big firms that a court can break up.
 // You never order a private firm. You set the rules it plays by, and sometimes you go to court.
+import { workshops } from './learning.js';
 import { next } from './rng.js';
 import * as R from './rules.js';
 
@@ -17,6 +18,7 @@ export function setupCapital(S) {
 export function services(S) {
   const loose = S.policy.stalls ? 1.35 : 1; let got = 0;
   for (const g of S.groups) got += R.pay(S, g.id, 'service', Math.min(Math.max(0, S.money[g.id] - g.n * 110) * 0.012, g.n * 3) * loose * (1 - S.mono * 0.5));
+  got += R.pay(S, 'abroad', 'service', workshops(S) * SERVICE.wage * 1.08);
   S.serv.jobs += clamp((got + (S.bank.lend || 0) * 0.5 + Math.max(0, S.money.service - 1500) * 0.05) / (SERVICE.wage * 1.08) - S.serv.jobs, -2, 0.5); S.serv.jobs = Math.max(0, S.serv.jobs);
   if (S.money.service > 5000) { const x = S.money.service - 5000; R.pay(S, 'service', 'shop', x * 0.6); R.pay(S, 'service', 'state', x * 0.2, 'Tax on profits'); R.pay(S, 'service', 'yara', x * 0.2); }
 }
@@ -66,7 +68,7 @@ export function capitalRemedies(S, x, add) {
     case 'land': add('reserve', 'Make the bank keep more money back, so land stops climbing', ['budget', 'reserve'], T => { T.bank.land = Math.min(T.bank.land, 1.15); }); break;
     case 'squeeze': add('reserve', 'Give the bank more time: ask it to keep back less', ['budget', 'reserve'], T => { T.policy.reserve = Math.round(T.bank.held / 10) * 10; }); break;
     case 'tight': add('reserve', 'Let the bank lend more easily', ['budget', 'reserve'], T => { T.bank.held = 30; }, true); break;
-    case 'suit': break;
+    case 'suit': add('drop', 'Drop the case. You can sue again in a year', ['budget', 'rules'], T => { T.suit = null; }); break;
   }
 }
 /** How hot the bank ran: a small bank falls quietly, a large one takes the town with it */
@@ -85,6 +87,7 @@ export const CAPITAL_ASKS = {
 export function actCapital(S, a) {
   switch (a.t) {
     case 'law': if (S.law) return 'The law is already passed.'; if (S.money.state < LAW.cost) return `Drafting it and setting up a court costs ${LAW.cost.toLocaleString('en')}.`; R.pay(S, 'state', 'rosa', LAW.cost, 'Courts'); S.law = S.week + LAW.wait; like(S, ['yara'], -10); like(S, ['ines'], 5); R.say(S, 'The council has passed a competition law. It takes seven months until the court can sit.', 'note'); return null;
+    case 'drop': if (!S.suit) return 'No case is being heard.'; S.suit = null; S.sued = S.week; like(S, ['yara'], 4); like(S, ['ines'], -4); R.say(S, 'You have dropped the case against Belmonte Stores. The small shopkeepers had hoped for more.', 'note'); return null;
     case 'sue': if (!S.law) return 'There is no law to judge by. Pass a competition law first.'; if (S.week < S.law) return `The court is not ready yet. It opens in ${Math.ceil((S.law - S.week) / 4)} months.`; if (S.suit) return 'The case is already being heard.'; if (S.week - S.sued < 48) return `The court will not hear this again yet. Wait ${Math.ceil((48 - S.week + S.sued) / 4)} more months.`; if (S.mono < 0.25) return 'No firm is large enough to be a danger now.'; if (S.money.state < LAW.sue) return 'The town cannot pay the lawyers.'; R.pay(S, 'state', 'rosa', LAW.sue, 'Courts'); S.suit = { w: S.week + LAW.court, p: chance(S) }; R.say(S, 'The town takes Belmonte Stores to court. The judges need about six months.', 'note'); return null;
   }
   return undefined;

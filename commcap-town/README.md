@@ -8,6 +8,7 @@ Real-time town and trade game in the browser. The player funds and signs; the to
 | `js/capital.js` | The capitalist side only: small businesses, bank credit, big firms and the court. | Port this |
 | `js/people.js` | Children by age, births, growing up, old age, and the characters who retire, hand over or die. | Port this |
 | `js/politics.js` | The opponent on both sides: campaign, promises, taking office, governing, and your work in opposition. | Port this |
+| `js/learning.js` | Three levels of schooling, trained people, graduates, and what they are worth. | Port this |
 | `js/trade.js` | What partners make and how that changes, tariffs on both sides, the home market for factory goods, and the four starting towns. | Port this |
 | `js/planned.js` | The communist side: its weekly step, needs, events and orders. Shares the rest with `rules.js`. | Port this |
 | `js/town.js`, `js/rng.js` | Town generator. Reserves the ground for everything first, including future buildings. | Port this |
@@ -20,5 +21,5 @@ Run locally: `python3 -m http.server`, then open http://localhost:8000.
 
 After a change: `node tools/test.mjs` (speed, replay, money totals, balance) and `node tools/towns.mjs 1000` (faults in towns). `node tools/recipes.mjs 90` checks that no fixed recipe wins every time, while an adapting player does.
 `node tools/ways.mjs` checks that every need has something the player can do about it, and `node tools/lenders.mjs bank` compares the lenders. `node tools/planner.mjs 0 1 normal` plays the communist side. `node tools/selling.mjs` compares four ways of selling.
-`node tools/bank.mjs late` compares ways of handling the bank, and `node tools/money.mjs` counts sudden jumps in ordinary payments.
+`node tools/bank.mjs late` compares ways of handling the bank, and `node tools/money.mjs` counts sudden jumps in ordinary payments. `node tools/schools.mjs market 0 cut` plays four terms with schools cut, and `invest` in its place plays them with schools paid for.
 New fields in the state get a default in `migrate(S)`, so old saved games still load. Raise `VERSION` only when an old game cannot be carried over.

@@ -12,7 +12,7 @@ The plan has seven stages. Each one must be playable and pass its test before th
 | --- | --- | --- |
 | 1. One town | Trade, building, twelve characters | Done |
 | 2. Two economies | The same town under capitalism or communism | Done, last fixes not yet played by Tommie |
-| 3. People and power | Families, schooling, press, elections, opposition | **In progress on branch `stage-3`: families and the opponent are built. Schooling is next** |
+| 3. People and power | Families, schooling, press, elections, opposition | **In progress on branch `stage-3`: families, the opponent and schooling are built. The press and polls are next** |
 | 4. A trading world | 15 territories, exchange rates, research, stock market, climate | Planned |
 | 5. The contest | Diplomacy, security deals, war | Planned |
 | 6. Dynasty | 150 years, succession | Planned |
@@ -51,6 +51,28 @@ Tommie played step 1 and found it no big leap from stage 2, because the player's
 
 The computer player on the communist side now follows two pieces of advice from the screen that it used to ignore: order a factory when savings are useless, and print a little money when wages are only partly paid. Without them, about half of its long campaigns collapsed.
 
+## Stage 3, step 3: schooling
+
+The rules are in `js/learning.js`.
+
+- **Three budgets**, each from 0 to 150%: primary schools, the vocational school, and university places abroad. They are under Budget on the capitalist side and under Plan on the communist side.
+- **Children carry what they really got into adult life.** Parents and employers notice bad schooling only years later, when those children start work.
+- **Trained people are counted.** New looms and the engine works run below their capacity when too few people have a trade, and the loss grows gradually. The yes-or-no check for a vocational school is gone.
+- **Graduates** come home after four years, and one in five stays away. They improve the machines. On the capitalist side they attract firms and open workshops, and on the communist side they make better managers.
+- **Repairing the schools ends the complaints at once**, but the missing skills take years to come back.
+- **Little schooling makes people easier to win with promises**, whoever makes them. The opponents set school budgets too: Corin Ashby cuts them, Edda Marlow raises them.
+
+Two careful computer players were compared in 20 towns on each side, over four terms. One invests in schools. The other cuts primary schools to 20% and closes the other two. The table shows the average vote, and how often the cutter had more votes.
+
+| Term | Capitalist: invest / cut | Cutter ahead | Communist: invest / cut | Cutter ahead |
+| --- | --- | --- | --- | --- |
+| 1 | 84 / 88 | 14 of 20 | 84 / 85 | 11 of 20 |
+| 2 | 76 / 52 | 1 of 20 | 81 / 57 | 0 of 20 |
+| 3 | 77 / 44 | 0 of 20 | 73 / 44 | 0 of 19 |
+| 4 | 77 / 55 | 2 of 20 | 66 / 46 | 0 of 19 |
+
+The investor lost 1 of 160 votes and the cutter 58 of 159. One communist cutter was overthrown in term 3.
+
 ## Earlier changes
 
 Tommie played the capitalist side on 25 December. These points came out of it, and all are fixed:
@@ -66,24 +88,24 @@ Measured on 27 December with computer players on the Normal level. The samples a
 | Check | Result |
 | --- | --- |
 | `test.mjs` | All checks pass, including whole campaigns and two games saved in stage 2 |
-| Adapting capitalist player | Wins 10 of 10 towns, 59% to 90% of the vote |
-| Adapting communist player | Wins 8 of 8 towns, 58% to 90% |
-| Best fixed recipe, capitalist | Wins 3 of 10 towns |
+| Adapting capitalist player | Wins 10 of 10 towns, 70% to 96% of the vote |
+| Adapting communist player | Wins 8 of 8 towns, 59% to 91% |
+| Best fixed recipe, capitalist | Wins 2 of 10 towns |
 | Four terms, capitalist, adapting player | Wins all four votes in 3 of 3 towns, the last with 71%, 88% and 68% |
 | Four terms, communist, adapting player | Wins all four votes in 7 of 7 towns, 60% to 74% in the last and 58% at the lowest |
 | Best fixed recipe, communist | Wins 0 of 8 towns |
-| Return from opposition, capitalist | After 3 to 7 years, in one of six cases not within the term |
-| Return from opposition, communist | After 3 years in 6 of 6 cases, the earliest moment allowed |
+| Return from opposition, capitalist | An active player returns early in 2 of 6 cases and wins the next vote in the other 4. A passive one loses all 6 |
+| Return from opposition, communist | An active player returns after 3 years in 6 of 6 cases, the earliest moment allowed. A passive one also returns every time, by the next vote at the latest |
 
 ## Open problems
 
-1. **Careful play is still easy.** An adapting player wins every town tested, and the opponent costs such a player only a few points. The opponent punishes neglect, not good government. Schooling should help, because it costs money now and pays back years later.
+1. **Careful play is still easy.** An adapting player wins every town tested, and the opponent costs such a player only a few points. The opponent punishes neglect, not good government. Schooling did not change that: a careful player who invests in schools lost 1 of 160 votes. Only a player who cuts schools gets into trouble.
 2. **The bridge is still the best opening** in the town that starts with a river in the way. In the other three starts it has no real advantage.
-3. **New looms need only money, machines and time.** Tommie finds this too simple. See stages 3 and 4 below.
+3. **Cutting schools hardly tempts the communist player.** In term 1 the cutter is about level, probably because money is seldom scarce there. Charging schools in foreign money and sending pupils to the harvest were both tried, and neither helped.
 4. **Some files are still dense.** `rules.js` and `ui.js` were split into short lines on 26 December without changing behaviour. The other files in `commcap-town/js/` still have very long lines.
 5. **No outside player has tested stage 1's goal**, that a newcomer can say why a character is unhappy and fix it without help.
 6. **One strategy leads in the long-term models.** Schools for all with a strong army won too often. A mild drop in volunteers among the highly educated (25%) gave the best balance. Details are in `docs/strength-check.md`.
-7. **The communist opponents govern worse than the capitalist ones.** Life declines slowly under them, so returning is easy on that side.
+7. **The communist opponents govern worse than the capitalist ones.** Life declines slowly under them, so returning is too easy on that side: even a player who does nothing comes back.
 
 Most numbers in the game, such as prices, the eight-year term and the 60/40 weight of streets and party in the congress, are Claude's guesses. Tommie has not confirmed them.
 
@@ -108,7 +130,7 @@ Design sections to read in `docs/concept-plan.md`: "Winning and holding power", 
 
 1. Families: ages, births, deaths, and children who later become workers and voters. Done.
 2. An opponent, then opposition and return. Done.
-3. Schooling levels, with trained people required for new machines.
+3. Schooling levels, with trained people required for new machines. Done.
 4. Press freedom and polls.
 5. Favours and scandals.
 

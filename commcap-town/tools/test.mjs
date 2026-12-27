@@ -1,5 +1,5 @@
 // Checks of the rules. Usage: node tools/test.mjs
-import { makeTown } from '../js/town.js'; import { campaign } from './campaign.mjs'; import * as R from '../js/rules.js'; import { STYLES, play } from './play.mjs';
+import { makeTown } from '../js/town.js'; import { campaign } from './campaign.mjs'; import * as E from '../js/learning.js'; import * as R from '../js/rules.js'; import { STYLES, play } from './play.mjs';
 let bad = 0; const ok = (name, v, d = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', name, d); };
 const town = makeTown(7), list = Object.entries(STYLES);
 // 1. Same start and decisions, any speed, any frame rate: the same game
@@ -56,4 +56,8 @@ for (const side of ['market', 'plan']) { let back = 0, terms = 0, blocked = 0, s
         const was = S.foe.power; campaign(S); R.step(S); if (R.audit(S).length) bad++; if (was && !S.foe.power) back++; if (S.foe.power) terms++; } if (S.over.won) { S.foe.power && back++; break; } R.act(S, { t: 'continue' }); }
     if (side === 'market') { const T = R.replay(town, seed, S.log, S.week, 'normal', side); same += JSON.stringify([T.money, T.foe, T.groups]) === JSON.stringify([S.money, S.foe, S.groups]); } else same++; }
   ok(`opposition, ${side}: the opponent governs, you cannot, and a replay agrees`, terms > 100 && blocked > 3 && same === 3, JSON.stringify({ weeks: terms, blocked, back, same })); }
+// 10. Cutting schools saves money at once, and is felt only years later
+{ const play = (side, cut, weeks) => { const S = R.newGame(town, 5, 'calm', side); S.foe.rest = 1e9; S.lots.find(l => l.kind === 'vocational').on = 1; if (cut) for (const k of ['primary', 'trades']) R.act(S, { t: 'policy', k, v: 0 }); const paid = { ...E.bills(S) }; while (S.week < weeks) { if (S.ask) R.act(S, { t: 'answer', id: S.ask.id, v: 0 }); S.over2 = 0; S.party = 60; for (const g of S.groups) g.trust = Math.max(g.trust, 50); R.step(S); if (S.over) R.act(S, { t: 'continue' }); if (R.audit(S).length) bad++; } return { S, paid: paid.primary + paid.trades, known: S.learn.known, trained: E.trained(S), basic: E.basic(S) }; };
+  for (const side of ['market', 'plan']) { const a4 = play(side, 0, 96), b4 = play(side, 1, 96), a = play(side, 0, 700), b = play(side, 1, 700), r = x => Math.round(x * 100) / 100;
+    ok(`schools, ${side}: a cut saves now and costs later`, b.paid === 0 && a.paid > 250 && Math.abs(a4.known - b4.known) < 0.1 && b.known < a.known - 0.35 && b.trained < a.trained * 0.8 && b.basic < a.basic, JSON.stringify({ saved: a.paid, year2: [r(a4.known), r(b4.known)], year15: [r(a.known), r(b.known)], trained: [r(a.trained), r(b.trained)] })); } }
 process.exit(bad ? 1 : 0);

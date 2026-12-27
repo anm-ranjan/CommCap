@@ -2,6 +2,7 @@
 // Adults are counted as households, children and grown children as single people.
 import * as R from './rules.js';
 import { next } from './rng.js';
+import { schoolYear } from './learning.js';
 
 const { floor, round } = Math,
   sum = (a, f) => a.reduce((t, x) => t + f(x), 0),
@@ -202,12 +203,15 @@ export function families(S) {
 
 /** Once a year everybody gets older. The oldest children grow up, and characters retire, hand over or die. */
 export function birthdays(S) {
+  let grown = 0;
   for (const g of S.groups) {
     const up = g.kids.pop();
     g.kids.unshift(0);
     S.young += up;
     S.folk.grown += up;
+    grown += up;
   }
+  schoolYear(S, grown);
   const c = S.cast,
     y = years(S);
   for (const g of S.groups) {
