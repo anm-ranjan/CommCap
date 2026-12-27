@@ -48,21 +48,23 @@ Facts Facts::read(const Json &j) {
   f.tram = yes(j, "tram");
   f.clean = yes(j, "clean");
   f.paved = yes(j, "paved");
-  f.quarantine = yes(j, "quarantine");
+  for (const auto &[k, x] : {std::pair{"quarantine", &f.quarantine}, {"dump", &f.dump}, {"drought", &f.drought}, {"water", &f.water}, {"raid", &f.raid}}) *x = num(j, k);
+  f.rivalLife = num(j.at("rival"), "life");
   f.broke = yes(j, "broke");
+  f.counted = j.find("broke");
   f.part = num(j, "part", 1);
   f.fever = num(j, "fever");
   f.ward = num(j, "ward");
   f.roads = num(j, "roads");
   f.roadShut = num(j, "roadShut");
   f.power = num(j, "power");
-  const Json &h = j.at("flow").at("h");
-  f.arrivedBefore = h.items.empty() ? 0 : h.items.front().number();
   f.ship = num(life, "ship", 1);
   f.ware = num(life, "ware", 1);
   f.own = num(life, "own");
   f.leaf = num(life, "leaf");
   f.drive = num(life, "drive");
+  f.sold = num(life, "sold");
+  f.driven = life.find("drive");
   f.standing = table(life, "std");
   f.priceCloth = num(price, "cloth");
   f.priceFood = num(price, "food");
@@ -71,7 +73,8 @@ Facts Facts::read(const Json &j) {
   f.tired = num(j, "tired");
   f.closed = yes(j, "closed");
   if (const Json *q = j.find("queue")) f.queueFood = num(*q, "food"), f.queueCloth = num(*q, "cloth");
-  if (const Json *r = j.find("reforms")) f.press = yes(*r, "press"), f.reforms = static_cast<int>(r->members.size());
+  f.reforms = table(j, "reforms");
+  f.jam = table(j, "jam");
   return f;
 }
 void Facts::write(Json &j) const {
@@ -84,7 +87,35 @@ void Facts::write(Json &j) const {
   put("policy", policy);
   put("wear", wear);
   for (const auto &x : shift) j["shift"][x.first] = x.second;
-  if (!strike) j["strike"] = Json();
+  Json s;
+  if (strike) { s = Json::object(); s["at"] = strike->at; s["left"] = strike->left; }
+  j["strike"] = std::move(s);
+  put("rent", rent);
+  put("pay", pay);
+  put("target", target);
+  for (const auto &[k, t] : {std::pair{"reforms", &reforms}, {"jam", &jam}}) {
+    if (!j.find(k)) continue;
+    Json x = Json::object(); // a jam can end, so the whole table is written
+    for (const auto &m : *t) x[m.first] = m.second;
+    j[k] = std::move(x);
+  }
+  if (Json *q = j.find("queue") ? &j["queue"] : nullptr) (*q)["food"] = queueFood, (*q)["cloth"] = queueCloth;
+  Json &p = j["price"], &l = j["life"];
+  p["cloth"] = priceCloth;
+  p["food"] = priceFood;
+  p["ownFood"] = priceOwnFood;
+  for (const auto &x : standing) l["std"][x.first] = x.second;
+  number(l, "ship", ship, 1);
+  number(l, "ware", ware, 1);
+  number(l, "own", own);
+  number(l, "leaf", leaf);
+  if (driven) l["drive"] = drive;
+  number(l, "sold", sold);
+  for (const auto &[k, v] : {std::pair{"quarantine", quarantine}, {"dump", dump}, {"drought", drought}, {"water", water}, {"raid", raid}, {"cold", cold}, {"tired", tired}}) number(j, k, v);
+  number(j["rival"], "life", rivalLife);
+  number(j, "part", part, 1);
+  if (counted) j["broke"] = broke;
+  flag(j, "closed", closed);
   Json &b = j["bridge"];
   flag(b, "open", open);
   number(b, "shut", bridgeShut);

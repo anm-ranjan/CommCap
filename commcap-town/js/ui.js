@@ -443,11 +443,9 @@ const PANEL = {
               ? `<p class="hold">Standing still: ${
                   p.wait === 'money'
                     ? 'the town has no money left. A loan could help'
-                    : p.wait === 'foreign money'
-                      ? 'part of the materials comes from abroad, and there is no foreign money left. Sell more abroad, or buy less there'
-                      : 'no ' + p.wait + ' in the yard'
+                    : 'no ' + p.wait + ' in the yard'
                 }</p>${
-                  p.wait === 'money' || p.wait === 'foreign money'
+                  p.wait === 'money'
                     ? ''
                     : `<div class="acts">${
                         buyMissing(p.id, R.shortfall(S, p)) || '<p class="soft">The missing goods are at sea.</p>'

@@ -11,9 +11,13 @@ struct Supply { double want, pays, got, works, has, price; };
 double standing(const State &, const Group &);
 Wishes wishes(const State &, const Group &);
 Wishes wanting(const State &); // households in the whole town
-std::array<Supply, WANTS> supply(const State &, const Group &, const Wishes &all);
+/** now: the wishes that set the price of tea, when they have changed since all was counted */
+std::array<Supply, WANTS> supply(const State &, const Group &, const Wishes &all, const Wishes &now);
+inline std::array<Supply, WANTS> supply(const State &s, const Group &g, const Wishes &all) { return supply(s, g, all, all); }
 /** How much a better life weighs for this group */
 double weight(const State &, const Group &);
+/** Once a week: tea, machines and cars reach the people who can pay. Returns the ships this brings. */
+double wantsWeek(State &);
 /** The share of all households that own a car */
 double driving(const State &);
 struct WantRow { const char *name, *noWorks, *noGoods, *dear; double from, to, weight, cost; };

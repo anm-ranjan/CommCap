@@ -4,6 +4,12 @@
 
 namespace commcap {
 struct Reply { bool ok; double score; std::string why; double amount; };
+struct Partner { const char *id, *name, *feels; std::array<const char *, 3> wants; }; // feels: the tariff of yours that hurts it
+const std::array<Partner, 4> &partners();
+/** What a partner looks for, as it says it */
+std::string wantText(const std::string &who, const std::string &want);
+/** Foreign money that is not free: a reserve, and the next ships */
+double promisedFx(const State &);
 /** Whether this name is a partner, an offer, and a load that ships of this good carry */
 bool isPartner(const std::string &who);
 bool isOffer(const std::string &offer);

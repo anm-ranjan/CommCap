@@ -49,6 +49,17 @@ Tommie's Mac gets too hot from long test runs. Run test campaigns and other heav
 - Write results outside `/archive/CommCap`, so that they do not mix with the code.
 - If Jarvis cannot be reached, tell Tommie and ask before running heavy work on the Mac.
 
+## Playing the game to test it
+
+When a test needs somebody to play the game, let Claude play it on Jarvis, and then gather what it did. No need to ask first.
+
+- Claude Code is installed on Jarvis. Start it over `ssh` with `claude -p "<task>" < /dev/null`. Put `~/.nvm/versions/node/v22.22.3/bin` on the `PATH` first.
+- Computer use is not enabled by default on the Mac. In the command line it exists only for macOS, so it does not work on Jarvis (checked in December 2026).
+- On Jarvis, use `commcap-town/tools/browser.mjs` instead. It plays the game in a real Firefox, in a hidden window, at phone width (390 px): clicks, page errors and screenshots.
+- Sync the code first, so that the current version is played, and serve it from `/archive/CommCap/commcap-town`.
+- Work in `~/commcap-runs/play`. Ask for a short report and screenshots, copy the screenshots back and look at them yourself.
+- Run it in the background with a time limit, and stop the server and browser that you started.
+
 ## Copy on Jarvis
 
 Character design in Unreal Engine and Blender will happen on Jarvis, a separate Ubuntu machine. Always keep a copy of this codebase there, in `/archive/CommCap`. After each finished set of changes, run this from the root of this repository:

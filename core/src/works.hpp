@@ -30,6 +30,7 @@ void finished(State &, const Plan &, const std::string &district, int lot);
 double needed(const State &, const std::string &good);
 /** Homes in the whole town, and how much room is left, 0 to 1 */
 double homes(const State &);
+double homes(const State &, const std::string &district);
 double room(const State &);
 // Once a week. keep: how much of the upkeep was paid
 void works(State &);

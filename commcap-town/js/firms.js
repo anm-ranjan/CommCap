@@ -93,7 +93,8 @@ const follow = (f, list) => {
   f.mood += (f.goal - f.mood) * 0.035;
   f.glad = f.mood > MOOD.build ? f.glad + 1 : 0;
 };
-const worst = list => list.find(x => x[0] < 0)?.[1];
+/** The worst thing a firm sees here, as one sentence */
+export const because = (list, other = 'It sees no good future here') => (list.find(x => x[0] < 0)?.[1] || other).replace(/\.?$/, '.');
 /** The part of its jobs a firm dares to fill. A worried firm sends people home before it closes anything. */
 export const dares = f => clamp(0.45 + (f.mood ?? MOOD.start) / 75, 0.45, 1);
 export const moodWord = v =>
@@ -120,7 +121,7 @@ export function confidence(S, f) {
     R.tell(
       S,
       'worry' + f.k,
-      `The ${n} is worried and hires nobody. ${worst(list)}. A trade deal for its ${R.GOODS[R.makes(f.k)]} would calm it.`,
+      `The ${n} is worried and hires nobody. ${because(list)} A trade deal for its ${R.GOODS[R.makes(f.k)]} would calm it.`,
       'bad',
       null,
       60,
@@ -139,11 +140,11 @@ export function confidence(S, f) {
     f.size--;
     f.sour = 0;
     l.up = f.size - 1;
-    R.say(S, `The ${n} closes one of its halls. ${worst(list) || 'It has lost confidence'}.`, 'bad');
+    R.say(S, `The ${n} closes one of its halls. ${because(list, 'It has lost confidence')}`, 'bad');
   } else if (f.size === 1 && f.sour >= 20 && !f.leaves) {
     f.leaves = S.week + 28;
     f.sad = true;
-    R.say(S, `The ${n} has lost confidence and plans to close in seven months. ${worst(list) || ''}.`, 'bad');
+    R.say(S, `The ${n} has lost confidence and plans to close in seven months. ${because(list)}`, 'bad');
   }
   if (f.leaves && f.sad && f.mood > MOOD.shrink) {
     f.leaves = 0;
@@ -165,10 +166,10 @@ export function millConfidence(S) {
   if (M.sour >= 24 && M.cap > 36) {
     M.cap -= 10;
     M.sour = 0;
-    R.say(S, `The mill sells ten of its looms. ${worst(list)}.`, 'bad');
+    R.say(S, `The mill sells ten of its looms. ${because(list)}`, 'bad');
   }
   if (M.mood < MOOD.warn)
-    R.tell(S, 'worrymill', `The owners of the mill are worried. ${worst(list)}.`, 'bad', 'yara', 96);
+    R.tell(S, 'worrymill', `The owners of the mill are worried. ${because(list)}`, 'bad', 'yara', 96);
 }
 
 // ---------- One market for every good ----------

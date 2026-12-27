@@ -173,6 +173,10 @@ double homes(const State &s) {
   for (const char *d : {"harbour", "old", "quarry"}) if (const auto c = s.facts.camp.find(d); c != s.facts.camp.end() && c->second > 0) camps += CAMP_HOMES;
   return count(s, "cottage") * 5 + count(s, "flats") * 30 + camps;
 }
+double homes(const State &s, const std::string &d) {
+  const auto c = s.facts.camp.find(d);
+  return count(s, "cottage", d) * 5 + count(s, "flats", d) * 30 + (c != s.facts.camp.end() && c->second > 0 ? CAMP_HOMES : 0);
+}
 double room(const State &s) { return clamp(1 + (homes(s) - population(s)) / 30, 0, 1); }
 
 void works(State &s) {

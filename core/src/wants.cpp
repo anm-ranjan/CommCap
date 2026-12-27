@@ -1,7 +1,10 @@
 #include "wants.hpp"
+#include "deals.hpp"
 #include "learning.hpp"
+#include "ledger.hpp"
 #include "needs.hpp"
 #include "people.hpp"
+#include "prices.hpp"
 #include <algorithm>
 
 namespace commcap {
@@ -75,12 +78,12 @@ Wishes wanting(const State &s) {
   }
   return o;
 }
-std::array<Supply, WANTS> supply(const State &s, const Group &g, const Wishes &all) {
+std::array<Supply, WANTS> supply(const State &s, const Group &g, const Wishes &all, const Wishes &now) {
   const Facts &f = s.facts;
   const bool plan = s.plan();
   const Wishes w = wishes(s, g);
   const double ware = plan ? (f.rule("wares") / 100) * f.ware : 1, shipped = std::min(1.0, (f.rule("treats") / 25) * f.ship);
-  const Wishes price = {CHEST * teaPrice(s, all), LADDER[Appliances].cost * goodsPrice(s, Appliances), LADDER[Cars].cost * goodsPrice(s, Cars)};
+  const Wishes price = {CHEST * teaPrice(s, now), LADDER[Appliances].cost * goodsPrice(s, Appliances), LADDER[Cars].cost * goodsPrice(s, Cars)};
   const Wishes got = {plan ? std::min(1.0, shipped + f.leaf) : f.quarantine ? 0.5 : 1, std::min(1.0, ware + (plan ? f.own : 0)), ware};
   const Wishes can = {1, std::min(1.0, (f.power * POWER) / std::max(1.0, all[Appliances])), (f.paved ? 1 : 0.3) * clamp(f.roads / 60, 0.3, 1)};
   std::array<Supply, WANTS> o{};
@@ -106,5 +109,77 @@ double driving(const State &s) {
     t += g.n * c.want * c.has;
   }
   return t / population(s);
+}
+namespace {
+using Lists = std::vector<std::array<Supply, WANTS>>;
+Json row(const Wishes &w) { Json j = Json::object(); for (int k = 0; k < WANTS; k++) j[LADDER[k].name] = w[k]; return j; }
+/** The communist side: the state orders these goods and sells them, for foreign money on one side and crowns on the other */
+double wares(State &s, const Wishes &all) {
+  Facts &f = s.facts;
+  Economy &e = s.eco;
+  const double n = population(s), motors = works(s, "engines") ? 0.6 : 1; // its own factories build part of what is wanted
+  const double bill = (all[Appliances] * LADDER[Appliances].cost * std::max(0.0, 1 - f.own) + all[Cars] * LADDER[Cars].cost * motors) * 0.55 * (f.rule("wares") / 100);
+  const double can = f.quarantine != 0 || f.broke ? 0 : clamp(*e.fx - promisedFx(s), 0, bill);
+  if (bill > 0) f.ware += (can / bill - f.ware) * 0.2;
+  if (bill > 0 && f.ware < 0.6) tell(s, "noware", "The ship with washing machines sailed on. It wanted foreign money, and there is not enough.", "bad", "ines", 60);
+  pay(s, "state", "abroad", can, "Household goods from abroad");
+  double &tea = e.goods.at("tea");
+  f.leaf += (std::min(1.0, tea / std::max(4.0, all[Tea] * CHEST)) - f.leaf) * 0.15;
+  const double shipped = std::min(1.0, (f.rule("treats") / 25) * f.ship), chests = use(s, "tea", std::min(tea, jsRound(all[Tea] * CHEST * (1 - shipped))));
+  if (tea > 1200) use(s, "tea", tea - 1200); // it loses its taste
+  for (const auto &g : s.groups) {
+    const double x = can * 2.4 * (g.n / n) + chests * TEA * 1.2 * (g.n / n);
+    pay(s, g.id, "state", std::min(std::max(0.0, e.money.at(g.id) - g.n * 40), x), "Goods from abroad sold");
+  }
+  // What your own factory sold at home, against what people want
+  f.own += (clamp((f.sold * basePrice("appliances")) / std::max(1.0, all[Appliances] * LADDER[Appliances].cost), 0, 1) - f.own) * 0.2;
+  f.sold = 0;
+  return jsRound(can / 100) + chests;
+}
+} // namespace
+double wantsWeek(State &s) {
+  Facts &f = s.facts;
+  Economy &e = s.eco;
+  const Wishes all = wanting(s);
+  const bool plan = s.plan();
+  Wishes spend{}, have{};
+  double &heat = e.heat.at("tea");
+  heat += (1 - heat) * 0.03;
+  for (const auto &g : s.groups) { double &x = f.standing.at(g.id); x += (goal(s, g) - x) * 0.02; }
+  Lists list;
+  const Wishes now = wanting(s);
+  for (const auto &g : s.groups) list.push_back(supply(s, g, all, now));
+  for (size_t i = 0; i < list.size(); i++)
+    for (int k = 0; k < WANTS; k++) {
+      const Group &g = s.groups[i];
+      const double x = g.n * list[i][k].want * list[i][k].has;
+      have[k] += x;
+      if (!plan) spend[k] += pay(s, g.id, "shop", std::min(e.money.at(g.id), x * list[i][k].price));
+    }
+  s.rest["life"]["have"] = row(have);
+  s.rest["life"]["all"] = row(all);
+  // Electric power: coal from abroad, and a small fee from every household that uses it
+  if (f.power != 0) {
+    pay(s, "state", "abroad", f.power * 90, "Coal for electric power");
+    for (size_t i = 0; i < list.size(); i++) pay(s, s.groups[i].id, "state", std::min(e.money.at(s.groups[i].id), s.groups[i].n * list[i][Appliances].want * list[i][Appliances].has * 0.4), "Electric power sold");
+  }
+  if (plan) return wares(s, all);
+  // Tea: what a deal has brought first, and the shops order the rest themselves
+  double t = 0;
+  double &tea = e.goods.at("tea");
+  const double chests = jsRound(have[Tea] * CHEST), lack = std::max(0.0, chests - tea);
+  if (lack != 0) {
+    make(s, "tea", lack);
+    pay(s, "shop", "abroad", std::min(e.money.at("shop"), lack * TEA * heat * 0.9));
+    t += lack;
+  }
+  use(s, "tea", chests);
+  if (tea > 400) use(s, "tea", tea - 400); // it loses its taste
+  t += sellHome(s, "appliances", spend[Appliances] * 0.9);
+  // An engine works at home builds the motors, the rest of a car comes by ship
+  const double motors = works(s, "engines") ? 0.4 : 0;
+  if (motors != 0) t += sellHome(s, "engines", spend[Cars] * 0.9 * motors);
+  t += sellHome(s, "cars", spend[Cars] * 0.9 * (1 - motors));
+  return t;
 }
 } // namespace commcap

@@ -21,6 +21,7 @@ double training(const State &s) { return count(s, "vocational") ? buys(s.facts.r
 double trained(const State &s) { return s.learn.adults.trade; }
 double skillFit(const State &s) { return clamp(trained(s) / wanted(s), 0, 1); }
 double engineFit(const State &s) { return 0.4 + 0.6 * skillFit(s); }
+double loomFit(const State &s) { return 0.25 + 0.75 * skillFit(s); }
 double reading(const State &s) { return clamp(0.8 + 0.285 * basic(s), 0.8, 1.06); }
 double ideas(const State &s) { return 0.1 * std::min(1.0, s.learn.adults.high / 40); }
 double care(const State &s) { return buys(s.facts.rule("primary")); }

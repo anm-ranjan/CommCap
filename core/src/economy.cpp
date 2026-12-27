@@ -72,12 +72,13 @@ Economy Economy::read(const Json &j) {
   }
   if (const Json *x = j.find("promised"); x && !x->isNull()) e.promised = x->number();
   e.trust = table(j, "trust");
-  e.shut = table(j, "shut");
+  for (const auto &m : j.at("shut").members) e.shut[m.first] = m.second.number();
   e.burnt = table(j, "burnt");
   e.aid = num(j, "aid");
   e.buildJobs = num(j.at("build"), "jobs");
   e.buildPace = num(j, "buildPace", 1);
-  for (const auto &m : j.at("wants").members) e.wants[m.first] = m.second.text(), e.taken[m.first] = flag(j.at("rival").at("taken"), m.first.c_str());
+  for (const auto &m : j.at("wants").members) e.wants[m.first] = m.second.text();
+  e.taken = table(j.at("rival"), "taken");
   e.asks = j.at("asks");
   e.dept = flag(j.at("policy"), "dept");
   for (const auto &m : j.at("sell").members) e.sell[m.first] = flag(j.at("sell"), m.first.c_str());
@@ -85,9 +86,8 @@ Economy Economy::read(const Json &j) {
   for (const auto &m : j.at("likes").members) e.likes[m.first] = m.second.texts();
   for (const auto &m : j.at("walls").members) e.walls.emplace_back(m.first, m.second.number());
   e.ask = j.at("ask");
-  e.todo = flag(j, "todo");
+  if (const Json *t = j.find("todo")) e.todo = *t, e.hadTodo = true;
   e.stalls = flag(j.at("policy"), "stalls");
-  if (const Json *r = j.find("reforms")) e.councils = flag(*r, "councils");
   if (const Json *b = j.find("bank"); b && !b->isNull()) {
     Bank k{num(*b, "credit"), num(*b, "mood", 50), num(*b, "land", 1), num(*b, "held"), num(*b, "saved"), num(*b, "lend"), whole(*b, "bust"), num(*b, "hit"), {}, b->at("h").numbers()};
     if (const Json *p = b->find("pulled")) k.pulled = p->flag;
@@ -102,12 +102,22 @@ Economy Economy::read(const Json &j) {
 }
 
 void Economy::write(Json &j) const {
+  // Entries can disappear here, so the whole table is written
+  const auto whole = [](const char *k, Json &at, const auto &t) { Json x = Json::object(); for (const auto &e : t) x[e.first] = e.second; at[k] = std::move(x); };
   put(j, "money", money);
   put(j, "goods", goods);
   put(j, "made", made);
   put(j, "used", used);
   put(j, "own", own);
-  put(j["stat"], "flows", flows);
+  whole("flows", j["stat"], flows);
+  whole("taken", j["rival"], taken);
+  whole("shut", j, shut);
+  put(j, "quote", quote);
+  for (const auto &x : wants) j["wants"][x.first] = x.second;
+  j["world"] = world;
+  j["aid"] = aid;
+  if (num(j, "buildPace", 1) != buildPace) j["buildPace"] = buildPace;
+  if (hadTodo) j["todo"] = todo;
   put(j, "told", told);
   put(j, "heat", heat);
   put(j, "home", home);

@@ -7,8 +7,7 @@
 namespace commcap {
 namespace {
 constexpr double LIMIT_DEBT = -8000;
-struct Partner { const char *id, *name, *feels; };
-constexpr Partner PARTNERS[] = {{"maluwa", "Maluwa", "tariff"}, {"norrhaven", "Norrhaven", "tarGoods"}, {"haelin", "Haelin", "tarGoods"}, {"umbeya", "Umbeya", "tarFood"}};
+constexpr std::array<Partner, 4> PARTNERS = {{{"maluwa", "Maluwa", "tariff", {"access", "bricks", ""}}, {"norrhaven", "Norrhaven", "tarGoods", {"cloth", "bricks", "access"}}, {"haelin", "Haelin", "tarGoods", {"bricks", "cloth", "access"}}, {"umbeya", "Umbeya", "tarFood", {"bricks", "cloth", "access"}}}};
 struct Load { const char *good; std::array<double, 3> sizes; };
 constexpr Load LOADS[] = {{"timber", {6, 12, 20}}, {"machines", {1, 2, 3}}, {"food", {120, 240, 400}}, {"bricks", {15, 30, 50}}, {"tea", {60, 120, 240}}};
 const Partner *partner(const std::string &k) { for (const auto &p : PARTNERS) if (k == p.id) return &p; return nullptr; }
@@ -23,12 +22,6 @@ double wall(const State &s, const std::string &who) {
 }
 bool factoryGood(const std::string &g) { return g == "fish" || g == "furniture" || g == "engines" || g == "appliances"; }
 double amountOf(const std::string &offer) { return offer == "cloth" ? 60 : offer == "bricks" ? 28 : offer == "fish" ? 40 : offer == "furniture" ? 20 : offer == "engines" ? 8 : offer == "appliances" ? 30 : 0; }
-std::string wantText(const std::string &who, const std::string &want) {
-  if (want == "cloth") return "It wants good cloth and pays well for it.";
-  if (want == "bricks") return "It is building and needs bricks.";
-  const std::string f = feels(who);
-  return f == "tariff" ? "It needs buyers for its cheap cloth." : f == "tarFood" ? "It wants to sell its grain here without high duties." : "It wants to sell its factory goods in your shops.";
-}
 /** What the partner gains from the offer itself, and why that may not be enough */
 void weighOffer(const State &s, const std::string &who, const std::string &offer, const std::string &good, double &gain, std::string &why) {
   const Mill &m = s.mill;
@@ -100,6 +93,19 @@ double deliver(State &s, const Deal &d) {
 }
 } // namespace
 
+const std::array<Partner, 4> &partners() { return PARTNERS; }
+std::string wantText(const std::string &who, const std::string &want) {
+  if (want == "cloth") return "It wants good cloth and pays well for it.";
+  if (want == "bricks") return "It is building and needs bricks.";
+  const std::string f = feels(who);
+  return f == "tariff" ? "It needs buyers for its cheap cloth." : f == "tarFood" ? "It wants to sell its grain here without high duties." : "It wants to sell its factory goods in your shops.";
+}
+double promisedFx(const State &s) {
+  double t = 0;
+  for (const auto &d : s.eco.deals) if (const auto x = s.eco.shut.find(d.who); x == s.eco.shut.end() || x->second == 0) t += jsRound(d.size * d.price * (d.offer == "premium" ? 1.25 : 1));
+  return 3000 + t;
+}
+
 bool isPartner(const std::string &who) { return partner(who); }
 bool isOffer(const std::string &o) { return o == "access30" || o == "access10" || o == "premium" || amountOf(o) != 0; }
 bool isLoad(const std::string &g, double size) {
@@ -124,7 +130,7 @@ Reply judge(const State &s, const std::string &who, double size, const std::stri
   double gain = -8 - big * 9 - (access ? 0 : wall(s, who) * 0.2);
   std::string why;
   weighOffer(s, who, offer, good, gain, why);
-  if (e.taken.at(who)) {
+  if (e.taken.count(who)) {
     gain -= 13;
     if (gain < 0 && why.empty()) why = "Port Varra already trades with us. You have to offer more than they do.";
   }

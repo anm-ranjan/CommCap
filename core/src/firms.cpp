@@ -26,7 +26,12 @@ struct Weighing {
     return std::move(list);
   }
 };
-const std::string *worst(const std::vector<Weight> &list) { for (const auto &w : list) if (w.points < 0) return &w.why; return nullptr; }
+/** The worst thing a firm sees here, as one sentence */
+std::string because(const std::vector<Weight> &list, const char *other = "It sees no good future here") {
+  std::string why = other;
+  for (const auto &w : list) if (w.points < 0) { why = w.why; break; }
+  return why.ends_with('.') ? why : why + ".";
+}
 double follow(double &mood, const std::vector<Weight> &list) {
   double t = 0;
   for (const auto &w : list) t += w.points;
@@ -48,10 +53,9 @@ void confidence(State &s, Firm &f) {
   const Industry &x = industryOf(f);
   const std::string n = lower(x.name);
   const auto list = weighs(s, f);
-  const std::string *bad = worst(list);
   f.goal = follow(*f.mood, list);
   f.glad = *f.mood > BUILD ? f.glad.value_or(0) + 1 : 0;
-  if (*f.mood < WARN) tell(s, "worry" + f.k, "The " + n + " is worried and hires nobody. " + (bad ? *bad : "undefined") + ". A trade deal for its " + goodName(x.good) + " would calm it.", "bad", {}, 60);
+  if (*f.mood < WARN) tell(s, "worry" + f.k, "The " + n + " is worried and hires nobody. " + because(list) + " A trade deal for its " + goodName(x.good) + " would calm it.", "bad", {}, 60);
   if (*f.glad > 8 && !waits(s, f)) {
     pay(s, "abroad", f.k, 9000);
     pay(s, f.k, "build", 6000);
@@ -66,11 +70,11 @@ void confidence(State &s, Firm &f) {
     f.size--;
     f.sour = 0;
     s.lot(f.lot)->up = f.size - 1;
-    say(s, "The " + n + " closes one of its halls. " + (bad ? *bad : "It has lost confidence") + ".", "bad");
+    say(s, "The " + n + " closes one of its halls. " + because(list, "It has lost confidence"), "bad");
   } else if (f.size == 1 && *f.sour >= 20 && !f.leaves) {
     f.leaves = s.week + 28;
     f.sad = true;
-    say(s, "The " + n + " has lost confidence and plans to close in seven months. " + (bad ? *bad : "") + ".", "bad");
+    say(s, "The " + n + " has lost confidence and plans to close in seven months. " + because(list), "bad");
   }
   if (f.leaves && f.sad.value_or(false) && *f.mood > SHRINK) {
     f.leaves = 0;
@@ -276,8 +280,7 @@ Verdict courts(const State &s, const std::string &id, const std::string &pull) {
     if (own->mood && *own->mood < 68) {
       v -= (68 - *own->mood) * 1.2;
       const auto list = weighs(s, *own);
-      const std::string *bad = worst(list);
-      why = "We are not sure enough of our future here. " + (bad ? *bad : "Orders could be better") + ".";
+      why = "We are not sure enough of our future here. " + because(list, "Orders could be better");
     }
   }
   if (own && own->hands < full(*x, *own) * 0.85) {
@@ -305,7 +308,6 @@ double spare(const State &s, const std::string &g) {
 void millConfidence(State &s) {
   Mill &m = s.mill;
   const auto list = millWeighs(s);
-  const std::string *bad = worst(list);
   m.goal = follow(*m.mood, list);
   m.glad = *m.mood > BUILD ? m.glad.value_or(0) + 1 : 0;
   m.sour = *m.mood < SHRINK && m.jobs < m.cap - 12 ? m.sour.value_or(0) + 1 : 0;
@@ -317,9 +319,9 @@ void millConfidence(State &s) {
   if (*m.sour >= 24 && m.cap > 36) {
     m.cap -= 10;
     m.sour = 0;
-    say(s, "The mill sells ten of its looms. " + (bad ? *bad : "undefined") + ".", "bad");
+    say(s, "The mill sells ten of its looms. " + because(list), "bad");
   }
-  if (*m.mood < WARN) tell(s, "worrymill", "The owners of the mill are worried. " + (bad ? *bad : "undefined") + ".", "bad", "yara", 96);
+  if (*m.mood < WARN) tell(s, "worrymill", "The owners of the mill are worried. " + because(list), "bad", "yara", 96);
 }
 bool wages(State &s, const std::string &from, const Group &g, double hands, double wage, const char *why) {
   const double w = hands * wage, a = from == "state" ? w : std::min(w, std::max(0.0, s.eco.money.at(from))), t = jsRound(a * (s.facts.rule("tax") / 100));

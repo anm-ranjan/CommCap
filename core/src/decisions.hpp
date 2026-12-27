@@ -1,5 +1,5 @@
 // Every decision of the player goes through act(). It returns nothing when it worked, and otherwise a sentence with the reason. From js/rules.js.
-// Not here yet: the next term, answers to questions, and what only the communist side decides. Those throw an error.
+// Not here yet: a term under the opponent. Starting one throws an error.
 #pragma once
 #include "state.hpp"
 

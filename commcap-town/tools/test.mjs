@@ -49,6 +49,9 @@ for (const side of ['market', 'plan']) { const S = R.migrate(JSON.parse(readFile
 // 8. What the game promises against a fever really happens
 { const left = f => { const S = R.newGame(town, 5); S.fever = 16; f(S); let w = 0; while (S.fever && w < 40) { R.step(S); w++; } return w; }, none = left(() => {}), ward = left(S => { S.ward = 48; }), doc = left(S => { if (R.act(S, { t: 'doctors' })) throw new Error('no doctors'); });
   ok('a ward halves a fever and doctors shorten it', none === 16 && ward === 8 && doc === 10, `${none}, ${ward} and ${doc} weeks`); }
+// Belmonte Stores offers a gift while it is in court. You drop the case and never answer: this once stopped the game.
+{ const S = R.newGame(town, 5); for (let i = 0; i < 70; i++) R.step(S); S.suit = null; S.ask = { id: 'gift', w: S.week }; let failed = ''; try { for (let i = 0; i < 6; i++) R.step(S); } catch (e) { failed = e.message; }
+  ok('a question about a dropped case does not stop the game', !failed && S.ask?.id !== 'gift', failed); }
 // 9. The opponent takes office after a lost vote, governs by the same rules, and you can return. A replay gives the same campaign.
 for (const side of ['market', 'plan']) { let back = 0, terms = 0, blocked = 0, same = 0;
   for (const seed of [3, 4, 5]) { const S = R.newGame(town, seed, 'normal', side); for (const end of [1, 2]) { while (!S.over) { if (S.ask && !S.foe.power) R.act(S, { t: 'answer', id: S.ask.id, v: 0 }); if (S.side === 'plan') { S.over2 = 0; }

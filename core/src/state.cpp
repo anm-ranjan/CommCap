@@ -40,10 +40,10 @@ State State::read(Json j) {
   s.folk = Folk::read(j.at("folk"));
   s.folkWas = Folk::read(j.at("folkWas"));
   if (!j.at("vital").isNull()) s.vital = Folk::read(j.at("vital"));
-  for (const auto &g : j.at("groups").items) s.groups.push_back({g.at("id").text(), g.at("n").integer(), g.at("kids").integers(), g.at("out").integer(), g.at("moved").integer(), maybeInt(g, "firm"), g.at("trust").number(), g.at("was").number(), g.find("serv") ? g.at("serv").number() : 0, {}, g});
+  for (const auto &g : j.at("groups").items) s.groups.push_back({g.at("id").text(), g.at("n").integer(), g.at("kids").integers(), g.at("out").integer(), g.at("moved").integer(), maybeInt(g, "firm"), g.at("trust").number(), g.at("was").number(), maybeInt(g, "serv"), {}, g});
   for (const auto &l : j.at("lots").items) {
     const Json *d = l.find("d");
-    s.lots.push_back({l.at("id").integer(), l.at("kind").text(), d && !d->isNull() ? d->text() : "", l.at("on").integer(), maybeInt(l, "up"), maybeInt(l, "rise"), l});
+    s.lots.push_back({l.at("id").integer(), l.at("kind").text(), d && !d->isNull() ? d->text() : "", l.at("on").integer(), maybeInt(l, "up"), maybeInt(l, "rise"), l, l.truth("low")});
   }
   for (const auto &f : j.at("firms").items) {
     Firm x;
@@ -62,7 +62,7 @@ State State::read(Json j) {
     s.firms.push_back(std::move(x));
   }
   const Json &m = j.at("mill"), &l = j.at("learn");
-  s.mill = {m.at("jobs").number(), m.at("cap").number(), m.at("level").number(), maybe(m, "price").value_or(0), maybe(m, "share").value_or(0), m.find("modern") && m.at("modern").flag, maybe(m, "mood"), maybe(m, "goal"), maybeInt(m, "glad"), maybeInt(m, "sour")};
+  s.mill = {m.at("jobs").number(), m.at("cap").number(), m.at("level").number(), maybe(m, "price").value_or(0), maybe(m, "share").value_or(0), m.find("modern") && m.at("modern").flag, m.at("skill").number(), maybe(m, "need").value_or(0), maybe(m, "grip"), maybe(m, "mood"), maybe(m, "goal"), maybeInt(m, "glad"), maybeInt(m, "sour")};
   s.learn.taught = l.at("taught").numbers();
   s.learn.skilled = l.at("skilled").numbers();
   s.learn.away = l.at("away").numbers();
@@ -100,12 +100,32 @@ State State::read(Json j) {
     x.raw = p;
     s.projects.push_back(std::move(x));
   }
-  s.over = !j.at("over").isNull();
+  s.over = j.at("over");
+  s.kilnJobs = j.at("kiln").at("jobs").number();
+  s.portJobs = j.at("port").at("jobs").number();
+  s.portTraffic = j.at("port").at("traffic").number();
+  s.relief = j.truth("relief"), s.stake = j.truth("stake"), s.pledged = j.truth("pledged");
+  s.hard = maybeInt(j, "hard").value_or(0);
+  const Json &due = j.at("due"), &flow = j.at("flow");
+  s.due = {due.at("wed").number(), due.at("go").number(), due.at("old").number(), due.at("retire").number(), {}};
+  for (const auto &b : due.at("born").members) s.due.born[b.first] = b.second.number();
+  s.flow = {flow.at("next").integer(), flow.at("h").integers(), flow.at("last")};
+  if (s.plan()) {
+    Planned p{j.at("printed").number(), j.at("bricksOut").number(), j.at("landed").number(), j.at("black").number(), j.at("stale").number(), j.at("reformAt").integer(), {}, {}, {}, {}};
+    for (const auto &x : j.at("book").members) p.book[x.first] = x.second.number();
+    for (const auto &x : j.at("seen").members) p.seen[x.first] = x.second.number();
+    for (const auto &x : j.at("last").members) p.last.push_back({x.first, {x.second.at("rest").number(), x.second.at("made").number(), x.second.at("said").number(), x.second.at("goal").number()}});
+    for (const auto &x : j.at("bosses").members) p.bosses[x.first] = {x.second.at("name").text(), x.second.at("skill").number(), x.second.at("honest").number(), x.second.at("since").integer()};
+    s.planned = std::move(p);
+  }
   s.pace = j.at("pace").text();
   s.seq = j.at("seq").integer();
   s.nextAsk = j.at("nextAsk").integer();
   for (const auto &x : j.at("plan").items) s.fate.emplace_back(x.at("id").text(), x.at("w").integer());
-  s.wave = j.at("wave");
+  if (const Json &w = j.at("wave"); !w.isNull()) {
+    s.wave = Wave{w.at("k").text(), w.at("n").integer(), w.at("left").integer(), w.at("came").integer(), w.at("at").integer(), {}, w.truth("asked")};
+    if (!w.word("gate").empty()) s.wave->gate = w.word("gate");
+  }
   s.rest = std::move(j);
   return s;
 }
@@ -129,6 +149,7 @@ Json State::write() const {
     x["trust"] = g.trust;
     x["was"] = g.was;
     if (g.mood) x["mood"] = *g.mood;
+    if (g.serv) x["serv"] = *g.serv;
     gs.items.push_back(std::move(x));
   }
   j["groups"] = std::move(gs);
@@ -140,6 +161,11 @@ Json State::write() const {
   m["jobs"] = mill.jobs;
   m["cap"] = mill.cap;
   m["level"] = mill.level;
+  m["skill"] = mill.skill;
+  m["price"] = mill.price;
+  m["share"] = mill.share;
+  m["need"] = mill.need;
+  set(m, "grip", mill.grip);
   if (mill.modern) m["modern"] = true;
   set(m, "mood", mill.mood);
   set(m, "goal", mill.goal);
@@ -176,7 +202,38 @@ Json State::write() const {
   j["pace"] = pace;
   j["seq"] = seq;
   j["nextAsk"] = nextAsk;
-  j["wave"] = wave;
+  j["term"] = term;
+  j["over"] = over;
+  j["kiln"]["jobs"] = kilnJobs;
+  j["port"]["jobs"] = portJobs;
+  j["port"]["traffic"] = portTraffic;
+  j["relief"] = relief, j["stake"] = stake, j["pledged"] = pledged;
+  j["hard"] = hard;
+  Json list = Json::array(), w, d = Json::object(), fl = Json::object();
+  for (const auto &x : fate) { Json e = Json::object(); e["id"] = x.first; e["w"] = x.second; list.items.push_back(std::move(e)); }
+  j["plan"] = std::move(list);
+  if (wave) {
+    w = Json::object();
+    w["k"] = wave->k, w["n"] = wave->n, w["left"] = wave->left, w["came"] = wave->came, w["at"] = wave->at;
+    w["gate"] = wave->gate ? Json(*wave->gate) : Json();
+    w["asked"] = wave->asked;
+  }
+  j["wave"] = std::move(w);
+  d["wed"] = due.wed, d["go"] = due.go, d["old"] = due.old, d["retire"] = due.retire;
+  d["born"] = Json::object();
+  for (const auto &x : due.born) d["born"][x.first] = x.second;
+  j["due"] = std::move(d);
+  fl["next"] = flow.next;
+  fl["h"] = Json::list(flow.h);
+  fl["last"] = flow.last;
+  j["flow"] = std::move(fl);
+  if (planned) {
+    const Planned &p = *planned;
+    j["printed"] = p.printed, j["bricksOut"] = p.bricksOut, j["landed"] = p.landed, j["black"] = p.black, j["stale"] = p.stale, j["reformAt"] = p.reformAt;
+    for (const auto &[k, t] : {std::pair{"book", &p.book}, {"seen", &p.seen}}) for (const auto &x : *t) j[k][x.first] = x.second;
+    for (const auto &x : p.last) { Json r = Json::object(); r["rest"] = x.second.rest, r["made"] = x.second.made, r["said"] = x.second.said, r["goal"] = x.second.goal; j["last"][x.first] = std::move(r); }
+    for (const auto &x : p.bosses) { Json b = Json::object(); b["name"] = x.second.name, b["skill"] = x.second.skill, b["honest"] = x.second.honest, b["since"] = x.second.since; j["bosses"][x.first] = std::move(b); }
+  }
   for (const auto &x : logged) j["log"].items.push_back(x);
   Json l = Json::object();
   l["taught"] = Json::list(learn.taught);

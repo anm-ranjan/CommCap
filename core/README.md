@@ -13,8 +13,12 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/bank.*`, `src/loans.*` | The town bank, small businesses, big firms and the court. Loans from abroad and from citizens |
 | `src/prices.*`, `src/deals.*` | World prices, the open market, partners and their tariffs. Trade deals and ships |
 | `src/works.*`, `src/firms.*` | Building sites, wear and accidents. Private firms: when they come, grow, shrink and leave |
-| `src/decisions.*` | `act()`: every decision both sides share, and those of the capitalist side. Still missing: the next term, answers to questions, and what only the communist side decides |
-| `src/facts.*` | What the needs ask about the town. Read only, except for the shifts of state workers |
+| `src/week.*` | `step()`: one week of the whole game. Holds the capitalist week and what both sides share |
+| `src/planning.*` | The communist week: state firms, targets and reports, queues, worn machines, the party, and its own decisions |
+| `src/questions.*` | Warnings, disasters, partners who change, and what every answer does |
+| `src/arrivals.*` | Families who come in waves |
+| `src/decisions.*` | `act()`: every decision of the player, answers and the next term included. A term under the opponent is not here yet |
+| `src/facts.*` | What the town is like this week: roads, strikes, fever, prices, wages and every setting of the player |
 | `src/profile.*` | What each kind of household is like, as a table |
 | `src/json.hpp`, `src/num.hpp` | JSON, rounding and random numbers |
 | `tests/compare.mjs` | Gives the same states to both versions and compares every field |
@@ -35,6 +39,8 @@ node core/tests/speed.mjs native
 1. Translate it without changing any rule. Fields it uses move from `rest` to typed fields in `state.hpp`.
 2. Add its calls to `api.cpp` and to `compare.mjs`.
 3. Every field must match in every digit, natively and in WebAssembly.
+
+It also lets one C++ state live for two years at a time, with orders and answers on the way. Add `each` as the last value to compare every week by itself, which shows where a long run goes wrong first.
 
 `compare.mjs` also counts the reasons that came up. All 60 should appear across the towns you run, or a part of the needs was not tested. Add `all` as the last value to list every answer to a political decision.
 

@@ -15,6 +15,7 @@ double trained(const State &);
 /** How well machines are looked after, and engine works can run. 1: there are enough trained people. */
 double skillFit(const State &);
 double engineFit(const State &);
+double loomFit(const State &);
 /** What schooling adds to everybody's work, and graduates to every product */
 double reading(const State &);
 double ideas(const State &);

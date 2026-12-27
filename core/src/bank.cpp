@@ -43,7 +43,7 @@ void services(State &s) {
   const double shops = std::min(workshops(s), e.servHands);
   pay(s, "abroad", "service", shops * SHOP_EARNS);
   pay(s, "service", "state", shops * SHOP_EARNS * 0.2, "Tax on workshops");
-  if (shops != 0) for (const auto &g : s.groups) if (g.serv != 0) pay(s, "service", g.id, (shops * SHOP_EXTRA * g.serv) / e.servHands);
+  if (shops != 0) for (const auto &g : s.groups) if (g.serv.value_or(0)) pay(s, "service", g.id, (shops * SHOP_EXTRA * *g.serv) / e.servHands);
   got += workshops(s) * WAGE * 1.08;
   e.servJobs += clamp((got + theBank(s).lend * 0.5 + std::max(0.0, e.money.at("service") - 1500) * 0.05) / (WAGE * 1.08) - e.servJobs, -2, 0.5);
   e.servJobs = std::max(0.0, e.servJobs);
@@ -90,12 +90,9 @@ void bank(State &s) {
     b.credit += jsRound(x) > 0 ? jsRound(x) * 0.5 : 0;
   }
   if (calm && strain(s) > 0.34) tell(s, "bubble", "Karel Voss: \"The same plot on the river was sold three times this month, and nobody has built on it.\"", "bad", "karel", 60);
-  if (calm && e.ask.isNull() && !e.todo && s.week - e.lastAsk > 5 && s.week > 60 && next(s.rng) < risk(s)) {
+  if (calm && e.ask.isNull() && e.todo.isNull() && s.week - e.lastAsk > 5 && s.week > 60 && next(s.rng) < risk(s)) {
     b.pulled = sq > 0.15;
-    e.ask = Json::object();
-    e.ask["id"] = "bankrun";
-    e.ask["w"] = s.week;
-    e.lastAsk = s.week;
+    ask(s, "bankrun");
   }
 }
 
@@ -163,7 +160,7 @@ void answerGift(State &s, int option) {
     like(s, {"ines", "rosa", "nandi"}, -7);
   } else if (option == 1) like(s, {"yara"}, -3);
   else {
-    e.suit->p = std::min(0.95, e.suit->p + 0.15);
+    if (e.suit) e.suit->p = std::min(0.95, e.suit->p + 0.15); // the case may have been dropped since
     like(s, {"yara"}, -12);
     like(s, {"ines", "rosa", "themba", "amara", "palesa"}, 3);
   }

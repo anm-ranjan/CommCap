@@ -9,7 +9,7 @@
 #include <optional>
 
 namespace commcap {
-constexpr int YEAR = 48;
+constexpr int YEAR = 48, TERM = 8 * YEAR;
 constexpr int GROWN = 18; // age at which a child is an adult
 constexpr int STUDY = 4;  // years until a student comes home
 
@@ -28,7 +28,7 @@ struct Group {
   int moved = 0;         // households who left their old trade
   std::optional<int> firm; // those of them who work in a factory now. Missing until the first week
   double trust = 50, was = 50;
-  double serv = 0;       // households in small businesses
+  std::optional<int> serv; // households in small businesses. Missing until the first week
   std::optional<double> mood; // set once it has been measured here
   Json rest;
 };
@@ -38,6 +38,7 @@ struct Lot {
   int on = 0;                  // the week it was finished. 0: free land
   std::optional<int> up, rise; // floors added, and weeks until private builders finish
   Json raw;
+  bool low = false;            // it floods first
   int floors() const { return up.value_or(0); }
 };
 /** A factory. The part from mood on belongs to private firms only. */
@@ -54,6 +55,8 @@ struct Firm {
 struct Mill {
   double jobs = 0, cap = 0, level = 0, price = 0, share = 0;
   bool modern = false;
+  double skill = 1, need = 0;  // need: pieces the mill could sell in a week
+  std::optional<double> grip;  // how firmly foreign cloth holds the market
   std::optional<double> mood, goal;
   std::optional<int> glad, sour;
 };
@@ -76,6 +79,25 @@ struct Learn {
   double known = 0;
 };
 
+/** Families on the way. gate: how you answered, open, room or shut */
+struct Wave { std::string k; int n = 0, left = 0, came = 0, at = 0; std::optional<std::string> gate; bool asked = false; };
+/** When the next wave may come, and how many had arrived at each of the last eight quarters */
+struct Flow { int next = 0; std::vector<int> h; Json last; };
+/** Parts of a household that are not a whole one yet */
+struct Due { double wed = 0, go = 0, old = 0, retire = 0; Numbers born; };
+struct Boss { std::string name; double skill = 1, honest = 1; int since = 0; };
+/** What a state firm made, what its manager wrote down, and the target */
+struct Report { double rest = 0, made = 0, said = 0, goal = 0; };
+/** Only the communist side has this */
+struct Planned {
+  double printed = 0, bricksOut = 0, landed = 0, black = 0, stale = 0;
+  int reformAt = -99;
+  Numbers book, seen; // what the books say is in store, and when somebody last counted
+  std::vector<std::pair<std::string, Report>> last;
+  std::map<std::string, Boss> bosses;
+  Report *report(const std::string &k) { for (auto &l : last) if (l.first == k) return &l.second; return nullptr; }
+};
+
 struct State {
   Json rest; // the whole document as it was read. Typed fields below replace theirs when it is written.
   std::string side;
@@ -95,17 +117,25 @@ struct State {
   int term = 1;
   double party = 0;                  // communist side only
   std::optional<double> over2;       // weeks of crowds at the town hall, communist side only
-  bool over = false;                 // the vote is counted
+  Json over;                         // how the vote went, or null while the term lasts
+  double kilnJobs = 0, portJobs = 0, portTraffic = 0;
+  bool relief = false, stake = false, pledged = false; // the mill pays less tax, the town owns part of it, the harbour is pledged to lenders
+  int hard = 0;                      // how often people were left alone
+  Due due;
+  Flow flow;
+  std::optional<Planned> planned;
   std::string pace;                  // how often crises come
   int seq = 1, nextAsk = 0;
   std::vector<std::pair<std::string, int>> fate; // the crises of this term, and their weeks
-  Json wave;                         // families on the way, or null
+  std::optional<Wave> wave;
   std::vector<Json> logged;          // decisions made here, added to the log when the state is written
   std::vector<std::pair<std::string, std::string>> castNow; // who speaks for each group today
   std::vector<std::string> castRetired;
   std::vector<News> news;
 
   bool plan() const { return side == "plan"; }
+  Group &group(const std::string &id) { for (auto &g : groups) if (g.id == id) return g; throw std::runtime_error("unknown group: " + id); }
+  const Group &group(const std::string &id) const { return const_cast<State *>(this)->group(id); }
   Lot *lot(int id) { for (auto &l : lots) if (l.id == id) return &l; return nullptr; }
   const Lot *lot(int id) const { return const_cast<State *>(this)->lot(id); }
   static State read(Json);

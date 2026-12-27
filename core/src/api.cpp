@@ -10,6 +10,7 @@
 #include "politics.hpp"
 #include "prices.hpp"
 #include "wants.hpp"
+#include "week.hpp"
 #include "works.hpp"
 
 namespace commcap {
@@ -54,6 +55,7 @@ static Json run(const Json &request) {
         r.items.push_back(std::move(x));
       }
     } else if (fn == "do") { if (const auto no = act(s, c.at("a"), c.at("foe").flag)) r = *no; }
+    else if (fn == "step") step(s);
     else if (fn == "works") works(s);
     else if (fn == "accidents") accidents(s, c.at("keep").number());
     else if (fn == "industry") r = industry(s);

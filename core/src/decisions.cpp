@@ -4,8 +4,11 @@
 #include "firms.hpp"
 #include "ledger.hpp"
 #include "loans.hpp"
+#include "planning.hpp"
+#include "politics.hpp"
 #include "prices.hpp"
 #include "profile.hpp"
+#include "questions.hpp"
 #include "works.hpp"
 #include <algorithm>
 #include <cctype>
@@ -17,16 +20,9 @@ constexpr double DOCTORS = 2500;
 /** Finished goods a town can buy, and how many of each its warehouse holds */
 constexpr std::pair<const char *, double> STORE[] = {{"fish", 80}, {"furniture", 40}, {"engines", 16}, {"appliances", 60}};
 double shelf(const std::string &g) { for (const auto &x : STORE) if (g == x.first) return x.second; return 0; }
-std::string word(const Json &a, const char *k) { const Json *x = a.find(k); return x && x->type == Json::Type::String ? x->str : ""; }
-/** A whole number, or nothing */
-std::optional<double> number(const Json &a, const char *k) {
-  const Json *x = a.find(k);
-  return x && x->type == Json::Type::Number && std::floor(x->num) == x->num ? std::optional<double>(x->num) : std::nullopt;
-}
-bool truth(const Json &a, const char *k) {
-  const Json *x = a.find(k);
-  return x && ((x->type == Json::Type::Bool && x->flag) || (x->type == Json::Type::Number && x->num != 0) || (x->type == Json::Type::String && !x->str.empty()));
-}
+std::string word(const Json &a, const char *k) { return a.word(k); }
+std::optional<double> number(const Json &a, const char *k) { return a.whole(k); }
+bool truth(const Json &a, const char *k) { return a.truth(k); }
 double &cash(State &s) { return s.eco.money.at("state"); }
 Firm *firm(State &s, const std::string &k) { for (auto &f : s.firms) if (f.k == k) return &f; return nullptr; }
 bool product(const std::string &g) { return g == "cloth" || shelf(g) != 0; }
@@ -53,12 +49,11 @@ No pace(State &s, const std::string &v) {
 }
 /** Change your mind while families are still on the way */
 No gate(State &s, const std::string &v) {
-  const Json *now = s.wave.find("gate");
-  if (!now || now->isNull()) return "Nobody is on the way now.";
+  if (!s.wave || !s.wave->gate) return "Nobody is on the way now.";
   if (v != "open" && v != "room" && v != "shut") return "Unknown order.";
-  if (now->text() == v) return "This is already your order.";
+  if (*s.wave->gate == v) return "This is already your order.";
   if (v == "shut") like(s, {"nandi", "rosa", "jonah"}, -6);
-  s.wave["gate"] = v;
+  s.wave->gate = v;
   return {};
 }
 No build(State &s, const Json &a) {
@@ -277,26 +272,41 @@ No cancel(State &s, const std::string &who) {
   say(s, "You cancelled the deal with " + partnerName(who) + ".", "bad");
   return {};
 }
-/** What the communist side answers before the shared rules are asked. Nothing: the shared rules decide. */
-std::optional<No> planned(const State &, const Json &a, const std::string &t) {
-  if (t == "borrow" && word(a, "who") != "bank") return No("No lender like this deals with a planned town.");
-  if (t == "invite") return No("Private firms cannot settle here. You can found a state factory yourself.");
-  if (t == "settle") return No("Nobody is on strike.");
-  for (const char *x : {"policy", "target", "move", "boss", "repair", "inspect", "reform", "print", "border", "found"}) if (t == x) throw std::runtime_error("not in the core yet: " + t);
+/** The next term begins, under you or under the opponent */
+No goOn(State &s) {
+  if (s.over.isNull()) return "The term is not over yet.";
+  if (s.over.truth("rising")) return "The people have ended your government.";
+  if (s.term >= 4) return "The campaign is over.";
+  const bool won = s.over.truth("won");
+  s.over = Json();
+  s.term++;
+  s.nextAsk = std::max(s.nextAsk, s.week + 20);
+  drawFate(s);
+  const double owed = debt(s);
+  say(s, owed > 0 ? "A new term begins. The debt of " + thousands(owed) + " is still yours." : "A new term begins.");
+  if (handOver(s, won)) say(s, won ? "You are back in office. What you promised is now due." : opponent(s) + " governs now. You lead the opposition.", won ? "good" : "bad");
+  return {};
+}
+No reply(State &s, const Json &a) {
+  const std::string id = word(a, "id");
+  const auto v = number(a, "v");
+  if (!asked(s, id) || !v || *v < 0 || *v >= answers(id)) return "Nobody is asking that now.";
+  answer(s, static_cast<int>(*v));
   return {};
 }
 No decide(State &s, const Json &a, bool byFoe) {
   const std::string t = word(a, "t");
-  if (t == "continue" || t == "answer") throw std::runtime_error("not in the core yet: " + t);
-  if (s.over) return "The vote is over.";
+  if (t == "continue") return goOn(s);
+  if (!s.over.isNull()) return "The vote is over.";
   if (t != "pace" && !byFoe) if (const Answer x = actFoe(s, {t, word(a, "id"), word(a, "k")}); x.mine) return x.no;
   if (t == "doctors") return doctors(s);
-  if (s.plan()) { if (const auto x = planned(s, a, t)) return *x; }
+  if (s.plan()) { if (const auto x = actPlan(s, a)) return *x; }
   else if (const Answer x = actCapital(s, t); x.mine) return x.no;
   if (t == "borrow") return borrow(s, word(a, "who"), number(a, "size").value_or(0));
   if (t == "repay") return repay(s, word(a, "who"));
   if (t == "pace") return pace(s, word(a, "v"));
   if (t == "gate") return gate(s, word(a, "v"));
+  if (t == "answer") return reply(s, a);
   if (t == "build") return build(s, a);
   if (t == "stop") return stop(s, a);
   if (t == "buy") return buy(s, word(a, "g"), number(a, "n"));

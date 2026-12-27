@@ -1,4 +1,5 @@
 #include "needs.hpp"
+#include "works.hpp"
 #include "bank.hpp"
 #include "learning.hpp"
 #include "people.hpp"
@@ -7,7 +8,7 @@
 
 namespace commcap {
 namespace {
-constexpr double PER_HOME = 5, PER_FLATS = 30, CAMP_HOMES = 40, PARK = 170, CLINIC = 230, SCHOOL_SIZE = 60, HALL = 260;
+constexpr double CAMP_HOMES = 40, PARK = 170, CLINIC = 230, SCHOOL_SIZE = 60, HALL = 260;
 
 double at(const State &s, const std::string &d) {
   double n = 0;
@@ -18,14 +19,7 @@ double camps(const State &s, const std::string &d) {
   const auto i = s.facts.camp.find(d);
   return i != s.facts.camp.end() && i->second > 0 ? CAMP_HOMES : 0;
 }
-double homes(const State &s, const std::string &d) { return count(s, "cottage", d) * PER_HOME + count(s, "flats", d) * PER_FLATS + camps(s, d); }
-double newcomers(const State &s) { return s.folk.arrived - s.facts.arrivedBefore; }
-/** Savings there is nothing to buy with, 0 to 1 */
-double idleCash(const State &s) {
-  double t = 0;
-  for (const auto &g : s.groups) t += s.eco.money.at(g.id);
-  return clamp((t / population(s) - 450) / 1100, 0, 1);
-}
+double newcomers(const State &s) { return s.folk.arrived - (s.flow.h.empty() ? 0 : s.flow.h.front()); }
 /** How many had to leave the trade they knew. Newcomers never had one here. */
 double sentAway(const State &s, const std::string &work) {
   double more = 0, shift = 0;
@@ -96,7 +90,7 @@ void planNeeds(State &s, const Group &g, const Profile &p, Losses &L, double net
   L(Cost, "food", std::max(0.0, food * eats(g) / g.n / net - 0.2) * 210, [&] { return facts({{"price", food}, {"set", 1}}); });
   if (!owner) L(Cost, "rentup", std::max(0.0, rent - 5) * 7, [&] { return facts({{"rent", rent}}); });
   L(Cost, "cloth", std::max(0.0, cloth / net - 0.24) * 170, [&] { return facts({{"price", cloth}, {"set", 1}}); });
-  if (!owner) L(Faith, "perks", perks * (f.press ? 0.42 : 0.24));
+  if (!owner) L(Faith, "perks", perks * (f.reformed("press") ? 0.42 : 0.24));
   else L(Rest, "noperks", std::max(0.0, 40 - perks) * 0.8);
   L(Faith, "closed", f.closed ? 30 : 0);
 }
@@ -124,6 +118,12 @@ void learnNeeds(const State &s, Losses &L) {
   L(Learning, "nodegree", clamp((s.week - 240) * 0.016, 0, 14) * (1 - clamp(s.facts.rule("university") / 60, 0, 1)));
 }
 } // namespace
+
+double idleCash(const State &s) {
+  double t = 0;
+  for (const auto &g : s.groups) t += s.eco.money.at(g.id);
+  return clamp((t / population(s) - 450) / 1100, 0, 1);
+}
 
 double income(const State &s, const Group &g) {
   const Profile &p = profile(g.id);

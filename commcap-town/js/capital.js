@@ -83,7 +83,7 @@ export const CAPITAL_ASKS = {
     S => { const x = shield(S); for (const g of S.groups) if (g.id !== 'yara') R.pay(S, 'state', g.id, x * g.n / all(S), 'Savings guaranteed'); for (const g of S.groups) R.pay(S, g.id, 'bank', S.money[g.id] * (g.id === 'yara' ? 0.4 : 0.06)); bust(S, 32, 0.8); S.bank.credit *= 0.5; S.bank.saved = 0; like(S, ['yara'], -8); like(S, ['karel', 'themba', 'palesa', 'ines'], -4 * S.bank.hit); },
     S => { for (const g of S.groups) R.pay(S, g.id, 'bank', S.money[g.id] * 0.32); bust(S, 48, 0.72); S.bank.credit *= 0.35; S.bank.saved = 0; like(S, '*', -8 * S.bank.hit); S.mono = Math.max(0.1, S.mono - 0.1); }] },
   gift: { side: 'market', can: S => !!S.suit && S.suit.w - S.week > 4, weight: () => 9, gap: 90, opts: [
-    S => { R.pay(S, 'yara', 'state', Math.min(S.money.yara, 9000), 'Gift from Belmonte Stores'); S.suit = null; S.sued = S.week; like(S, ['yara'], 8); like(S, ['ines', 'rosa', 'nandi'], -7); }, S => { like(S, ['yara'], -3); }, S => { S.suit.p = Math.min(0.95, S.suit.p + 0.15); like(S, ['yara'], -12); like(S, ['ines', 'rosa', 'themba', 'amara', 'palesa'], 3); }] },
+    S => { R.pay(S, 'yara', 'state', Math.min(S.money.yara, 9000), 'Gift from Belmonte Stores'); S.suit = null; S.sued = S.week; like(S, ['yara'], 8); like(S, ['ines', 'rosa', 'nandi'], -7); }, S => { like(S, ['yara'], -3); }, S => { if (S.suit) S.suit.p = Math.min(0.95, S.suit.p + 0.15); like(S, ['yara'], -12); like(S, ['ines', 'rosa', 'themba', 'amara', 'palesa'], 3); }] },
 };
 /** undefined means: not mine, ask the shared rules */
 export function actCapital(S, a) {

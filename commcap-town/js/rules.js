@@ -1685,7 +1685,7 @@ export function works(S) {
       if (S.money.state - cost < RULES.limitDebt || (S.side !== 'plan' && S.broke)) {
         p.wait = 'money';
         continue;
-      } // nurses are paid before builders if (S.fx < 0) { p.wait = 'foreign money'; continue; }
+      } // nurses are paid before builders
       const lack = need.find(([g, n]) => S.goods[g] < n);
       if (lack) {
         p.wait = lack[0];
@@ -1823,7 +1823,7 @@ export function courts(S, k, pull) {
     v += 6;
     if (own.mood < 68) {
       v -= (68 - own.mood) * 1.2;
-      why = `We are not sure enough of our future here. ${(Firm.weighs(S, own).find(x => x[0] < 0) || ['', 'Orders could be better'])[1]}.`;
+      why = `We are not sure enough of our future here. ${Firm.because(Firm.weighs(S, own), 'Orders could be better')}`;
     }
   }
   if (own && own.hands < F.jobs * own.size * 0.85) {

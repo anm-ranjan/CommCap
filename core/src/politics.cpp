@@ -6,7 +6,7 @@
 
 namespace commcap {
 namespace {
-constexpr int TERM = 384, VOW = 48, VOWS = 2, PLANKS = 3, DAYS = 4, RECALL_AFTER = 144, RECALL_NEED = 65, RECALL_BEFORE = 48;
+constexpr int VOW = 48, VOWS = 2, PLANKS = 3, DAYS = 4, RECALL_AFTER = 144, RECALL_NEED = 65, RECALL_BEFORE = 48;
 const std::array<const char *, NEEDS> SLOGAN = {
     "Everybody deserves a front door of their own.", "Honest work has to be worth it again.", "Nobody should have to count coins at the counter.",
     "Nobody should wait for a doctor until it is too late.", "These children need a school, not a speech.", "People lose hours every week just getting across this town.",
@@ -14,10 +14,6 @@ const std::array<const char *, NEEDS> SLOGAN = {
 // Which building answers which need
 const std::array<std::vector<std::string>, NEEDS> HELPS = {{{"flats", "camp"}, {"vocational", "looms", "bridge"}, {"looms"}, {"clinic", "ward"}, {"school", "vocational", "bridge"}, {"bridge", "ferry", "tram", "roads"}, {"hall"}, {"park", "clean"}, {"power", "streets"}}};
 
-std::string opponent(const State &s) {
-  const std::string &k = s.foe.k;
-  return k == "cutter" ? "Corin Ashby" : k == "spender" ? "Edda Marlow" : k == "hard" ? "Bruno Tarn" : k == "reform" ? "Selma Idris" : throw std::runtime_error("unknown opponent: " + k);
-}
 /** People with little schooling are easier to persuade */
 double swayed(const State &s) { return 1.5 - 0.7 * basic(s); }
 Group *find(State &s, const std::string &id) {
@@ -118,7 +114,7 @@ void campaign(State &s) {
     pull += (to - pull) * (to > pull ? 0.22 : 0.1);
   }
   if (s.plan()) {
-    const double to = f.k == "hard" ? 0.8 * s.facts.reforms + (52 - s.party) * 0.2 : s.facts.rule("perks") * 0.04 + (s.facts.closed ? 4 : 0) + (52 - s.party) * 0.2;
+    const double to = f.k == "hard" ? 0.8 * static_cast<double>(s.facts.reforms.size()) + (52 - s.party) * 0.2 : s.facts.rule("perks") * 0.04 + (s.facts.closed ? 4 : 0) + (52 - s.party) * 0.2;
     f.inner += (clamp(to, 0, 10) * quiet * loud - f.inner) * 0.15;
   }
 }
@@ -219,6 +215,19 @@ std::optional<std::string> travel(State &s, const Action &a) {
   return {};
 }
 } // namespace
+
+std::string opponent(const State &s) {
+  const std::string &k = s.foe.k;
+  return k == "cutter" ? "Corin Ashby" : k == "spender" ? "Edda Marlow" : k == "hard" ? "Bruno Tarn" : k == "reform" ? "Selma Idris" : throw std::runtime_error("unknown opponent: " + k);
+}
+Pace paceOf(const State &s) { return s.pace == "calm" ? Pace{32, 26, 44} : s.pace == "stormy" ? Pace{12, 5, 18} : Pace{24, 16, 30}; }
+void ask(State &s, const std::string &id) {
+  s.eco.ask = Json::object();
+  s.eco.ask["id"] = id;
+  s.eco.ask["w"] = s.week;
+  s.eco.lastAsk = s.week;
+}
+bool asked(const State &s, const std::string &id) { return !s.eco.ask.isNull() && s.eco.ask.at("id").text() == id; }
 
 double share(const State &s, const Group &g) {
   const auto p = s.foe.pull.find(g.id);

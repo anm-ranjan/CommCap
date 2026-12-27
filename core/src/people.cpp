@@ -1,6 +1,9 @@
 #include "people.hpp"
 #include "profile.hpp"
 #include "learning.hpp"
+#include "ledger.hpp"
+#include "needs.hpp"
+#include "works.hpp"
 #include <algorithm>
 #include <string_view>
 
@@ -65,6 +68,75 @@ void leave(State &s, Group &g, int k) {
     }
     g.n--;
     s.folk.left++;
+  }
+}
+namespace {
+bool working(const Group &g) { return !profile(g.id).is("pension") && !profile(g.id).owner(); }
+double filled(const Group &g) { return static_cast<double>(g.n) / profile(g.id).start; }
+/** How ready a group is to have children. 1 is usual. */
+double wish(State &s, const Group &g) {
+  const Feelings f = needs(s, g);
+  return clamp(0.3 + (f.list[Home].value * 0.4 + f.list[Cost].value * 0.3 + g.trust * 0.45) / 100, 0.3, 1.5);
+}
+} // namespace
+Group *opening(State &s, double factor, double plus) {
+  Group *best = nullptr;
+  for (auto &g : s.groups) {
+    if (!working(g) || !(g.n < profile(g.id).start * factor + plus) || !(g.out < g.n * 0.1)) continue;
+    if (!best || filled(g) < filled(*best) || (filled(g) == filled(*best) && g.id < best->id)) best = &g;
+  }
+  return best;
+}
+void families(State &s) {
+  Due &d = s.due;
+  Folk &f = s.folk;
+  Group &old = s.group("tomas");
+  const double part = 8.0 / YEAR;
+  for (auto &g : s.groups) {
+    if (&g == &old) continue;
+    double &born = d.born[g.id];
+    born += g.n * 0.03 * part * wish(s, g);
+    for (; born >= 1; born--) g.kids[0]++, f.born++;
+  }
+  // Grown children found a household of their own once there is a home and a job. If they wait too long, they leave town.
+  const double free = room(s);
+  d.wed += s.young * 0.13 * free;
+  while (d.wed >= 1) {
+    Group *g = s.young > 1 ? opening(s, 1.4) : nullptr;
+    if (!g) { d.wed = 0; break; }
+    d.wed--;
+    s.young -= 2;
+    g->n++;
+    f.formed++;
+  }
+  d.go += s.young * 0.06 * (opening(s, 1.4) ? 1 - free : 1);
+  while (d.go >= 1) {
+    d.go--;
+    if (!s.young) break;
+    s.young--;
+    f.gone++;
+    tell(s, "youngleave", "Grown children are leaving town. They found no home or no work here.", "bad", {}, 72);
+  }
+  std::vector<Group *> hands;
+  double all = 0;
+  for (auto &g : s.groups) if (working(g) && g.n > 14 && g.n - g.moved > 1) hands.push_back(&g), all += g.n;
+  d.retire += all / 125 * part;
+  while (d.retire >= 1) {
+    d.retire--;
+    Group *most = nullptr;
+    for (Group *g : hands) if (!most || filled(*g) > filled(*most) || (filled(*g) == filled(*most) && g->id < most->id)) most = g;
+    if (!most) break;
+    most->n--;
+    if (most->out) most->out--;
+    old.n++;
+  }
+  // Good health care means longer lives, and more pensions
+  d.old += old.n / (12 + 0.08 * needs(s, old).list[Health].value) * part;
+  while (d.old >= 1) {
+    d.old--;
+    if (old.n < 10) break;
+    old.n--;
+    f.aged++;
   }
 }
 void birthdays(State &s) {

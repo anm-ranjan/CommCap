@@ -13,6 +13,15 @@ int streets(const State &);
 int backing(const State &);
 int votes(const State &);
 
+/** The name of the opponent */
+std::string opponent(const State &);
+/** How often crises come. lead: weeks of warning. quiet: weeks without a new question. gap: weeks between ordinary questions. */
+struct Pace { int lead, quiet, gap; };
+Pace paceOf(const State &);
+/** Puts a question to the player */
+void ask(State &, const std::string &id);
+bool asked(const State &, const std::string &id);
+
 struct Fact { const char *t; int w; std::optional<double> from, to; };
 struct Failure { std::string id; Need k; double was, now; bool vow; int w; };
 /** What answers the opponent in a debate */

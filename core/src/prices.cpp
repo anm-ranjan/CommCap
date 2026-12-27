@@ -95,7 +95,7 @@ void worldPrices(State &s) {
 }
 double worldPrice(const State &s, const std::string &g) {
   // A plan that counts pieces gets pieces. Buyers abroad pay less for them.
-  return product(g)->base * price(s, g).d * (g == "cloth" ? s.eco.world : edge(s, g)) * (s.plan() ? (s.eco.councils ? 0.8 : 0.65) : 1);
+  return product(g)->base * price(s, g).d * (g == "cloth" ? s.eco.world : edge(s, g)) * (s.plan() ? (s.facts.reformed("councils") ? 0.8 : 0.65) : 1);
 }
 double exportSale(State &s, const std::string &g, double n) {
   if (n < 1 || s.facts.quarantine) return 0;

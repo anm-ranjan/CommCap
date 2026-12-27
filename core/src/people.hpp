@@ -15,6 +15,10 @@ int pupils(const State &);
 double eats(const Group &);
 void arrive(State &, Group &, int k = 1, bool family = true);
 void leave(State &, Group &, int k = 1);
+/** The trade with the best prospects, or nothing. A trade is full at its first size times factor, plus a few more. */
+Group *opening(State &, double factor, double plus = 0);
+/** Every eight weeks: births, young couples, retirement and death from old age */
+void families(State &);
 /** Once a year: everybody gets older, the oldest children grow up, and characters retire, hand over or die */
 void birthdays(State &);
 } // namespace commcap

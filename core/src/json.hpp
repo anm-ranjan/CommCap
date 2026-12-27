@@ -1,8 +1,10 @@
 // A small JSON reader and writer. Numbers keep every digit, and objects keep their order, as in JavaScript.
 #pragma once
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -52,6 +54,23 @@ public:
   }
   void erase(const std::string &key) {
     for (auto m = members.begin(); m != members.end(); ++m) if (m->first == key) { members.erase(m); return; }
+  }
+  // For orders and other loose data: a missing field, or one of another kind, counts as nothing
+  std::string word(const std::string &key) const { const Json *x = find(key); return x && x->type == Type::String ? x->str : ""; }
+  std::optional<double> whole(const std::string &key) const {
+    const Json *x = find(key);
+    return x && x->type == Type::Number && std::floor(x->num) == x->num ? std::optional<double>(x->num) : std::nullopt;
+  }
+  bool truth(const std::string &key) const { // what JavaScript counts as true
+    const Json *x = find(key);
+    if (!x) return false;
+    switch (x->type) {
+      case Type::Null: return false;
+      case Type::Bool: return x->flag;
+      case Type::Number: return x->num != 0;
+      case Type::String: return !x->str.empty();
+      default: return true;
+    }
   }
   double number() const { if (type != Type::Number) throw std::runtime_error("not a number"); return num; }
   int integer() const {
