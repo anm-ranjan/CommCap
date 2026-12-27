@@ -9,6 +9,7 @@ This file holds the lasting rules for working in this repository. For the curren
 | Path | What it is |
 | --- | --- |
 | `commcap-town/` | The active game: one town, real time, playable under either system. Work happens here. |
+| `core/` | The rules in C++, being moved over module by module. `core/README.md` explains how. |
 | `commcap/` | The first prototype: a turn-based 3D globe. Kept for its map and territories, which stage 4 needs. Do not extend it. |
 | `concept-plan/` | Small models behind design decisions. Their numbers are made up. |
 | `docs/` | The concept plan and a review of its weak points. |
@@ -80,7 +81,10 @@ After each finished step of a stage, and whenever Tommie asks, write a progress 
 - **Every player decision goes through `act(S, action)`.** It returns `null` when it worked and a sentence with the reason when it did not. The interface never changes the state itself. The opponent governs through `act(S, action, true)`, which leaves the decision out of the log, because a replay repeats it by itself.
 - **One step is one week.** A year has 48 weeks, a term has 8 years and a campaign has 4 terms. At 1× a week takes four seconds.
 - **Old saves must keep loading.** Give each new state field a default in `migrate(S)`. Raise `VERSION` only when an old game cannot be carried over.
-- **Plain ES modules and the bundled three.js.** Do not add a framework, a bundler or a package without asking.
+- **No powers, roots or trigonometry in the rules.** Write `x * x`, not `x ** 2`: JavaScript and C++ may round them differently.
+- **While the rules move to C++, both versions must match.** After a change to a ported JavaScript module, change the C++ too and run `core/tests/compare.mjs`.
+- **The game must run from a plain web host:** no server code, one thread, relative paths, no secrets in the page.
+- **Plain ES modules and the bundled three.js** for the screens. Do not add a framework, a bundler or a package without asking.
 
 ## Design rules
 

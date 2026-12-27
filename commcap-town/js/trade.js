@@ -48,7 +48,7 @@ export function homeMarket(S) {
 }
 /** Shops spend this money on one kind of goods: from your factory or from the ships, whichever is cheaper after your tariff. Cars only come by ship. */
 export function sellHome(S, g, cash) {
-  const t = S.policy.tarGoods / 100, H = S.home, P = R.PRODUCTS[g], base = P ? P.base : 900, f = P && S.firms.find(f => R.makes(f.k) === g), here = f && f.hands > 0, sea = base * 0.82 * (1 + t), ours = base * 0.98, q = (ours / sea) ** 4, share = here ? q / (1 + q) : 1;
+  const t = S.policy.tarGoods / 100, H = S.home, P = R.PRODUCTS[g], base = P ? P.base : 900, f = P && S.firms.find(f => R.makes(f.k) === g), here = f && f.hands > 0, sea = base * 0.82 * (1 + t), ours = base * 0.98, m = ours / sea, q = m * m * m * m, share = here ? q / (1 + q) : 1;
   const w = here ? (H[g] || 0) + cash * (1 - share) / ours : 0, k = P ? R.use(S, g, Math.min(Math.floor(w), S.goods[g] - (S.own[g] || 0))) : 0; if (P) H[g] = here ? Math.min(3, w - k) : 0; const v = round(k * ours); if (v) { R.pay(S, 'shop', P.by, Math.min(S.money.shop, v)); H.own += v; }
   const from = cash * share * 0.85; R.pay(S, 'shop', 'abroad', Math.min(S.money.shop, from / (1 + t))); R.pay(S, 'shop', 'state', Math.min(S.money.shop, from - from / (1 + t)), 'Tariff on factory goods'); H.foreign += round(from); return from / base;
 }

@@ -1,3 +1,6 @@
 commcap.zip
 .DS_Store
 Progress_Report/
+
+# Built from core/src by core/build.sh
+core/build/

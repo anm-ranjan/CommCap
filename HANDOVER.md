@@ -91,7 +91,7 @@ Universities, full funding against none, 10 capitalist towns: 80% against 78% in
 
 ## Stage 3, step 3c: newcomers and growing wishes
 
-Tommie found the game one-dimensional after step 3b: people who arrived caused no chain of problems, and demand never changed as society progressed. This step answers both. **Tommie has not played it yet.**
+Tommie found the game one-dimensional after step 3b: people who arrived caused no chain of problems, and demand never changed as society progressed. This step answers both. Tommie played the first three to four years and liked them. What came out of it: buildings and goods should open in tiers with people, skills and graduates, and there should be many more goods, each with its own supply problem that a government can act on.
 
 - **Newcomers** (`js/arrivals.js`): waves come from war, villages or the rival port, announced months ahead. The People screen forecasts homes, clinic places, school places, parks and power. The player takes everyone, only as many as there are homes for, or nobody. Without homes people live in tents. Emergency homes are cheap and last two years.
 - **Wishes** (`js/wants.js`): tea and coffee first, then household machines, then cars. They grow with pay, savings, schooling and the years. Machines need a power station and cars need paved streets. Cars wear out the roads.
@@ -185,9 +185,9 @@ Design sections to read in `docs/concept-plan.md`: "Winning and holding power", 
 
 ## How to start
 
-1. The code is at https://github.com/anm-ranjan/CommCap, which is public. `main` holds stages 1 and 2, and stage 3 is built on the branch `stage-3`.
+1. The code is at https://github.com/anm-ranjan/CommCap, which is public. `main` holds stages 1 and 2, and stage 3 is built on the branch `stage-3`. `stage-3-js-only-old` keeps the last version with JavaScript rules only, before the move to C++.
 2. Read `CLAUDE.md`, this file and `commcap-town/README.md`.
 3. Run `node tools/test.mjs` in `commcap-town/`, then play one term on each side.
-4. Ask for Tommie's feedback on step 3c and deal with it first. Then talk about moving the rules to C++, which Tommie asked for after 3c. After that, continue with the next step of stage 3. Let Tommie play each step before starting the next.
+4. Ask for Tommie's feedback on step 3c and deal with it first. Then finish moving the rules to C++, which Tommie decided on 27 December: `core/README.md` says how, and the newest progress report says what is left. After that come tiers and more goods as data, then continue with the next step of stage 3. Let Tommie play each step before starting the next.
 
 The copies in `docs/` were exported on 26 December 2026. The originals are private online documents: [concept plan](https://claude.ai/artifact/CDernu7jwdsfyvcKjSXNto) and [strength check](https://claude.ai/artifact/7xTDydynmf4DAygQBZ9fep). The [game online](https://claude.ai/artifact/9mJGqYdZByZEB5EPgz4CjT) does not change when you edit the files here.

@@ -83,7 +83,7 @@ export function stepPlan(S) {
   const spareBricks = Math.max(0, S.goods.bricks - 170); S.bricksOut += (spareBricks - S.bricksOut) * 0.1; if (spareBricks) { R.use(S, 'bricks', spareBricks); pay('abroad', 'state', spareBricks * brickPrice(S), 'Bricks sold abroad'); traffic += spareBricks; }
   // Machines wear out, faster under high targets. Nobody reports it, because repairs stop the work and the plan does not wait.
   for (const k in S.jam) if (--S.jam[k] <= 0) delete S.jam[k];
-  for (const k of TARGETED) if (exists(S, k)) { S.wear[k] = clamp((S.wear[k] ?? 100) - 0.34 * (S.target[k] / 100) ** 2, 0, 100); if (!S.jam[k] && S.wear[k] < 45 && next(S) < (45 - S.wear[k]) / 45 * 0.06) { S.jam[k] = 5; R.say(S, `${STATE[k].name}: a worn-out machine has broken, and most of the work stops for five weeks. The manager says nobody warned him.`, 'bad'); } }
+  for (const k of TARGETED) if (exists(S, k)) { S.wear[k] = clamp((S.wear[k] ?? 100) - 0.34 * (S.target[k] / 100) * (S.target[k] / 100), 0, 100); if (!S.jam[k] && S.wear[k] < 45 && next(S) < (45 - S.wear[k]) / 45 * 0.06) { S.jam[k] = 5; R.say(S, `${STATE[k].name}: a worn-out machine has broken, and most of the work stops for five weeks. The manager says nobody warned him.`, 'bad'); } }
   const push = sum(TARGETED.filter(k => exists(S, k)), k => (S.target[k] - 100) * h[k]) / Math.max(1, sum(TARGETED.filter(k => exists(S, k)), k => h[k])) / 100; S.tired = clamp(S.tired + push * 0.03 - 0.005, 0, 1);
 
   // Without rivals or reward, work slowly settles into routine
