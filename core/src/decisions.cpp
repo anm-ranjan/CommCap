@@ -333,6 +333,7 @@ std::optional<std::string> noDoctors(const State &s) {
 }
 std::optional<std::string> act(State &s, const Json &a, bool byFoe) {
   auto no = decide(s, a, byFoe);
+  if (!byFoe) follow(s); // the opponent decides within a week, and the week ends with this
   if (!no && !byFoe) {
     Json entry = Json::array();
     entry.items = {Json(s.week), a};

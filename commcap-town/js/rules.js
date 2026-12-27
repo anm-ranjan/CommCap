@@ -575,6 +575,9 @@ export function migrate(S) {
     S.policy.home ??= 0;
     S.part ??= 1;
     S.shift.service ??= 0;
+    S.shift.appliances ??= 0;
+    S.target.appliances ??= 100;
+    if (!Number.isFinite(S.party)) S.party = 56; // saves without that target lost the mood of the party
   } else setupCapital(S);
   S.part ??= 1;
   S.stat.mark ??= { ...S.stat.flows };

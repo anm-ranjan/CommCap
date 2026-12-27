@@ -149,6 +149,7 @@ void birthdays(State &s) {
     s.folk.grown += up;
     grown += up;
   }
+  olderKids(s);
   schoolYear(s, grown);
   const int y = s.week / YEAR;
   for (auto &g : s.groups) {

@@ -58,6 +58,8 @@ static Json run(const Json &request) {
       }
     } else if (fn == "do") { if (const auto no = act(s, c.at("a"), c.at("foe").flag)) r = *no; }
     else if (fn == "step") step(s);
+    else if (fn == "split") split(s);
+    else if (fn == "mismatches") r = Json::list(mismatches(s));
     else if (fn == "govern") govern(s);
     else if (fn == "remedies") {
       r = Json::array();

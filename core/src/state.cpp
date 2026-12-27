@@ -126,6 +126,7 @@ State State::read(Json j) {
     s.wave = Wave{w.at("k").text(), w.at("n").integer(), w.at("left").integer(), w.at("came").integer(), w.at("at").integer(), {}, w.truth("asked")};
     if (!w.word("gate").empty()) s.wave->gate = w.word("gate");
   }
+  if (const Json *h = j.find("households")) s.houses = Households::read(*h);
   s.rest = std::move(j);
   return s;
 }
@@ -261,6 +262,7 @@ Json State::write() const {
     ns.items.push_back(std::move(x));
   }
   j["news"] = std::move(ns);
+  if (houses) j["households"] = houses->write();
   return j;
 }
 

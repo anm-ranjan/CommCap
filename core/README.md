@@ -9,6 +9,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/people.*`, `src/learning.*` | Ported rules, one file for each JavaScript module |
 | `src/needs.*`, `src/wants.*` | What people lack and why, on both sides, and their wishes for a better life |
 | `src/politics.*`, `src/foe.*` | The opponent's campaign, promises, debates, votes, and your work in opposition. |
+| `src/households.*` | Single households. For now they follow the twelve groups, and all totals stay the same |
 | `src/remedies.*` | What the player can do about each need. Each remedy is tried on a copy of the town, and the gain is measured |
 | `src/govern.*` | The opponent in office: the first orders, and two remedies a month |
 | `src/economy.*`, `src/ledger.*` | Money, goods, credit and prices as the state remembers them, and the only functions that move money and goods |
@@ -24,6 +25,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/profile.*` | What each kind of household is like, as a table |
 | `src/json.hpp`, `src/num.hpp` | JSON, rounding and random numbers |
 | `tests/compare.mjs` | Gives the same states to both versions and compares every field |
+| `tests/households.mjs` | Splits the groups into households, plays whole campaigns, and compares all totals every week |
 | `tests/speed.mjs` | How long the needs take in C++ and in JavaScript |
 
 ## Commands
@@ -33,6 +35,7 @@ core/build.sh native                      # any C++20 compiler
 . ~/tools/emsdk/emsdk_env.sh              # on Jarvis, before building for the browser
 core/build.sh wasm
 node core/tests/compare.mjs native 0 2    # native or wasm, first town, number of towns. Run the parts side by side
+node core/tests/households.mjs native 0 1 # native or wasm, first town, number of towns
 node core/tests/speed.mjs native
 ```
 

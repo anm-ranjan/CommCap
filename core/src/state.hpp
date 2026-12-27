@@ -3,6 +3,7 @@
 #include "economy.hpp"
 #include "facts.hpp"
 #include "foe.hpp"
+#include "households.hpp"
 #include "json.hpp"
 #include "num.hpp"
 #include <array>
@@ -132,6 +133,7 @@ struct State {
   std::vector<std::pair<std::string, std::string>> castNow; // who speaks for each group today
   std::vector<std::string> castRetired;
   std::vector<News> news;
+  std::optional<Households> houses;  // missing until the groups have been split
 
   bool plan() const { return side == "plan"; }
   Group &group(const std::string &id) { for (auto &g : groups) if (g.id == id) return g; throw std::runtime_error("unknown group: " + id); }

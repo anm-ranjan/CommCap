@@ -28,9 +28,12 @@ State bare(State &s) {
   Json rest = std::move(s.rest);
   std::vector<News> news = std::move(s.news);
   std::vector<Json> logged = std::move(s.logged);
+  std::optional<Households> houses;
+  houses.swap(s.houses);
   s.rest = Json(), s.news.clear(), s.logged.clear();
   State t = s;
   s.rest = std::move(rest), s.news = std::move(news), s.logged = std::move(logged);
+  houses.swap(s.houses);
   for (auto &g : t.groups) g.rest = Json();
   for (auto &l : t.lots) l.raw = Json();
   for (auto &f : t.firms) f.raw = Json();

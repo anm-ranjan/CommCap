@@ -407,5 +407,6 @@ void step(State &s) {
   if (!s.over.isNull()) return;
   govern(s);
   s.plan() ? stepPlan(s) : stepMarket(s);
+  follow(s);
 }
 } // namespace commcap
