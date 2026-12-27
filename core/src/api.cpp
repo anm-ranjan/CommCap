@@ -1,6 +1,8 @@
 // The only door into the core: JSON in, JSON out. The browser, the tests and later Unreal use the same calls.
 #include "learning.hpp"
+#include "needs.hpp"
 #include "people.hpp"
+#include "wants.hpp"
 
 namespace commcap {
 /** Runs a list of calls, one after the other, on one state */
@@ -18,7 +20,13 @@ static Json run(const Json &request) {
     else if (fn == "bills") {
       const Bills b = bills(s);
       r["primary"] = b.primary; r["trades"] = b.trades; r["university"] = b.university;
-    } else throw std::runtime_error("unknown call: " + fn);
+    } else if (fn == "needs") {
+      r = Json::array();
+      for (const auto &g : s.groups) r.items.push_back(needs(s, g).write());
+    } else if (fn == "measure") measure(s);
+    else if (fn == "gini") r = gini(s);
+    else if (fn == "driving") r = driving(s);
+    else throw std::runtime_error("unknown call: " + fn);
     results.items.push_back(std::move(r));
   }
   Json out = Json::object();

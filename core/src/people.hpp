@@ -9,6 +9,8 @@ std::string named(const State &, std::string text);
 int kidsOf(const Group &, int from = 0, int to = GROWN);
 /** Children of primary school age */
 int pupils(const State &);
+/** How much a group eats, counted in ordinary households. More children than usual means dearer meals. */
+double eats(const Group &);
 void arrive(State &, Group &, int k = 1, bool family = true);
 void leave(State &, Group &, int k = 1);
 /** Once a year: everybody gets older, the oldest children grow up, and characters retire, hand over or die */

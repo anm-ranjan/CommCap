@@ -36,7 +36,7 @@ State State::read(Json j) {
   s.folk = Folk::read(j.at("folk"));
   s.folkWas = Folk::read(j.at("folkWas"));
   if (!j.at("vital").isNull()) s.vital = Folk::read(j.at("vital"));
-  for (const auto &g : j.at("groups").items) s.groups.push_back({g.at("id").text(), g.at("n").integer(), g.at("kids").integers(), g});
+  for (const auto &g : j.at("groups").items) s.groups.push_back({g.at("id").text(), g.at("n").integer(), g.at("kids").integers(), g.at("out").integer(), {}, g});
   for (const auto &l : j.at("lots").items) {
     const Json *d = l.find("d"), *up = l.find("up");
     s.lots.push_back({l.at("kind").text(), d && !d->isNull() ? d->text() : "", l.at("on").integer(), up && !up->isNull() ? up->integer() : 0});
@@ -63,6 +63,7 @@ State State::read(Json j) {
     if (!n.at("id").isNull()) x.id = n.at("id").text();
     s.news.push_back(std::move(x));
   }
+  s.facts = Facts::read(j);
   s.rest = std::move(j);
   return s;
 }
@@ -80,9 +81,11 @@ Json State::write() const {
     Json x = g.rest;
     x["n"] = g.n;
     x["kids"] = Json::list(g.kids);
+    if (g.mood) x["mood"] = *g.mood;
     gs.items.push_back(std::move(x));
   }
   j["groups"] = std::move(gs);
+  for (const auto &x : facts.shift) j["shift"][x.first] = x.second;
   Json l = Json::object();
   l["taught"] = Json::list(learn.taught);
   l["skilled"] = Json::list(learn.skilled);
@@ -113,9 +116,9 @@ Json State::write() const {
 }
 
 int population(const State &s) { int n = 0; for (const auto &g : s.groups) n += g.n; return n; }
-int count(const State &s, const std::string &kind) {
+int count(const State &s, const std::string &kind, const std::string &district) {
   int n = 0;
-  for (const auto &l : s.lots) if (l.kind == kind && l.on) n += 1 + l.up;
+  for (const auto &l : s.lots) if (l.kind == kind && l.on && (district.empty() || l.d == district)) n += 1 + l.up;
   return n;
 }
 void say(State &s, const std::string &text, const std::string &tone, std::optional<std::string> id) {

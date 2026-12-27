@@ -1,14 +1,18 @@
 # CommCap core
 
-The rules of the game in C++. The browser uses them through WebAssembly, and Unreal will use the same files later. Until the move is finished, the game still runs on the JavaScript rules in `commcap-town/js/`, and those are the reference.
+The rules of the game in C++. The browser uses them through WebAssembly, and Unreal or Godot will use the same files later. Until the move is finished, the game still runs on the JavaScript rules in `commcap-town/js/`, and those are the reference.
 
 | Path | What it holds |
 | --- | --- |
 | `src/api.cpp` | The only door into the core: `commcap_run`, JSON in and JSON out |
 | `src/state.*` | The state of one game |
 | `src/people.*`, `src/learning.*` | Ported rules, one file for each JavaScript module |
+| `src/needs.*`, `src/wants.*` | What people lack and why, on both sides, and their wishes for a better life |
+| `src/facts.*` | What the needs ask about the town. Read only, except for the shifts of state workers |
+| `src/profile.*` | What each kind of household is like, as a table |
 | `src/json.hpp`, `src/num.hpp` | JSON, rounding and random numbers |
 | `tests/compare.mjs` | Gives the same states to both versions and compares every field |
+| `tests/speed.mjs` | How long the needs take in C++ and in JavaScript |
 
 ## Commands
 
@@ -16,7 +20,8 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 core/build.sh native                      # any C++20 compiler
 . ~/tools/emsdk/emsdk_env.sh              # on Jarvis, before building for the browser
 core/build.sh wasm
-node core/tests/compare.mjs native 0 3    # native or wasm, first town, number of towns
+node core/tests/compare.mjs native 0 2    # native or wasm, first town, number of towns. Run the parts side by side
+node core/tests/speed.mjs native
 ```
 
 ## How a module is ported
@@ -25,7 +30,9 @@ node core/tests/compare.mjs native 0 3    # native or wasm, first town, number o
 2. Add its calls to `api.cpp` and to `compare.mjs`.
 3. Every field must match in every digit, natively and in WebAssembly.
 
-New rules wait until the whole port matches.
+`compare.mjs` also counts the reasons that came up. All 60 must appear, or a part of the needs was not tested.
+
+New rules wait until the whole port matches. The design for them is in `docs/households-and-goods.md`.
 
 ## Rules for hosting
 

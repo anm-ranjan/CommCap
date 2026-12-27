@@ -4,6 +4,10 @@
 
 namespace commcap {
 struct Bills { double primary, trades, university; };
+/** How good the primary schools are, how much of it children get, and how many adults had a full schooling. Each about 0 to 1. */
+double care(const State &);
+double lessons(const State &);
+double basic(const State &);
 /** What schools cost this week */
 Bills bills(const State &);
 /** Trained people the machines in town need now */

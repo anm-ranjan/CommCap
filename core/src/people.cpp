@@ -1,4 +1,5 @@
 #include "people.hpp"
+#include "profile.hpp"
 #include "learning.hpp"
 #include <algorithm>
 #include <string_view>
@@ -39,6 +40,7 @@ std::string named(const State &s, std::string text) {
   return text;
 }
 int kidsOf(const Group &g, int from, int to) { int n = 0; for (int i = from; i < to; i++) n += g.kids[i]; return n; }
+double eats(const Group &g) { return g.n + 0.25 * (kidsOf(g) - g.n * profile(g.id).large); }
 int pupils(const State &s) { int n = 0; for (const auto &g : s.groups) n += kidsOf(g, 6, 14); return n; }
 
 void arrive(State &s, Group &g, int k, bool family) {

@@ -1,5 +1,6 @@
 // The state of one game. Fields move here from `rest` as their module is ported.
 #pragma once
+#include "facts.hpp"
 #include "json.hpp"
 #include "num.hpp"
 #include <array>
@@ -21,6 +22,8 @@ struct Group {
   std::string id;
   int n = 0;             // households
   std::vector<int> kids; // children by age
+  int out = 0;           // households without work
+  std::optional<double> mood; // set once it has been measured here
   Json rest;
 };
 struct Lot { std::string kind, d; int on = 0, up = 0; };
@@ -48,6 +51,7 @@ struct State {
   double millLevel = 0, millJobs = 0;
   Policy policy;
   Learn learn;
+  Facts facts; // what the needs ask for
   std::vector<std::pair<std::string, std::string>> castNow; // who speaks for each group today
   std::vector<std::string> castRetired;
   std::vector<News> news;
@@ -60,6 +64,6 @@ struct State {
 /** Households in the whole town */
 int population(const State &);
 /** Finished buildings of one kind. Extra floors count too. */
-int count(const State &, const std::string &kind);
+int count(const State &, const std::string &kind, const std::string &district = "");
 void say(State &, const std::string &text, const std::string &tone = "note", std::optional<std::string> id = {});
 } // namespace commcap

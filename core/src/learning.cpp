@@ -11,15 +11,16 @@ const std::array<std::string, 8> SHOPS = {"a workshop for ship instruments", "a 
 
 /** What a budget buys. Above 100% it still helps, but less. */
 double buys(double p) { return p <= 100 ? p / 100 : 1 + (p - 100) * 0.002; }
-double lessons(const State &s) {
-  return std::min(1.0, (count(s, "school") * SERVES_SCHOOL) / std::max(1, pupils(s))) * buys(s.policy.primary);
-}
 double training(const State &s) { return count(s, "vocational") ? buys(s.policy.trades) : 0; }
 double needsTrained(const std::string &firm) {
   return firm == "engines" ? 0.6 : firm == "furniture" ? 0.25 : firm == "cannery" ? 0.1 : firm == "appliances" ? 0.35 : throw std::runtime_error("unknown firm: " + firm);
 }
 constexpr double Schooling::*KINDS[] = {&Schooling::basic, &Schooling::trade, &Schooling::high};
 } // namespace
+
+double care(const State &s) { return buys(s.policy.primary); }
+double lessons(const State &s) { return std::min(1.0, (count(s, "school") * SERVES_SCHOOL) / std::max(1, pupils(s))) * care(s); }
+double basic(const State &s) { return clamp(s.learn.adults.basic / population(s), 0, 1); }
 
 Bills bills(const State &s) {
   const double p = s.plan() ? 150 : 400, t = s.plan() ? 180 : 460, u = s.plan() ? 170 : 420;
