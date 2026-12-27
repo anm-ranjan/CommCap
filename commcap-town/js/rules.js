@@ -58,6 +58,8 @@ import {
   TARIFFS,
 } from './trade.js';
 import * as E from './learning.js';
+import { setupArrivals, arrivals, gate, newcomers, CAMP, PARK } from './arrivals.js';
+import { setupWants, wantsWeek, wantNeeds, wantRemedies, weight, driving } from './wants.js';
 import * as Firm from './firms.js';
 import { setupFoe, politics, govern, share, actFoe, handOver, foe } from './politics.js';
 export { foe };
@@ -138,6 +140,8 @@ export const GOODS = {
   fish: 'tinned fish',
   furniture: 'furniture',
   engines: 'engines',
+  appliances: 'household machines',
+  tea: 'tea',
 };
 // What the town can sell abroad. rate: units one worker makes in a week. base: the usual world price. norm: a normal week's output.
 export const PRODUCTS = {
@@ -145,8 +149,10 @@ export const PRODUCTS = {
   fish: { by: 'cannery', base: 62, rate: 1, norm: 26, name: 'Tinned fish' },
   furniture: { by: 'furniture', base: 148, rate: 0.5, norm: 11, name: 'Furniture' },
   engines: { by: 'engines', base: 368, rate: 0.25, norm: 5, name: 'Engines' },
+  appliances: { by: 'appliances', base: 96, rate: 0.8, norm: 17, name: 'Household machines' },
 };
-const MAKES = { cannery: 'fish', furniture: 'furniture', engines: 'engines' };
+const MAKES = { cannery: 'fish', furniture: 'furniture', engines: 'engines', appliances: 'appliances' };
+export const POWER = 260; // households one power station can serve
 
 export const RULES = {
   wage: { kiln: 46, farm: 44, shop: 44, state: 48, build: 47, mill: 48, port: 46 },
@@ -183,10 +189,13 @@ export const PLANS = {
   roads: { name: 'Resurface the roads', cost: 4200, timber: 0, bricks: 16, machines: 0, weeks: 8, staff: 0 },
   tram: { name: 'Tram line over the bridge', cost: 15000, timber: 24, bricks: 20, machines: 3, weeks: 28, staff: 150 },
   clean: { name: 'Tall chimneys and drains', cost: 4500, timber: 4, bricks: 24, machines: 0, weeks: 10, staff: 0 },
+  power: { name: 'Power station', cost: 14000, timber: 10, bricks: 40, machines: 3, weeks: 24, staff: 0 },
+  streets: { name: 'Paved streets', cost: 12000, timber: 0, bricks: 70, machines: 1, weeks: 22, staff: 0 },
+  camp: { name: 'Emergency homes', cost: 4200, timber: 18, bricks: 0, machines: 0, weeks: 5, staff: 0, where: true },
   ward: { name: 'Fever ward in the hall', cost: 2400, timber: 4, bricks: 0, machines: 0, weeks: 4, staff: 0 },
 };
 // When a district has no free land left, these grow upwards. The number is how many floors can be added.
-export const GROW = { clinic: 2, school: 2, hall: 1, flats: 2 };
+export const GROW = { clinic: 2, school: 2, hall: 1, flats: 2, park: 2 };
 // Firms from elsewhere that may settle here. They build with their own money, once they like what they see. value: what one worker's weekly output sells for.
 export const FIRMS = {
   cannery: {
@@ -217,6 +226,15 @@ export const FIRMS = {
     skilled: true,
     at: ['quarry', 'harbour'],
     note: 'Best wages, and it sells you a machine every three months. Hires only trained people.',
+  },
+  appliances: {
+    name: 'Household works',
+    firm: 'Lumen and Hart',
+    jobs: 22,
+    wage: 50,
+    value: 77,
+    at: ['harbour', 'quarry'],
+    note: 'Makes irons, washing machines and radios. It sells at home once people want them, and it needs some trained people.',
   },
 };
 export const PULLS = {
@@ -305,6 +323,7 @@ export const NEEDS = {
   reach: 'Getting around',
   faith: 'Belief and belonging',
   rest: 'Rest and beauty',
+  more: 'A better life',
 };
 
 export const PARTNERS = {
@@ -349,10 +368,12 @@ export const OPEN = {
   fish: { price: 78, heat: 0.004, sizes: [20, 40], label: 'Open market goods', world: true },
   furniture: { price: 185, heat: 0.008, sizes: [10, 20], label: 'Open market goods', world: true },
   engines: { price: 460, heat: 0.02, sizes: [4, 8], label: 'Open market goods', world: true },
+  appliances: { price: 120, heat: 0.006, sizes: [10, 30], label: 'Open market goods', world: true },
+  tea: { price: 22, heat: 0.0015, sizes: [40, 80], label: 'Open market tea', plan: true },
   cloth: { price: 9, heat: 0.0008, sizes: [100, 200, 400], label: 'Open market cloth', world: true, plan: true },
 };
 const SHIP = 4; // weeks until an open market order arrives
-const AMOUNT = { cloth: 60, bricks: 28, fish: 40, furniture: 20, engines: 8 };
+export const AMOUNT = { cloth: 60, bricks: 28, fish: 40, furniture: 20, engines: 8, appliances: 30 };
 /** What a unit costs today. Prices move, and a partner who knows you depend on it asks for more. */
 export const quote = (S, who, good = S.sells[who][0]) => {
   const v = CAN[who][good] * S.quote[who] * (1 + 0.12 * S.depend[who]);
@@ -425,8 +446,9 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
       cannery: 0,
       furniture: 0,
       engines: 0,
+      appliances: 0,
     },
-    goods: { food: 900, timber: 24, bricks: 120, cloth: 500, machines: 0, fish: 0, furniture: 0, engines: 0 },
+    goods: { food: 900, timber: 24, bricks: 120, cloth: 500, machines: 0, fish: 0, furniture: 0, engines: 0, appliances: 0, tea: 0 },
     folk: { arrived: 0, left: 0, dead: 0, start: 0 },
     groups: PEOPLE.map(p => ({ id: p.id, n: p.n, out: 0, moved: 0, trust: 50, was: 50 })),
     policy: { tax: 20, tariff: 60, upkeep: 100, dole: 50, pension: 100, bread: 0, duty: 10, wealth: 0, dept: false },
@@ -476,7 +498,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
     firms: [],
     burnt: {},
     orders: [],
-    heat: { timber: 1, machines: 1, bricks: 1 },
+    heat: { timber: 1, machines: 1, bricks: 1, tea: 1 },
     ...markets(),
     lots: [],
     projects: [],
@@ -510,6 +532,8 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
   S.folk.start = sum(S.groups, g => g.n);
   setupPeople(S);
   E.setupLearning(S);
+  setupWants(S);
+  setupArrivals(S);
   S.total = total(S);
   S.stock = { ...S.goods };
   S.made = zero();
@@ -529,7 +553,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
 }
 const markets = () => ({
   px: Object.fromEntries(Object.keys(PRODUCTS).map(g => [g, { d: 1, bust: 0, boom: 0, h: [1] }])),
-  sell: { cloth: false, fish: true, furniture: true, engines: true },
+  sell: { cloth: false, fish: true, furniture: true, engines: true, appliances: true },
 });
 /** Games saved by an earlier version get what has been added since */
 export function migrate(S) {
@@ -557,7 +581,13 @@ export function migrate(S) {
   S.policy.wealth ??= 0;
   S.orders ??= [];
   S.heat ??= { timber: 1, machines: 1, bricks: 1 };
+  S.heat.tea ??= 1;
   if (!S.px) Object.assign(S, markets());
+  S.px.appliances ??= markets().px.appliances;
+  S.sell.appliances ??= true;
+  S.money.appliances ??= 0;
+  setupWants(S);
+  setupArrivals(S);
   S.policy.duty ??= 10;
   S.policy.bread ??= 0;
   for (const f of S.firms) {
@@ -569,7 +599,7 @@ export function migrate(S) {
   setupFoe(S);
   return S;
 }
-const zero = () => ({ food: 0, timber: 0, bricks: 0, cloth: 0, machines: 0, fish: 0, furniture: 0, engines: 0 });
+const zero = () => ({ food: 0, timber: 0, bricks: 0, cloth: 0, machines: 0, fish: 0, furniture: 0, engines: 0, appliances: 0, tea: 0 });
 const total = S => sum(Object.values(S.money), x => x);
 export const person = id => PEOPLE.find(p => p.id === id);
 export const date = w => ({
@@ -625,7 +655,10 @@ export function audit(S) {
 }
 export const count = (S, kind, d) =>
   sum(S.lots, l => (l.kind === kind && l.on && (!d || l.d === d) ? 1 + (l.up || 0) : 0));
-export const homes = (S, d) => count(S, 'cottage', d) * RULES.perHome + count(S, 'flats', d) * RULES.perFlats;
+/** Emergency homes that stand now, in one district or in all of them */
+const camps = (S, d) => sum(Object.keys(DISTRICTS), k => (S.camp?.[k] > 0 && (!d || d === k) ? CAMP.homes : 0));
+export const homes = (S, d) =>
+  count(S, 'cottage', d) * RULES.perHome + count(S, 'flats', d) * RULES.perFlats + camps(S, d);
 const at = (S, d) => sum(S.groups, g => (person(g.id).home === d ? g.n : 0)),
   all = S => sum(S.groups, g => g.n);
 export const linked = S => S.bridge.open && !S.bridge.shut;
@@ -653,7 +686,9 @@ export function needs(S, g) {
     net = income(S, g) * (1 - (planned ? 0 : S.policy.tax / 100)),
     idle = g.out / g.n;
   if (p.work !== 'owner' || (planned && false)) {
-    L('home', planned ? 'list' : 'crowded', Math.min(75, (short / living) * 230), { short, d, cap, living });
+    L('home', planned ? 'list' : 'crowded', Math.min(75, (short / living) * 230), { short, d, cap, living, fresh: newcomers(S) });
+    // Emergency homes are better than none, and worse than a real one
+    L('home', 'tents', (clamp(living - cap + camps(S, d), 0, camps(S, d)) / living) * 90, { d, left: S.camp[d] });
     L('home', 'rent', Math.max(0, S.rent[d] / net - 0.22) * 170, { rent: S.rent[d], d });
   }
   if (planned) planNeeds(S, g, L, net);
@@ -715,7 +750,7 @@ export function needs(S, g) {
       : ((count(S, kind) + tent) * r) / need();
     if (cut && side === 'east' && !here) L(k, why + 'far', S.ferry2 ? 32 : 62, { d });
     else if (kind === 'clinic' || kidsOf(g))
-      L(k, why, Math.max(0, 1 - mine) * 90, { d, serve: R(Math.min(1, mine) * 100) });
+      L(k, why, Math.max(0, 1 - mine) * 90, { d, serve: R(Math.min(1, mine) * 100), fresh: newcomers(S) });
     if (kind === 'school' && kidsOf(g) && S.learn) E.learnNeeds(S, g, L);
   }
   if (S.fever) L('health', 'fever', Math.min(45, S.fever * 3), {});
@@ -723,17 +758,19 @@ export function needs(S, g) {
     L('reach', S.bridge.open ? 'bridgeshut' : 'ferry', (side === 'east' ? 62 : 14) * (S.ferry2 ? 0.42 : 1), {
       two: S.ferry2,
     });
-  else if (!S.tram) L('reach', 'far', side === 'east' ? 18 : 9, {});
+  else if (!S.tram) L('reach', 'far', (side === 'east' ? 18 : 9) * (1 - 0.6 * (S.life.drive || 0)), {});
   L('reach', 'roads', Math.max(0, 85 - S.roads) * 1.1, { roads: R(S.roads) });
   if (S.roadShut) L('reach', 'roadshut', 25, {});
   L('faith', 'nohall', Math.max(0, 1 - (count(S, 'hall') * RULES.serves.hall) / all(S)) * 95, {});
-  if (!count(S, 'park', d)) L('rest', 'nopark', 36, { d });
+  const green = count(S, 'park', d);
+  L('rest', green ? 'fullpark' : 'nopark', Math.max(0, 1 - (green * PARK) / living) * 36, { d, living, room: green * PARK, fresh: newcomers(S) });
+  wantNeeds(S, g, L);
   if (d === 'quarry' && !S.clean) L('rest', 'smoke', 14, {});
   if (d === 'harbour' && !S.clean && S.firms.some(f => f.k === 'cannery' && f.hands)) L('rest', 'smell', 16, {});
   const res = Object.keys(NEEDS).map(k => {
     const parts = (out[k] || []).sort((a, b) => b.loss - a.loss),
       v = clamp(100 - sum(parts, x => x.loss), 0, 100),
-      c = CARE[g.id][k] || 1;
+      c = k === 'more' ? weight(S, g) : CARE[g.id][k] || 1;
     return { k, v, c, parts, pain: (100 - v) * c };
   });
   const mood = clamp(
@@ -771,12 +808,14 @@ export const DOCTOR_TEXT = 'Bring in doctors from abroad for 2,500, and end the 
     T.fever = Math.max(0, T.fever - DOCTORS.weeks);
   };
 /** Try a change on a copy and measure the same needs again. Every "what would help" number comes from here. */
-export function whatIf(S, g, change) {
+export const whatIf = (S, g, change) => R(gainOf(S, g, change));
+/** The same, not rounded */
+function gainOf(S, g, change) {
   const T = structuredClone(S),
     h = T.groups.find(x => x.id === g.id),
     before = needs(T, h).mood;
   change(T);
-  return R(needs(T, h).mood - before);
+  return needs(T, h).mood - before;
 }
 /** A fever burns out by itself, and twice as fast once the sick are kept apart in a ward */
 export function feverWeek(S) {
@@ -808,7 +847,12 @@ export function finished(T, plan, d, lot) {
   } else if (plan === 'tram') T.tram = true;
   else if (plan === 'clean') T.clean = true;
   else if (plan === 'ward') T.ward = 48;
-  else {
+  else if (plan === 'camp') T.camp[d] = CAMP.weeks;
+  else if (plan === 'power') T.power++;
+  else if (plan === 'streets') {
+    T.paved = true;
+    T.roads = Math.max(T.roads, 90);
+  } else {
     const l = T.lots.find(l => l.id === lot);
     if (l) {
       if (l.on) l.up = (l.up || 0) + 1;
@@ -826,7 +870,11 @@ export function remedies(S, g, only) {
   const p = person(g.id),
     d = p.home,
     o = [],
-    add = (id, text, go, f, slow) => o.push({ id, text, go, gain: f ? whatIf(S, g, f) : 0, slow });
+    add = (id, text, go, f, slow) => {
+      const x = f ? gainOf(S, g, f) : 0;
+      // a gain too small for a whole point still helps, so it stays on the list
+      o.push({ id, text, go, gain: R(x), slow: slow || (x > 0.1 && x < 0.5 ? 'A small step' : undefined) });
+    };
   const lessTax = () => {
     if (p.work === 'pension') {
       if (S.policy.pension < 150)
@@ -1054,6 +1102,17 @@ export function remedies(S, g, only) {
             add('park', `Fund a park in ${DISTRICTS[d]}`, ['build', 'park', d], plus('park', d));
             break;
         }
+  // Wishes beyond the basics, and emergency homes, are answered the same way on both sides
+  for (const n of worst(S, g).filter((n, i) => (only ? n.k === only : i < 4)))
+    for (const x of n.parts) {
+      if (n.k === 'more') wantRemedies(S, g, x, add, plus);
+      else if (x.why === 'crowded' || x.why === 'list')
+        add('camp', `Put up emergency homes in ${DISTRICTS[d]}`, ['build', 'camp', d], plus('camp', d), 'Ready in weeks, and gone in two years');
+      else if (x.why === 'tents')
+        add('flats', `${S.side === 'plan' ? 'Order' : 'Fund'} flats in ${DISTRICTS[d]}`, ['build', 'flats', d], plus('flats', d), true);
+      else if (x.why === 'fullpark')
+        add('park', `${S.side === 'plan' ? 'Order' : 'Fund'} a larger park in ${DISTRICTS[d]}`, ['build', 'park', d], plus('park', d));
+    }
   const seen = new Set(),
     busy = x => S.projects.some(q => q.plan === x.go[1] && (!x.go[2] || q.d === x.go[2])),
     no = x =>
@@ -1324,7 +1383,7 @@ export function step(S) {
       pay(S, w, 'abroad', x * 0.5);
     }
   // people who changed trades earn their wage where they are needed: the harbour and the building yard
-  traffic += industry(S, wages) + homeMarket(S);
+  traffic += industry(S, wages) + homeMarket(S) + wantsWeek(S);
   services(S);
   S.serv.hands = 0;
   for (const g of S.groups) {
@@ -1392,7 +1451,7 @@ export function step(S) {
   if (S.tram && !S.broke) pay(S, 'state', 'build', 150, 'Tram');
   if (S.ward) pay(S, 'state', 'nandi', 90, 'Clinics');
   if (S.hard && S.week % 80 === 0) S.hard--;
-  S.roads = clamp(S.roads - 0.42 + 0.44 * keep, 0, 100);
+  S.roads = clamp(S.roads - 0.42 - carWear(S) + 0.44 * keep, 0, 100);
   accidents(S, keep);
   if (S.money.state < 0) pay(S, 'state', 'abroad', (-S.money.state * 0.2) / YEAR, 'Interest'); // the overdraft costs 20% a year
   // a tax on fortunes is shared out among everybody else
@@ -1406,6 +1465,11 @@ export function step(S) {
   people(S);
   return finishWeek(S);
 }
+/** Cars wear out the roads. The share of drivers is counted once a week, because every need asks for it. */
+export function carWear(S) {
+  S.life.drive = driving(S);
+  return S.life.drive * 0.12;
+}
 /** Shared by both systems: moods, trust, families who leave, arrive or retire */
 export function people(S) {
   // People: they stay, leave or arrive. Trust follows life slowly, and falls faster than it rises.
@@ -1414,13 +1478,12 @@ export function people(S) {
     const want = clamp(
       g.mood * 1.45 -
         35 -
-        (S.side === 'plan' ? 27 : 22) * Math.min(1, S.week / TERM) -
-        3 * Math.max(0, S.week / TERM - 1),
+        (S.side === 'plan' ? 27 : 22) * Math.min(1, S.week / TERM),
       0,
       100,
     );
     g.trust = clamp(g.trust + (want - g.trust) * (want < g.trust ? 0.034 : 0.026), 0, 100);
-  } // hopes rise over the years
+  } // hopes rise during the first term. After that they rise through what people want next, in wants.js, where the player can see and meet them
   if (S.week % 8 === 0) {
     const sad = S.groups.filter(g => g.trust < 24 && g.n > 14 && g.out).sort((a, b) => a.trust - b.trust)[0];
     if (sad) {
@@ -1433,10 +1496,12 @@ export function people(S) {
     const mean = approval(S),
       come = mean > 60 ? 2 : mean > 52 ? 1 : mean > 44 && S.week % 16 === 0 ? 1 : 0;
     for (let i = 0; i < come; i++) {
-      const g = opening(S, n => n + 6);
+      // a larger town needs more people in every trade
+      const g = opening(S, n => (n * Math.max(1, all(S) / S.folk.start)) + 6);
       if (g && next(S) >= S.young / 24) arrive(S, g); // the town's own grown children come first
     }
   }
+  arrivals(S);
   if (S.week % YEAR === 0) birthdays(S);
   E.learning(S);
   if (S.week % 12 === 0) for (const g of S.groups) g.was = g.trust;
@@ -1565,6 +1630,9 @@ const ONCE = {
         ? 'The tram needs the bridge first.'
         : S.bridge.shut && 'The bridge has to be repaired first.',
   clean: S => S.clean && 'This is done.',
+  power: S => S.power >= 4 && 'The power station cannot grow any larger.',
+  streets: S => S.paved && 'The streets are paved.',
+  camp: (S, d) => S.camp[d] > 0 && `Emergency homes already stand here, for ${Math.ceil(S.camp[d] / 4)} more months.`,
   ward: S =>
     S.ward
       ? 'The ward is already open.'
@@ -1575,7 +1643,7 @@ const ONCE = {
 };
 /** Where a project would go: a free lot first, and when there is none, a new floor on the building that is there */
 export function site(S, plan, d) {
-  if (ONCE[plan]) return ONCE[plan](S) || S.projects.some(p => p.plan === plan) ? null : plan;
+  if (ONCE[plan]) return ONCE[plan](S, d) || S.projects.some(p => p.plan === plan && (!PLANS[plan].where || p.d === d)) ? null : plan;
   const taken = new Set(S.projects.map(p => p.lot)),
     mine = S.lots.filter(l => l.kind === plan && !taken.has(l.id) && (!PLANS[plan].where || l.d === d)),
     l =
@@ -1591,7 +1659,7 @@ export const taller = (S, plan, d) => {
 /** Why a project cannot start now, or null */
 export function block(S, plan, d) {
   if (site(S, plan, d) != null) return null;
-  if (ONCE[plan]) return ONCE[plan](S) || 'Work on this is already under way.';
+  if (ONCE[plan]) return ONCE[plan](S, d) || 'Work on this is already under way.';
   return S.projects.some(p => p.plan === plan && (!PLANS[plan].where || p.d === d))
     ? 'Work on this is already under way here.'
     : GROW[plan]
@@ -1677,9 +1745,14 @@ function finish(S, p) {
       tram: 'The first tram rolls over the bridge. People can reach work anywhere in town.',
       clean: 'The smoke rises over the roofs now, and the drains run clear.',
       ward: 'The fever ward is ready. It can stay for a year.',
+      power: S.power > 1 ? 'The power station has grown. More homes get electric light.' : 'The first electric lights are on. People stand in the street and look up.',
+      streets: 'The streets are paved. The first cars honk at the carts.',
+      camp: `Emergency homes stand in ${DISTRICTS[p.d]}. They hold ${CAMP.homes} families and last two years.`,
     }[p.plan] ||
       (up
-        ? `The ${n.toLowerCase()} in ${DISTRICTS[l.d]} ${p.plan === 'flats' ? 'have' : 'has'} a new floor.`
+        ? p.plan === 'park'
+          ? `The park in ${DISTRICTS[l.d]} is larger now.`
+          : `The ${n.toLowerCase()} in ${DISTRICTS[l.d]} ${p.plan === 'flats' ? 'have' : 'has'} a new floor.`
         : `${n} finished in ${DISTRICTS[p.d] || 'town'}.`),
     'good',
   );
@@ -2020,6 +2093,7 @@ export const OFFERS = {
   fish: 'Sell them our tinned fish',
   furniture: 'Sell them our furniture',
   engines: 'Sell them our engines',
+  appliances: 'Sell them our household machines',
   premium: 'Pay a quarter more than they ask',
 };
 /** How a partner judges an offer: gain, trust and risk. The answer always names its reason. */
@@ -2107,14 +2181,20 @@ export function judge(S, who, size, offer, good = goodFor(S, who, size)) {
     amount: AMOUNT[offer] || 0,
   };
 }
+/** What the next ship of a deal costs */
+const shipCost = (d, n = d.size) => R(n * d.price * (d.offer === 'premium' ? 1.25 : 1));
+/** Planned side: the foreign money that other orders must leave alone, so that ships of signed deals can be paid */
+export const promisedFx = S => 3000 + sum(S.deals, d => (S.shut[d.who] ? 0 : shipCost(d)));
 export function ships(S) {
   let t = 0;
   for (const d of S.deals) {
     if (S.shut[d.who]) continue;
     const p = PARTNERS[d.who],
-      buyer = d.good === 'food' && S.side !== 'plan' ? 'shop' : 'state',
-      cost = R(d.size * d.price * (d.offer === 'premium' ? 1.25 : 1));
-    if (S.fx < cost) {
+      buyer = (d.good === 'food' || d.good === 'tea') && S.side !== 'plan' ? 'shop' : 'state',
+      // Too little foreign money for the whole load: the ship unloads what you can pay for
+      size = S.fx < shipCost(d) ? Math.floor((d.size * Math.max(0, S.fx)) / shipCost(d)) : d.size,
+      cost = shipCost(d, size);
+    if (size < d.size && (size < d.size * 0.1 || size < 1)) {
       tell(
         S,
         'nofx' + d.who,
@@ -2127,7 +2207,9 @@ export function ships(S) {
       tell(S, 'noship' + d.who, `A ship from ${p.name} left again. The town could not pay.`, 'bad');
       continue;
     }
-    make(S, d.good, d.size);
+    if (size < d.size)
+      tell(S, 'partfx' + d.who, `A ship from ${p.name} unloaded only ${size} of ${d.size}. We have too little foreign money for the rest.`, 'bad');
+    make(S, d.good, size);
     pay(
       S,
       buyer,
@@ -2135,7 +2217,7 @@ export function ships(S) {
       Math.min(buyer === 'state' ? cost : S.money.shop, cost),
       buyer === 'state' ? 'Imports for the yard' : null,
     );
-    t += d.size;
+    t += size;
     if (d.give) {
       const n = Math.min(d.amount, Math.max(0, S.goods[d.give] - (d.give === 'bricks' ? 20 : 0)));
       if (n) {
@@ -2338,8 +2420,30 @@ export const ASKS = {
       },
     ],
   },
+  // Answered through arrivals.js, which also decides when it comes up
+  wave: {
+    opts: [
+      S => {
+        S.wave.gate = 'open';
+        like(S, ['nandi', 'rosa'], 5);
+        like(S, ['tomas', 'karel'], -3);
+        if (S.wave.k === 'war') S.trust.umbeya = Math.min(100, S.trust.umbeya + 15);
+      },
+      S => {
+        S.wave.gate = 'room';
+        like(S, ['nandi'], 1);
+      },
+      S => {
+        S.wave.gate = 'shut';
+        like(S, ['nandi', 'rosa', 'jonah'], S.wave.k === 'war' ? -9 : -4);
+        like(S, ['tomas'], 3);
+        if (S.wave.k === 'war') S.trust.umbeya = Math.max(0, S.trust.umbeya - 15);
+      },
+    ],
+  },
+  // Only games saved before the waves still meet this one
   boats: {
-    can: S => S.week > 80,
+    can: () => false,
     weight: () => 2,
     gap: 150,
     opts: [
@@ -2711,6 +2815,7 @@ export const HARSH = {
   strike: 2,
   dump: 2,
   boats: 2,
+  wave: 2,
   flood: 1,
   drought: 2,
   fever: 2,
@@ -2835,6 +2940,10 @@ export function act(S, a, byFoe = false) {
       S.nextAsk = Math.max(S.nextAsk, S.week + PACE[a.v].quiet);
       return done();
     }
+    case 'gate': {
+      const no = gate(S, a.v);
+      return no || done();
+    }
     case 'answer': {
       if (!S.ask || S.ask.id !== a.id || !ASKS[a.id].opts[a.v]) return 'Nobody is asking that now.';
       answer(S, a.v);
@@ -2868,7 +2977,7 @@ export function act(S, a, byFoe = false) {
       const g = a.g,
         n = a.n;
       if (!OPEN[g] || !Number.isInteger(n) || n < 1 || n > Math.max(100, ...OPEN[g].sizes)) return 'Unknown order.';
-      if (OPEN[g].plan && S.side !== 'plan') return 'The shops bring in foreign cloth by themselves.';
+      if (OPEN[g].plan && S.side !== 'plan') return `The shops bring in foreign ${GOODS[g]} by themselves.`;
       if (S.side === 'plan' && g in Firm.STORE && !S.firms.some(f => MAKES[f.k] === g))
         return `Without a factory of your own, nobody here can sell ${GOODS[g]} on.`;
       if (S.side !== 'plan' && g in Firm.STORE && S.own[g] + ordered(S, g) + n > Firm.STORE[g])

@@ -1,13 +1,14 @@
 // Partners that change over the years, tariffs on both sides, and the home market for factory goods.
 import { next } from './rng.js';
 import * as R from './rules.js';
+import { standing } from './wants.js';
 
 const { round } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, pick = (S, a) => a[Math.floor(next(S) * a.length)];
 /** What each partner can make, in the order it learns to. price: for one unit, before the mood of the day. */
 export const CAN = {
-  maluwa: { timber: 62, food: 7.6, bricks: 104 }, norrhaven: { timber: 84, machines: 700, bricks: 98 }, haelin: { machines: 620, timber: 92, bricks: 110 }, umbeya: { food: 7, timber: 78, machines: 760 },
+  maluwa: { timber: 62, food: 7.6, tea: 16, bricks: 104 }, norrhaven: { timber: 84, machines: 700, bricks: 98 }, haelin: { machines: 620, timber: 92, bricks: 110 }, umbeya: { food: 7, tea: 14, timber: 78, machines: 760 },
 };
-export const SIZES = { timber: [6, 12, 20], machines: [1, 2, 3], food: [120, 240, 400], bricks: [15, 30, 50] };
+export const SIZES = { timber: [6, 12, 20], machines: [1, 2, 3], food: [120, 240, 400], bricks: [15, 30, 50], tea: [60, 120, 240] };
 /** Which of your tariffs each partner feels */
 export const FEELS = { maluwa: 'tariff', norrhaven: 'tarGoods', haelin: 'tarGoods', umbeya: 'tarFood' };
 export const TARIFFS = { tariff: 'foreign cloth', tarFood: 'foreign grain', tarGoods: 'foreign factory goods' };
@@ -18,11 +19,11 @@ export const offerText = (who, offer) => offer.startsWith('access') ? `Lower the
 export const sellers = (S, good) => Object.keys(S.sells).filter(k => S.sells[k].includes(good));
 
 export function setupTrade(S) {
-  S.sells ??= { maluwa: ['timber'], norrhaven: ['timber'], haelin: ['machines'], umbeya: ['food'] }; S.likes ??= { maluwa: ['fish'], norrhaven: ['engines'], haelin: ['furniture'], umbeya: ['engines', 'fish'] };
+  S.sells ??= { maluwa: ['timber'], norrhaven: ['timber'], haelin: ['machines'], umbeya: ['food', 'tea'] }; S.likes ??= { maluwa: ['fish'], norrhaven: ['engines'], haelin: ['furniture'], umbeya: ['engines', 'fish'] };
   S.walls ??= { maluwa: 0, norrhaven: 0, haelin: 0, umbeya: 0 }; S.policy.tarFood ??= 10; S.policy.tarGoods ??= 20; S.home ??= { fish: 0, furniture: 0, engines: 0, own: 0, foreign: 0 }; S.start ??= 'river';
 }
 
-const NOTE = { timber: 'timber', machines: 'machines', food: 'grain', bricks: 'bricks' };
+const NOTE = { timber: 'timber', machines: 'machines', food: 'grain', bricks: 'bricks', tea: 'tea' };
 /** Once a year or so somebody learns a new trade, runs out of the old one, or wants something else from you */
 export function develop(S) {
   if (S.week % 12 === 0) for (const k in S.walls) {
@@ -32,20 +33,24 @@ export function develop(S) {
   if (S.week < 60 || S.week % 36) return; const k = pick(S, Object.keys(S.sells)), own = S.sells[k], name = R.PARTNERS[k].name, more = Object.keys(CAN[k]).filter(g => !own.includes(g)), free = own.filter(g => sellers(S, g).length > 1 && !S.deals.some(d => d.who === k && d.good === g));
   if (own.length < 2 && more.length) { const g = pick(S, more); own.push(g); return R.say(S, `${name} has learned a new trade. It now sells ${NOTE[g]}, too.`, 'good'); }
   if (free.length) { const g = pick(S, free); S.sells[k] = own.filter(x => x !== g); return R.say(S, `${name} ${g === 'timber' ? 'has felled its forests and sells no more timber' : `needs its ${NOTE[g]} at home and sells no more`}.`, 'bad'); }
-  const all = ['fish', 'furniture', 'engines'], had = S.likes[k], g = pick(S, all.filter(x => !had.includes(x))); if (g) { const lost = had[0]; S.likes[k] = [...had.slice(1), g]; R.say(S, `${name} makes its own ${R.GOODS[lost]} now. It would rather buy ${R.GOODS[g]}.`, 'note'); }
+  const all = ['fish', 'furniture', 'engines', 'appliances'], had = S.likes[k], g = pick(S, all.filter(x => !had.includes(x))); if (g) { const lost = had[0]; S.likes[k] = [...had.slice(1), g]; R.say(S, `${name} makes its own ${R.GOODS[lost]} now. It would rather buy ${R.GOODS[g]}.`, 'note'); }
 }
 /** The share of an export's price that is left after the partner's tariff */
 export const passes = (S, who) => 1 - S.walls[who] / 100;
 
 /** Families buy fish, furniture and small engines from your factories or from the ships, whichever is cheaper after your tariff. */
 export function homeMarket(S) {
-  let purse = 0; for (const g of S.groups) purse += R.pay(S, g.id, 'shop', Math.min(Math.max(0, S.money[g.id] - g.n * 150) * 0.012, g.n * 3.2)); const t = S.policy.tarGoods / 100, H = S.home; H.own = H.foreign = 0; let ships = 0;
-  for (const [g, part] of [['fish', 0.45], ['furniture', 0.35], ['engines', 0.2]]) {
-    const base = R.PRODUCTS[g].base, f = S.firms.find(f => R.makes(f.k) === g), here = f && f.hands > 0, sea = base * 0.82 * (1 + t), ours = base * 0.98, q = (ours / sea) ** 4, share = here ? q / (1 + q) : 1, cash = purse * part;
-    const w = here ? H[g] + cash * (1 - share) / ours : 0, k = R.use(S, g, Math.min(Math.floor(w), S.goods[g] - (S.own[g] || 0))); H[g] = here ? Math.min(3, w - k) : 0; const v = round(k * ours); if (v) { R.pay(S, 'shop', R.PRODUCTS[g].by, Math.min(S.money.shop, v)); H.own += v; }
-    const from = cash * share * 0.85; R.pay(S, 'shop', 'abroad', Math.min(S.money.shop, from / (1 + t))); R.pay(S, 'shop', 'state', Math.min(S.money.shop, from - from / (1 + t)), 'Tariff on factory goods'); H.foreign += round(from); ships += from / base;
-  }
+  let purse = 0; for (const g of S.groups) purse += R.pay(S, g.id, 'shop', Math.min(Math.max(0, S.money[g.id] - g.n * 150) * 0.012, g.n * 3.2)); const H = S.home; H.own = H.foreign = 0; let ships = 0;
+  // Richer and better schooled families spend less of it on fish, and more on furniture and motors
+  const up = clamp((S.groups.reduce((x, g) => x + standing(S, g) * g.n, 0) / R.population(S) - 0.55) / 0.7, 0, 1);
+  for (const [g, part] of [['fish', 0.45 - 0.2 * up], ['furniture', 0.35 + 0.05 * up], ['engines', 0.2 + 0.15 * up]]) ships += sellHome(S, g, purse * part);
   return ships;
+}
+/** Shops spend this money on one kind of goods: from your factory or from the ships, whichever is cheaper after your tariff. Cars only come by ship. */
+export function sellHome(S, g, cash) {
+  const t = S.policy.tarGoods / 100, H = S.home, P = R.PRODUCTS[g], base = P ? P.base : 900, f = P && S.firms.find(f => R.makes(f.k) === g), here = f && f.hands > 0, sea = base * 0.82 * (1 + t), ours = base * 0.98, q = (ours / sea) ** 4, share = here ? q / (1 + q) : 1;
+  const w = here ? (H[g] || 0) + cash * (1 - share) / ours : 0, k = P ? R.use(S, g, Math.min(Math.floor(w), S.goods[g] - (S.own[g] || 0))) : 0; if (P) H[g] = here ? Math.min(3, w - k) : 0; const v = round(k * ours); if (v) { R.pay(S, 'shop', P.by, Math.min(S.money.shop, v)); H.own += v; }
+  const from = cash * share * 0.85; R.pay(S, 'shop', 'abroad', Math.min(S.money.shop, from / (1 + t))); R.pay(S, 'shop', 'state', Math.min(S.money.shop, from - from / (1 + t)), 'Tariff on factory goods'); H.foreign += round(from); return from / base;
 }
 
 // ---------- Four different mornings. Each town starts with another strength and another hole. ----------

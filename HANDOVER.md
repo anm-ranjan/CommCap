@@ -89,6 +89,16 @@ The investor lost 3 of 160 votes and the cutter 68. Most cutters lose office in 
 
 Universities, full funding against none, 10 capitalist towns: 80% against 78% in term 1 and 81% against 63% in term 4, ahead in 7 of 10.
 
+## Stage 3, step 3c: newcomers and growing wishes
+
+Tommie found the game one-dimensional after step 3b: people who arrived caused no chain of problems, and demand never changed as society progressed. This step answers both. **Tommie has not played it yet.**
+
+- **Newcomers** (`js/arrivals.js`): waves come from war, villages or the rival port, announced months ahead. The People screen forecasts homes, clinic places, school places, parks and power. The player takes everyone, only as many as there are homes for, or nobody. Without homes people live in tents. Emergency homes are cheap and last two years.
+- **Wishes** (`js/wants.js`): tea and coffee first, then household machines, then cars. They grow with pay, savings, schooling and the years. Machines need a power station and cars need paved streets. Cars wear out the roads.
+- **New goods and firms:** tea as a deal, and a firm that makes household machines. On the communist side, the state orders machines and cars with foreign money.
+- **Signed deals are paid first** on the communist side: other orders from abroad leave that foreign money alone (`promisedFx`). A ship unloads part of its load when there is too little for all of it.
+- **Hopes** still rise by themselves in the first term. After that they rise only through wishes, which the player can see and meet. The hidden increase of 3 points a term is gone.
+
 ## Earlier changes
 
 Tommie played the capitalist side on 25 December. These points came out of it, and all are fixed:
@@ -104,24 +114,27 @@ Measured on 27 December with computer players on the Normal level. The samples a
 | Check | Result |
 | --- | --- |
 | `test.mjs` | All checks pass, including whole campaigns and two games saved in stage 2 |
-| Adapting capitalist player | Wins 10 of 10 towns, 52% to 89% of the vote |
-| Adapting communist player | Wins 8 of 8 towns, 59% to 91% |
+| Adapting capitalist player | Wins 10 of 10 towns, 59% to 92% of the vote |
+| Adapting communist player | Wins 8 of 8 towns, 52% to 87% |
 | Best fixed recipe, capitalist | Wins 0 of 10 towns |
-| Four terms, capitalist, adapting player | Wins 77 of 80 votes in 20 towns |
-| Four terms, communist, adapting player | Wins 80 of 80 votes in 20 towns |
+| Four terms, capitalist, adapting player | Wins 32 of 40 votes in 10 towns. By term: 10, 9, 6, 7 |
+| Four terms, communist, adapting player | Wins 35 of 40 votes in 10 towns. By term: 10, 10, 8, 7 |
 | Best fixed recipe, communist | Wins 0 of 8 towns |
-| Return from opposition, capitalist | An active player returns early in 4 of 6 cases and wins the next vote in the other 2. A passive one loses all 6 |
-| Return from opposition, communist | An active player returns after 3 years in 6 of 6 cases, the earliest moment allowed. A passive one also returns every time, by the next vote at the latest |
+| Return from opposition, capitalist (step 3b, not repeated) | An active player returns early in 4 of 6 cases and wins the next vote in the other 2. A passive one loses all 6 |
+| Return from opposition, communist (step 3b, not repeated) | An active player returns after 3 years in 6 of 6 cases, the earliest moment allowed. A passive one also returns every time, by the next vote at the latest |
 
 ## Open problems
 
-1. **Careful play is still safe over a campaign**, although single terms are closer than before. A careful player lost 3 of 160 votes. Some capitalist towns also get rich late in the campaign, mostly through profit taxes.
+1. **Later terms are harder since step 3c.** A careful player now loses about one vote in six, mostly in terms 3 and 4. Before it was 3 of 160. Tommie has to say whether that feels right. Some capitalist towns also get rich late in the campaign, mostly through profit taxes.
 2. **The bridge is still the best opening** in the town that starts with a river in the way. In the other three starts it has no real advantage.
 3. **Cutting schools hardly tempts the communist player.** In term 1 the cutter is about level, probably because money is seldom scarce there. Charging schools in foreign money and sending pupils to the harvest were both tried, and neither helped.
 4. **Some files are still dense.** `rules.js` and `ui.js` were split into short lines on 26 December without changing behaviour. The other files in `commcap-town/js/` still have very long lines.
 5. **No outside player has tested stage 1's goal**, that a newcomer can say why a character is unhappy and fix it without help.
 6. **One strategy leads in the long-term models.** Schools for all with a strong army won too often. A mild drop in volunteers among the highly educated (25%) gave the best balance. Details are in `docs/strength-check.md`.
 7. **The communist opponents govern worse than the capitalist ones.** Life declines slowly under them, so returning is too easy on that side: even a player who does nothing comes back.
+
+8. **From Tommie's playtest of step 3b, still open:** raising taxes hurts too little (six points cost about 2 points of the vote). The vocational budget changes little (47 trained at 0%, 57 at 150%, after nearly four years). Graduates rarely open workshops before year 9. A university budget above 100% costs money and sends no more students. Grain hardly matters and is missing from the market screen. Firms show too little about their confidence.
+9. **The comparison of investing in schools and cutting them** was measured in step 3b and has not been repeated since.
 
 Most numbers in the game, such as prices, the eight-year term and the 60/40 weight of streets and party in the congress, are Claude's guesses. Tommie has not confirmed them.
 
@@ -146,7 +159,7 @@ Design sections to read in `docs/concept-plan.md`: "Winning and holding power", 
 
 1. Families: ages, births, deaths, and children who later become workers and voters. Done.
 2. An opponent, then opposition and return. Done.
-3. Schooling levels, with trained people required for new machines. Done, with one market and confident firms (3b).
+3. Schooling levels, with trained people required for new machines. Done, with one market and confident firms (3b), newcomers and growing wishes (3c).
 4. Press freedom and polls.
 5. Favours and scandals.
 
@@ -159,11 +172,22 @@ Design sections to read in `docs/concept-plan.md`: "Winning and holding power", 
 - **Stage 6:** a majority must last 25 years to win. The budget comes every year, and last year's plan carries over unless changed.
 - **Stage 7:** translate the rule files once and prove it with recorded games that both versions must reproduce.
 
+## Traps in the code
+
+- **Names in `rules.js`:** `B` is a local variable inside `step`. The firms module is therefore imported as `Firm`, and learning as `E`.
+- **Order inside a week:** the confidence of firms must be calculated before the weekly reset of hands. In the wrong order no firm ever builds.
+- **A remedy must have a visible effect.** A gain that rounds to 0 drops out of the list, and the need then has no remedy. Run `ways.mjs` after every change to needs.
+- **Saves loaded in a script** must go through `migrate(S)` first.
+- **Goods the town bought** are in `S.own`. Selling must never empty the factory's own stock by accident.
+
+- **Read stocks over time.** A need that looks at a store in one single week swings with every monthly ship. Tea did this.
+- **Reserve foreign money for signed deals** with `promisedFx(S)` before any new order from abroad spends it.
+
 ## How to start
 
 1. The code is at https://github.com/anm-ranjan/CommCap, which is public. `main` holds stages 1 and 2, and stage 3 is built on the branch `stage-3`.
 2. Read `CLAUDE.md`, this file and `commcap-town/README.md`.
 3. Run `node tools/test.mjs` in `commcap-town/`, then play one term on each side.
-4. Continue with the next step of stage 3. Let Tommie play each step before starting the next.
+4. Ask for Tommie's feedback on step 3c and deal with it first. Then talk about moving the rules to C++, which Tommie asked for after 3c. After that, continue with the next step of stage 3. Let Tommie play each step before starting the next.
 
 The copies in `docs/` were exported on 26 December 2026. The originals are private online documents: [concept plan](https://claude.ai/artifact/CDernu7jwdsfyvcKjSXNto) and [strength check](https://claude.ai/artifact/7xTDydynmf4DAygQBZ9fep). The [game online](https://claude.ai/artifact/9mJGqYdZByZEB5EPgz4CjT) does not change when you edit the files here.

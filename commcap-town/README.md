@@ -10,6 +10,8 @@ Real-time town and trade game in the browser. The player funds and signs; the to
 | `js/politics.js` | The opponent on both sides: campaign, promises, taking office, governing, and your work in opposition. | Port this |
 | `js/learning.js` | Three levels of schooling, trained people, graduates, and what they are worth. | Port this |
 | `js/firms.js` | What private firms weigh, their confidence, and how it makes them hire, build, shrink and leave. What a town may buy and sell on its own account. | Port this |
+| `js/arrivals.js` | Families who come in waves, and the forecast of homes, clinics, school places, parks and power they need. | Port this |
+| `js/wants.js` | What people want beyond the basics: tea and coffee, household machines, cars, and what stands in the way. | Port this |
 | `js/trade.js` | What partners make and how that changes, tariffs on both sides, the home market for factory goods, and the four starting towns. | Port this |
 | `js/planned.js` | The communist side: its weekly step, needs, events and orders. Shares the rest with `rules.js`. | Port this |
 | `js/town.js`, `js/rng.js` | Town generator. Reserves the ground for everything first, including future buildings. | Port this |

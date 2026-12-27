@@ -52,10 +52,11 @@ export const SLOGAN = {
   reach: 'People lose hours every week just getting across this town.',
   faith: 'This town hall has stopped listening.',
   rest: 'People need more than work and sleep.',
+  more: 'Other towns move with the times. Ours still washes by hand.',
 };
 // Which building answers which need
 const HELPS = {
-  home: ['flats'],
+  home: ['flats', 'camp'],
   work: ['vocational', 'looms', 'bridge'],
   cost: ['looms'],
   health: ['clinic', 'ward'],
@@ -63,6 +64,7 @@ const HELPS = {
   reach: ['bridge', 'ferry', 'tram', 'roads'],
   faith: ['hall'],
   rest: ['park', 'clean'],
+  more: ['power', 'streets'],
 };
 
 export function setupFoe(S) {
@@ -214,6 +216,7 @@ export function failures(S) {
     for (const n of R.needs(S, g).list) {
       const was = F.then.v[g.id]?.[n.k];
       if (was == null || F.told[g.id + n.k]) continue;
+      if (n.k === 'more' && !F.said.some(x => x.id === g.id && x.k === n.k)) continue; // new wishes come with the years, whoever governs
       const vow =
         S.week - F.since >= 96 && n.v < 70 && n.v < was + 10 && F.said.some(x => x.id === g.id && x.k === n.k);
       if (vow || n.v <= was - 8) out.push({ id: g.id, k: n.k, was, now: round(n.v), vow, w: vow ? 9 : 6 });
@@ -421,6 +424,8 @@ const STEP = {
   rentdown: ['rentPrice', -1, 'Lowered the rent'],
   treats: ['treats', 20, 'Brought in goods from abroad'],
   lesstreats: ['treats', -20, 'Brought in fewer goods'],
+  wares: ['wares', 20, 'Brought in household machines from abroad'],
+  tarGoods: ['tarGoods', -10, 'Lowered the tariff on factory goods'],
   home: ['home', 25, 'Sold more factory goods at home'],
   perks: ['perks', -20, 'Cut the privileges of officials'],
   perksup: ['perks', 20, 'Gave officials more'],
@@ -544,6 +549,8 @@ export function govern(S) {
             'clothdown',
             'rentdown',
             'treats',
+            'wares',
+            'tarGoods',
             'grain',
           ].includes(x.id);
         if (costs && !rich) continue;
@@ -589,7 +596,7 @@ function supply(S) {
     if (S.projects.length < 2 && S.mill.level < Math.min(6, floor(S.week / 120)) && S.money.state > 16000)
       order(S, { t: 'build', plan: 'looms', bid: 'solid' }, 'Ordered: new looms for the mill');
     if (R.jobless(S) > all(S) * 0.04)
-      for (const k of ['furniture', 'cannery', 'engines'])
+      for (const k of ['appliances', 'furniture', 'cannery', 'engines'])
         if (R.courts(S, k, 'free').ok && order(S, { t: 'invite', k, pull: 'free' }, 'Invited a firm')) break;
   }
 }

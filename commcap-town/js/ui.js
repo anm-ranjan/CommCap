@@ -8,6 +8,8 @@ import * as K from './capital.js';
 import * as F from './people.js';
 import * as O from './politics.js';
 import * as E from './learning.js';
+import * as A from './arrivals.js';
+import * as W from './wants.js';
 import * as Firm from './firms.js';
 import { ASK, WHY, voice, feeling, portrait } from './stories.js';
 const $ = id => document.getElementById(id),
@@ -82,6 +84,84 @@ const TABS = { people: 'People', build: 'Build', trade: 'Trade', budget: 'Budget
 const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`,
   NEEDED = { home: 'homes are short or dear', cost: 'daily life is dear', trust: 'people doubt the future' };
 /** The town in one paragraph: households, children, and why more or fewer are born */
+/** Who is coming, and what the town will lack. The numbers are the ones the needs use. */
+/** Why an order from abroad arrives only in part */
+const short = (k, got) =>
+  S.policy[k] > 0 && got < 0.95
+    ? ` <b>Only about ${Math.round(got * 100)}% of this order arrives.</b> ${
+        S.quarantine
+          ? 'The harbour is closed because of the fever.'
+          : `The first ${num(R.promisedFx(S))} of foreign money are kept for the ships of signed deals and for emergencies.`
+      }`
+    : '';
+function growing() {
+  const W = S.wave?.gate ? S.wave : null,
+    more = W && W.gate === 'open' ? W.left : W && W.gate === 'room' ? Math.min(W.left, A.free(S)) : 0,
+    rows = A.forecast(S, more),
+    recent = A.newcomers(S);
+  return `<h3 id="growing">Room for everyone</h3><p class="soft">${
+    recent > 0 ? `${num(recent)} households have moved here in the last two years. ` : ''
+  }${
+    W
+      ? `<b>About ${num(W.left)} more families are on their way${S.week < W.at ? `, the first in ${plural(Math.max(1, Math.round((W.at - S.week) / 4)), 'month')}` : ''}.</b> ${
+          W.gate === 'room' ? 'Only as many may stay as there are empty homes.' : 'All of them may stay.'
+        } The figures below include ${W.gate === 'room' ? 'those who will find a home' : 'them'}, and finished building sites.`
+      : 'Building sites count as finished.'
+  }</p><div class="flow">${rows
+    .map(
+      x =>
+        `<span>${cap1(x.name)}: ${num(x.need)} needed, ${num(x.have)} there</span><b${x.short ? ' style="color:#b8432f"' : ''}>${x.short ? num(x.short) + ' short' : 'enough'}</b>`,
+    )
+    .join('')}</div>${
+    S.foe.power
+      ? ''
+      : `<div class="acts">${rows
+          .filter(x => x.short > x.need * 0.03)
+          .sort((a, b) => b.short / b.need - a.short / a.need)
+          .slice(0, 2)
+          .map(x => btn('plan', x.plan, `<b>${planned() ? 'Order' : 'Fund'}: ${R.PLANS[x.plan].name.toLowerCase()}</b><small>${x.units === 1 ? 'One would be enough.' : `It would take ${x.units}.`}</small>`))
+          .join('')}</div>${
+          W
+            ? `<div class="pick">${[
+                ['open', 'Take in everyone'],
+                ['room', 'Only where homes are free'],
+                ['shut', 'Send the rest away'],
+              ]
+                .map(([k, n]) => btn('gate', k, n, on(W.gate === k)))
+                .join('')}</div>`
+            : ''
+        }`
+  }`;
+}
+/** What people want beyond the basics, how many have it, and what stands in the way */
+function wishing() {
+  const all = W.wanting(S),
+    n = R.population(S),
+    have = S.life.have || {},
+    rows = Object.keys(W.LADDER).filter(k => all[k] >= 1);
+  if (!rows.length)
+    return '<h3 id="wishes">What people want next</h3><p class="soft">For now a home, work and bread. With better pay, more schooling and the years, they will want more.</p>';
+  return `<h3 id="wishes">What people want next</h3><p class="soft">Wishes grow with pay, savings, schooling and the years.</p>${rows
+    .map(k => {
+      const x = Math.min(1, (have[k] || 0) / all[k]),
+        why = {};
+      for (const g of S.groups)
+        for (const p of (R.needs(S, g).list.find(q => q.k === 'more') || { parts: [] }).parts) if (p.v.k === k) why[p.why] = (why[p.why] || 0) + p.loss * g.n;
+      const top = Object.keys(why).sort((a, b) => why[b] - why[a])[0];
+      return `<div class="bars"><span>${W.LADDER[k].name}</span><div><i style="width:${x * 100}%;--c:${tone(x * 100)}"></i></div><b>${pct(x)}%</b></div><p class="soft">${num(all[k])} of ${num(n)} households want this, and ${num(have[k] || 0)} have it.${
+        top && x < 0.97 ? ' ' + HOLD[top] : ''
+      }</p>`;
+    })
+    .join('')}`;
+}
+const HOLD = {
+  deartea: 'Many cannot pay for it. A deal for tea makes it cheaper.',
+  notea: 'The shops do not get enough of it.',
+  dearwares: 'Many cannot pay for it. Taxes, tariffs and rents decide what is left.',
+  nowares: 'The shops do not get enough of it.',
+  nopower: 'Too few homes have electric power.',
+  nostreets: 'The streets are too bad for cars.',
+};
 function townsfolk() {
   const w = F.wishes(S);
   return `<p class="soft">${plural(R.population(S), 'household')} with ${plural(F.children(S), 'child', 'children')} live here. ${
@@ -194,7 +274,7 @@ const PANEL = {
             }</small><i class="t" style="--c:${tone(g.trust)}">${Math.round(g.trust)}</i>`,
           );
         })
-        .join('')}</div>`;
+        .join('')}</div>${growing()}${wishing()}`;
     }
     const p = R.person(g.id),
       w = R.worst(S, g),
@@ -281,7 +361,7 @@ const PANEL = {
         ['machines', pl.machines],
       ]
         .filter(x => x[1])
-        .map(x => x[1] + ' ' + x[0])
+        .map(x => unitOf(x[0], x[1]))
         .join(', ')}.${pl.staff ? ` Staff cost ${num(pl.staff * 48)} a year afterwards.` : ''}</p></div>
       ${
         pl.where
@@ -295,7 +375,7 @@ const PANEL = {
           ? `<p class="reply no">${R.block(S, ui.plan, ui.d)}</p>`
           : `${
               tall
-                ? '<p class="hold">No free land is left here, so the building that stands gets a new floor. That costs 15% more.</p>'
+                ? `<p class="hold">No free land is left here, so ${ui.plan === 'park' ? 'the park grows along the street' : 'the building that stands gets a new floor'}. That costs 15% more.</p>`
                 : ''
             }<p>${
               help.length
@@ -306,7 +386,11 @@ const PANEL = {
                     ? 'A deeper river carries high water past the town. It shows its worth only when the flood comes.'
                     : ui.plan === 'tram'
                       ? 'People reach work anywhere in town, and firms like a town with a tram.'
-                      : ui.plan === 'clean'
+                      : ui.plan === 'power'
+                        ? `Serves ${R.POWER} households. ${num(W.wanting(S).appliances)} want machines at home today, and the number grows. The coal costs 90 a week, and users pay a small fee.`
+                        : ui.plan === 'streets'
+                          ? `Cars need them. ${num(W.wanting(S).cars)} households want one today, and the number grows.`
+                          : ui.plan === 'clean'
                         ? 'Smoke and smells no longer settle over the houses.'
                         : ui.plan === 'vocational'
                           ? `The looms and engines need ${num(E.wanted(S))} trained households, and the town has ${num(E.trained(S))}. Teenagers learn for three years, so it takes time. People without work find new work sooner.`
@@ -317,10 +401,10 @@ const PANEL = {
           btn(
             'bid',
             b,
-            `<b>${R.BIDS[b].name}</b><span>${num(cost(b))}</span><small>${Math.max(
-              1,
-              Math.round(R.weeks(ui.plan, b) / (planned() ? S.buildPace : 1) / 4),
-            )} months. ${R.BIDS[b].note}</small>`,
+            `<b>${R.BIDS[b].name}</b><span>${num(cost(b))}</span><small>${plural(
+              Math.max(1, Math.round(R.weeks(ui.plan, b) / (planned() ? S.buildPace : 1) / 4)),
+              'month',
+            )}. ${R.BIDS[b].note}</small>`,
             on(ui.bid === b),
           ),
         )
@@ -485,10 +569,10 @@ const PANEL = {
                   }</small>`
                 : k === 'cloth'
                   ? `<small>60 a month. More work for the mill.</small>`
-                  : ['fish', 'furniture', 'engines'].includes(k)
-                    ? `<small>${{ fish: 40, furniture: 20, engines: 8 }[k]} a month at the usual price of ${num(R.PRODUCTS[k].base * R.edge(S, k))}, whatever the world pays.${
+                  : ['fish', 'furniture', 'engines', 'appliances'].includes(k)
+                    ? `<small>${R.AMOUNT[k]} a month at the usual price of ${num(R.PRODUCTS[k].base * R.edge(S, k))}, whatever the world pays.${
                         S.likes[ui.partner].includes(k) ? ' They are glad to get it.' : ''
-                      }${(x => (x ? ` It would make the factory ${Math.abs(x)} points ${x > 0 ? 'surer' : 'less sure'} of its future.` : ''))(planned() ? 0 : Firm.dealHelp(S, k, { fish: 40, furniture: 20, engines: 8 }[k]))}</small>`
+                      }${(x => (x ? ` It would make the factory ${Math.abs(x)} points ${x > 0 ? 'surer' : 'less sure'} of its future.` : ''))(planned() ? 0 : Firm.dealHelp(S, k, R.AMOUNT[k]))}</small>`
                     : k === 'bricks'
                       ? `<small>28 a month. The hill must be able to ship them.</small>`
                       : ''
@@ -573,7 +657,7 @@ const PANEL = {
       0,
       60,
       '%',
-      `${capOf('tarGoods')}Furniture, tinned fish and engines. Your shops sold ${num(S.home.own)} of your own and ${num(S.home.foreign)} from abroad last week. Above 20% Norrhaven and Haelin answer with their own.`,
+      `${capOf('tarGoods')}Furniture, tinned fish, engines, household machines and cars. Your shops sold ${num(S.home.own)} of your own and ${num(S.home.foreign)} from abroad last week. Above 20% Norrhaven and Haelin answer with their own.`,
     )}${set(
       'duty',
       'Export duty',
@@ -954,7 +1038,7 @@ const priceWord = d =>
 /** One market for every good. Each row says what it costs today, what there is, and what can be bought and sold. */
 function market() {
   const makes = g => g === 'cloth' || S.firms.some(f => R.makes(f.k) === g),
-    all = ['cloth', 'fish', 'furniture', 'engines', 'timber', 'machines', 'bricks'];
+    all = ['cloth', 'fish', 'furniture', 'engines', 'appliances', 'timber', 'machines', 'bricks', ...(planned() ? ['tea'] : [])];
   return `<h3 id="market">The market</h3><p class="soft">Prices rise and fall. ${
     planned()
       ? 'Everything you sell brings foreign money, and everything you buy costs it.'
@@ -1087,7 +1171,7 @@ function invite() {
                 : ''
             }${
               l.on
-                ? btn('tosell', '', `Decide where its ${R.GOODS[R.makes(k)]} ${k === 'engines' ? 'go' : 'goes'}`)
+                ? btn('tosell', '', `Decide where its ${R.GOODS[R.makes(k)]} ${k === 'engines' || k === 'appliances' ? 'go' : 'goes'}`)
                 : ''
             }`
           : `<p class="soft">Makes ${R.GOODS[R.makes(k)]}, wanted in ${
@@ -1297,7 +1381,15 @@ function planPanel() {
     '%',
     `People have saved about ${num(
       S.groups.reduce((t, g) => t + S.money[g.id], 0) / R.population(S),
-    )} crowns per household. If there is nothing to buy, saving grows and work slows down. These goods bring the crowns back, but cost foreign money.`,
+    )} crowns per household. If there is nothing to buy, saving grows and work slows down. These goods bring the crowns back, but cost foreign money.${short('treats', S.life.ship)}`,
+    10,
+  )}${slide(
+    'wares',
+    'Household machines and cars from abroad',
+    0,
+    100,
+    '%',
+    `${num(W.wanting(S).appliances)} households want machines for the house, and ${num(W.wanting(S).cars)} want a car. At 100% every wish is ordered. Costs foreign money, and brings crowns back.${short('wares', S.life.ware)}`,
     10,
   )}${slide(
     'home',
@@ -1305,7 +1397,7 @@ function planPanel() {
     0,
     100,
     '%',
-    `Furniture, engines and fish give people something to save for. ${
+    `Furniture, engines, fish and household machines give people something to save for. ${
       !S.firms.length
         ? 'You have no factory yet, so there is nothing to sell. Found one under Build.'
         : !S.policy.home
@@ -1328,6 +1420,10 @@ function planPanel() {
         b = S.bosses[k],
         fresh = S.seen[k] && S.week - S.seen[k] < 12;
       return `<div class="job" id="firm-${k}"><div class="row"><h3>${F.name}</h3><span class="soft">${h[k]} of ${C.room(S, k)} households</span></div>${
+        h[k] > C.room(S, k) + 3
+          ? `<p class="hold">${num(h[k] - C.room(S, k))} households are paid here and have nothing to do. A factory, the farm or a new hall could use them.</p>`
+          : ''
+      }${
         l
           ? `<p>${fresh ? 'Counted' : 'Reported'}: <b>${num(fresh ? l.made : l.said)}</b> ${R.GOODS[F.good]} a week, the target is ${num(l.goal)}.</p>`
           : ''
@@ -1483,6 +1579,7 @@ function found() {
           cannery: 'Easy to run. The harbour will smell of fish.',
           furniture: 'Needs about eight timber a month from your yard.',
           engines: 'The best prices abroad. Needs ten trained households who are not busy elsewhere.',
+          appliances: 'Irons, washing machines and radios. Sell them at home, where people want them, or abroad.',
         }[k]
       }</p>${
         f
@@ -1793,6 +1890,7 @@ const GO = {
     draw(true);
   },
   act1: k => tell({ t: k }),
+  gate: v => tell({ t: 'gate', v }),
   stalls: () => {
     R.act(S, { t: 'policy', k: 'stalls', v: !S.policy.stalls });
     draw(true);

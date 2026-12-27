@@ -41,6 +41,8 @@ The game saves itself in your browser. The space bar pauses. At normal speed a w
 
 **Schools.** You fund primary schools, a vocational school and university places. Cutting them saves money at once. The bill comes years later, when those children start work.
 
+**People arrive, and want more.** War, hope and a rival port send families your way. You decide how many may stay, and the town needs homes, clinics, schools and parks for them. As people earn and learn more, they want tea and coffee, then household machines, then cars, and those need power stations and paved streets.
+
 **An opponent.** Somebody else wants your job. They campaign where people are unhappy. If you lose the vote, they govern and you go into opposition, until people want you back.
 
 Both systems have real strengths and real failures. The game does not tell you which one is better.

@@ -8,11 +8,12 @@ const { round } = Math,
 export const HALLS = 4,
   MOOD = { start: 55, build: 61, warn: 34, shrink: 24, leave: 15 }; // steps on the scale from 0 to 100
 /** Finished goods and cloth a town can buy, and how many of each its warehouse holds */
-export const STORE = { fish: 80, furniture: 40, engines: 16 };
+export const STORE = { fish: 80, furniture: 40, engines: 16, appliances: 60 };
 
 export function setupFirms(S) {
   S.own ??= { fish: 0, furniture: 0, engines: 0 }; // goods the town itself has bought. The rest in the warehouse belongs to the makers.
-  for (const g of ['fish', 'furniture', 'engines', 'cloth']) S.heat[g] ??= 1;
+  S.own.appliances ??= 0;
+  for (const g of ['fish', 'furniture', 'engines', 'appliances', 'cloth']) S.heat[g] ??= 1;
   if (S.side === 'plan') return;
   S.mill.mood ??= MOOD.start;
   S.mill.sour ??= 0;
@@ -173,7 +174,7 @@ export function millConfidence(S) {
 // ---------- One market for every good ----------
 /** Goods the town can buy and sell on its own account */
 export const YARD = ['timber', 'machines', 'bricks'];
-export const BACK = { timber: 0.4, machines: 0.4, fish: 0.9, furniture: 0.9, engines: 0.9 }; // what a seller in a hurry gets, as part of the price
+export const BACK = { timber: 0.4, machines: 0.4, fish: 0.9, furniture: 0.9, engines: 0.9, appliances: 0.9 }; // what a seller in a hurry gets, as part of the price
 /** What the town may sell: goods nobody waits for */
 export function mine(S, g) {
   if (g in STORE) return S.own[g];

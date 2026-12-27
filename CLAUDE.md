@@ -21,7 +21,7 @@ This file holds the lasting rules for working in this repository. For the curren
 Run these in `commcap-town/`. Node.js is enough. There is no build step and there are no packages to install.
 
 ```bash
-python3 -m http.server          # then open http://localhost:8000
+python3 -m http.server 8000 --bind 0.0.0.0   # then open http://localhost:8000
 node tools/test.mjs             # speed, replay, saves, totals, neglect loses: run after every rule change
 node tools/ways.mjs 0 8         # every need has a remedy: run parts 0 to 7
 node tools/recipes.mjs 23 0 4 normal   # fixed recipes against an adapting player: parts 0 to 3
@@ -33,6 +33,8 @@ node tools/schools.mjs market 0 cut # cutting schools against investing (invest)
 node tools/firms.mjs            # one firm in a slump and a boom, with and without a trade deal
 node tools/towns.mjs 100 1      # faults in generated towns: run after changes to town.js or check.js
 ```
+
+**Always bind the game server to `0.0.0.0`**, never to `127.0.0.1`, so that Tommie can also open it from other devices on the network.
 
 `test.mjs`, `ways.mjs`, `recipes.mjs` and `planner.mjs` play whole games and can take minutes. Run the parts of a script side by side.
 
@@ -72,7 +74,7 @@ After each finished step of a stage, and whenever Tommie asks, write a progress 
 
 ## Code rules
 
-- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `people.js`, `politics.js`, `learning.js`, `firms.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They will be translated for Unreal.
+- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `people.js`, `politics.js`, `learning.js`, `firms.js`, `arrivals.js`, `wants.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They will be translated for Unreal.
 - **The same start number and the same decisions give the same game.** Use `next(S)` from `rng.js` for chance. Use only `+ - * /` on fractions.
 - **Money moves only through `pay()`**, in whole numbers, with a payer and a receiver. Goods change only through `make()` and `use()`. Households come and go through `arrive()` and `leave()`, and children are counted too. `audit(S)` must return an empty list after every step.
 - **Every player decision goes through `act(S, action)`.** It returns `null` when it worked and a sentence with the reason when it did not. The interface never changes the state itself. The opponent governs through `act(S, action, true)`, which leaves the decision out of the log, because a replay repeats it by itself.

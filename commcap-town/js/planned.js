@@ -2,7 +2,7 @@
 // What a market shows as a price, a planned town shows as a queue. Managers report what you want to hear, so your figures can be wrong.
 import { eats, leave } from './people.js';
 import { next } from './rng.js';
-import { change } from './politics.js'; import * as E from './learning.js';
+import { change } from './politics.js'; import * as E from './learning.js'; import { wantsWeek } from './wants.js';
 import * as R from './rules.js';
 
 const { round } = Math, sum = (a, f) => a.reduce((t, x) => t + f(x), 0), clamp = (v, a, b) => v < a ? a : v > b ? b : v, all = S => sum(S.groups, g => g.n), G = (S, id) => S.groups.find(g => g.id === id);
@@ -14,10 +14,11 @@ export const STATE = {
   farm: { name: 'Collective farm', good: 'food', rate: 9 }, mill: { name: 'State weaving mill', good: 'cloth', rate: 5.5 }, kiln: { name: 'State brickworks', good: 'bricks', rate: 0.5 },
   build: { name: 'State building firm' }, port: { name: 'Harbour' }, shop: { name: 'State shops' }, service: { name: 'Canteens, laundries and repairs' },
   cannery: { name: 'State cannery', good: 'fish', rate: 1 }, furniture: { name: 'State furniture works', good: 'furniture', rate: 0.5 }, engines: { name: 'State engine works', good: 'engines', rate: 0.25 },
+  appliances: { name: 'State household works', good: 'appliances', rate: 0.8 },
 };
 export const ROLES = { ines: 'Shop manager', yara: 'Mill director', baraka: 'Farm worker' };
 const TEAMS = { yara: 'party officials and directors', ines: 'shop staff', baraka: 'farm workers' };
-export const TARGETED = ['farm', 'mill', 'kiln', 'cannery', 'furniture', 'engines'];
+export const TARGETED = ['farm', 'mill', 'kiln', 'cannery', 'furniture', 'engines', 'appliances'];
 export const REFORMS = {
   plots: { name: 'Allow private plots', gain: 'Farm families keep what they grow in their own gardens. Much more food.', cost: 'Officials call it the first step back.', party: 9 },
   shops: { name: 'Allow small private shops', gain: 'Shorter queues, and the black market loses its customers.', cost: 'Some people get richer than others.', party: 11 },
@@ -57,7 +58,7 @@ export const quality = S => S.reforms.councils ? 0.8 : 0.65;
 /** What the world pays for a brick once this many go abroad each week */
 export const brickPrice = S => round(80 * clamp(1.3 - S.bricksOut * 0.013, 0.3, 1));
 /** How many people a firm can use. Beyond that, more hands change nothing, so the order is refused. */
-export const room = (S, k) => ({ farm: 110, mill: 120, kiln: 86, shop: 60, build: 66, port: 60, service: 50 })[k] || R.FIRMS[k].jobs * (S.firms.find(f => f.k === k)?.size || 1);
+export const room = (S, k) => (['shop', 'service'].includes(k) ? round({ shop: 60, service: 50 }[k] * Math.max(1, all(S) / S.folk.start)) : { farm: 110, mill: 120, kiln: 86, build: 66, port: 60 }[k]) || R.FIRMS[k].jobs * (S.firms.find(f => f.k === k)?.size || 1);
 /** What a pair of hands makes at the looms of today, with the skill there is */
 export const loomLevel = S => (1 + 0.45 * S.mill.level * E.loomFit(S)) * S.mill.skill;
 /** Shops need one household for about 18 that they serve */
@@ -108,6 +109,7 @@ export function stepPlan(S) {
     if (S.goods[g] < 20 && S.book[g] > 250) { R.tell(S, 'empty' + g, `The books say there are ${round(S.book[g]).toLocaleString('en')} ${g} in store. The shelves are empty. Somebody has been writing down what you wanted to read.`, 'bad', 'ines', 70); S.book[g] = 0; S.seen[g] = S.week; }
   }
   // Coffee, soap and shoes from abroad: they cost foreign money, and bring in the crowns that people cannot spend otherwise
+  { const can = P.treats && !S.quarantine && !broke ? clamp((S.fx - R.promisedFx(S)) / (n * P.treats / 100 * 7), 0, 1) : P.treats ? 0 : 1; S.life.ship += (can - S.life.ship) * 0.2; }
   if (P.treats && !S.quarantine && S.fx > 3000 && !broke) { const x = Math.min(S.fx - 3000, n * P.treats / 100 * 7); pay('state', 'abroad', x, 'Goods from abroad'); for (const g of S.groups) take(g, Math.min(Math.max(0, S.money[g.id] - g.n * 120) * 0.08, x * 1.6 * g.n / n), 'Goods from abroad sold'); }
 
   // Things worth saving for: a wardrobe, an engine for the boat, good fish. What is sold at home cannot earn foreign money.
@@ -120,7 +122,9 @@ export function stepPlan(S) {
       const sold = R.use(S, g, Math.min(R.spare(S, g), Math.ceil(S.last[f.k].made * P.home / 100), Math.floor(purse * 0.04 / price)));
       if (sold) S.groups.forEach((b, i) => take(b, sold * price * spare[i] / purse, 'Factory goods sold at home'));
       S.homeSold += sold * price;
+      if (g === 'appliances') S.life.sold = sold;
     }
+  traffic += wantsWeek(S);
 
   // Factories for export
   for (const f of S.firms) { const F = R.FIRMS[f.k], l = S.lots.find(l => l.id === f.lot), g = R.makes(f.k); f.hands = f.want = l.on ? Math.min(h[f.k], F.jobs * f.size) : 0; if (f.grow && --f.grow === 0) { f.size++; l.up = f.size - 1; R.say(S, `The ${F.name.toLowerCase()} has opened another hall.`, 'good'); } if (l.on && S.week - f.born === 96) R.say(S, `Others have copied what the ${F.name.toLowerCase()} makes, and its price is slipping. New machines would put it ahead again.`, 'bad'); if (l.on && S.sell[g]) traffic += R.exportSale(S, g, Math.min(R.spare(S, g), Math.floor(F.jobs * f.size * STATE[f.k].rate * 1.5))); if (S.goods[g] > 500) R.exportSale(S, g, S.goods[g] - 500); }
@@ -137,10 +141,10 @@ export function stepPlan(S) {
   for (const d in R.DISTRICTS) S.rent[d] = P.rentPrice;
   const keep = P.upkeep / 100 * (broke ? part * 0.6 : 1), built = count(S, 'clinic') + count(S, 'school') + count(S, 'vocational'); pay('state', 'abroad', (130 + count(S, 'flats') * 95 + (S.bridge.open ? 60 : 0) + (S.tram ? 80 : 0)) * keep, 'Upkeep');
   { const staff = Math.max(0, count(S, 'clinic') - 1) * 180 * part, bill = E.bills(S); pay('state', 'nandi', staff * 0.7, 'Clinics'); pay('state', 'abroad', staff * 0.3, 'Clinics'); pay('state', 'rosa', bill.primary * part * 0.8, 'Primary schools'); pay('state', 'abroad', bill.primary * part * 0.2, 'Primary schools'); pay('state', 'rosa', bill.trades * part, 'Vocational school'); pay('state', 'abroad', Math.min(bill.university, Math.max(0, S.fx)), 'University places abroad'); }
-  const real = keep * (S.reforms.press ? 1 : 0.86 + 0.14 * (S.bosses.build ? S.bosses.build.honest : 1)); S.roads = clamp(S.roads - 0.42 + 0.46 * real, 0, 100); R.accidents(S, real);
+  const real = keep * (S.reforms.press ? 1 : 0.86 + 0.14 * (S.bosses.build ? S.bosses.build.honest : 1)); S.roads = clamp(S.roads - 0.42 - R.carWear(S) + 0.46 * real, 0, 100); R.accidents(S, real);
   S.buildPace = clamp(h.build / 38, 0.1, 1.7) * effort(S, 'build') * 1.15; R.works(S); if (S.money.state < 0) pay('state', 'abroad', -S.money.state * 0.2 / R.YEAR, 'Interest'); R.loans(S);
   // Firms keep no money of their own: exports come to you, and what is spent on sites buys materials abroad
-  for (const k of ['mill', 'kiln', 'farm', 'shop', 'port', 'cannery', 'furniture', 'engines']) if (S.money[k]) pay(k, 'state', S.money[k], 'Exports'); if (S.money.build) pay('build', 'abroad', S.money.build);
+  for (const k of ['mill', 'kiln', 'farm', 'shop', 'port', 'cannery', 'furniture', 'engines', 'appliances']) if (S.money[k]) pay(k, 'state', S.money[k], 'Exports'); if (S.money.build) pay('build', 'abroad', S.money.build);
 
   // The party watches two things: whether the plan is met on paper, and whether its own people live well
   const met = sum(Object.values(S.last), l => l.goal ? Math.min(1.1, l.said / l.goal) : 1) / Math.max(1, Object.keys(S.last).length), nref = Object.keys(S.reforms).length;
@@ -161,11 +165,13 @@ const count = (S, k, d) => R.count(S, k, d), linked = S => R.linked(S);
 export const congress = S => round(0.6 * R.streets(S) + 0.4 * clamp((S.party - (S.foe?.inner || 0) - 25) * 2, 0, 100));
 
 // ---------- Needs that only a planned town knows ----------
+/** How many had to leave the trade they knew. Newcomers never had one here, so they do not count. */
+const sentAway = (S, w) => { const own = S.groups.filter(g => R.person(g.id).work === w); return Math.max(0, -(S.shift[w] || 0) - Math.max(0, sum(own, g => g.n - R.person(g.id).n))); };
 export function planNeeds(S, g, L, net) {
   const p = R.person(g.id), P = S.policy, q = S.queue; L('health', 'cold', S.cold * 75, {}); if (p.work !== 'owner' && p.work !== 'pension') L('cost', 'nothing', idleCash(S) * 38 * (1 - P.treats / 160), { save: round(S.money[g.id] / g.n) }); if (S.wear[p.work] != null) L('work', 'worn', Math.max(0, 65 - S.wear[p.work]) * 0.7, { k: p.work });
   if (p.work === 'pension') L('work', 'pension', clamp(18 + (100 - P.pension) * 0.5, 0, 60), {}); else {
     L('work', 'pace', S.tired * 55 + Math.max(0, (S.target[p.work] || 100) - 105) * 0.5, { t: S.target[p.work] || 100 }); L('work', 'flatpay', SKILLED.includes(g.id) ? Math.max(0, 22 - P.spread) * 1.1 : 0, {}); L('work', 'lowwage', Math.max(0, 34 - P.wage) * 2.2, { wage: P.wage });
-    if (p.work !== 'owner') L('work', 'moved', Math.min(24, Math.max(0, -(S.shift[p.work] || 0)) * 0.5), { n: -(S.shift[p.work] || 0) });
+    if (p.work !== 'owner') L('work', 'moved', Math.min(24, sentAway(S, p.work) * 0.5), { n: sentAway(S, p.work) });
   }
   if (S.broke) L('work', 'broke', 10 + (1 - S.part) * 60, {}); if (p.work !== 'owner') L('rest', 'noservice', Math.max(0, 1 - hands(S).service / (all(S) * 0.055)) * 16, {}); const own = p.work === 'owner' ? 0.25 : 1; // special shops
   L('cost', 'queuefood', q.food * 120 * own, { q: round(q.food * 100) }); L('cost', 'queuecloth', q.cloth * 75 * own, { q: round(q.cloth * 100) });
@@ -235,7 +241,7 @@ export function actPlan(S, a) {
   switch (a.t) {
     case 'borrow': if (a.who === 'bank') return undefined; return 'No lender like this deals with a planned town.';
     case 'invite': return 'Private firms cannot settle here. You can found a state factory yourself.'; case 'settle': return 'Nobody is on strike.'; case 'cancel': case 'deal': case 'buy': case 'export': case 'sellall': case 'renew': return undefined;
-    case 'policy': { const lim = { wage: [20, 50], spread: [0, 60], foodPrice: [3, 16], clothPrice: [3, 20], rentPrice: [1, 10], grain: [0, 300], perks: [0, 100], treats: [0, 100], home: [0, 100], upkeep: [0, 130], pension: [50, 150], primary: [0, 150], trades: [0, 150], university: [0, 150] }; if (!lim[a.k] || !Number.isInteger(a.v)) return 'Unknown setting.'; const v = clamp(a.v, ...lim[a.k]); if (a.k === 'wage' && v < S.policy.wage) like(S, '*', -(S.policy.wage - v) * 0.8); if (a.k === 'perks') party(S, (v - S.policy.perks) * 0.06); S.policy[a.k] = v; wagesOf(S); return null; }
+    case 'policy': { const lim = { wage: [20, 50], spread: [0, 60], foodPrice: [3, 16], clothPrice: [3, 20], rentPrice: [1, 10], grain: [0, 300], perks: [0, 100], treats: [0, 100], wares: [0, 100], home: [0, 100], upkeep: [0, 130], pension: [50, 150], primary: [0, 150], trades: [0, 150], university: [0, 150] }; if (!lim[a.k] || !Number.isInteger(a.v)) return 'Unknown setting.'; const v = clamp(a.v, ...lim[a.k]); if (a.k === 'wage' && v < S.policy.wage) like(S, '*', -(S.policy.wage - v) * 0.8); if (a.k === 'perks') party(S, (v - S.policy.perks) * 0.06); S.policy[a.k] = v; wagesOf(S); return null; }
     case 'target': { if (!TARGETED.includes(a.k) || !Number.isInteger(a.v)) return 'Unknown firm.'; S.target[a.k] = clamp(a.v, 70, S.reforms.councils ? 110 : 140); return null; }
     case 'move': { if (!STATE[a.from] || !STATE[a.to] || a.from === a.to || !exists(S, a.to) || !Number.isInteger(a.n) || a.n < 1) return 'Unknown order.'; const h = hands(S); if (h[a.to] + a.n > room(S, a.to)) return `${STATE[a.to].name}: there is work for ${room(S, a.to)} households at most, and ${h[a.to]} are there. More people would only stand around.`; if (h[a.from] - a.n < 4) return 'A few people have to stay, or the place falls apart.'; S.shift[a.from] -= a.n; S.shift[a.to] += a.n; for (const g of S.groups) if (R.person(g.id).work === a.from) g.trust = Math.max(0, g.trust - a.n * 0.12); return null; }
     case 'boss': { if (!S.bosses[a.k]) return 'Unknown firm.'; if (S.week - S.bosses[a.k].since < 12 && S.bosses[a.k].since) return 'The new manager has only just started.'; const old = S.bosses[a.k].name; S.bosses[a.k] = { ...manager(S), since: S.week }; party(S, -2.5); R.say(S, `${STATE[a.k].name}: ${old} is out, ${S.bosses[a.k].name} takes over. It needs a few weeks to settle.`, 'note'); return null; }

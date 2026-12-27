@@ -49,7 +49,7 @@ export const trained = S => S.learn.adults.trade;
 export const graduates = S => S.learn.adults.high;
 /** Trained people the machines in town need now */
 export const wanted = (S, level = S.mill.level) =>
-  10 + (level * 11 * S.mill.jobs) / 82 + S.firms.reduce((t, f) => t + f.hands * { engines: 0.6, furniture: 0.25, cannery: 0.1 }[f.k], 0);
+  10 + (level * 11 * S.mill.jobs) / 82 + S.firms.reduce((t, f) => t + f.hands * { engines: 0.6, furniture: 0.25, cannery: 0.1, appliances: 0.35 }[f.k], 0);
 /** How well the machines are looked after: 1 when there are enough trained people */
 export const skillFit = (S, level) => clamp(trained(S) / wanted(S, level), 0, 1);
 /** What new looms really give. Without trained people, three quarters of the gain is lost. */
