@@ -5,11 +5,11 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p build
 FLAGS="-std=c++20 -O2 -Wall -Wextra -ffp-contract=off"
-# Compiles six files at a time into build/<folder>
+# Compiles as many files at a time as there are processors, into build/<folder>
 compile() {
   with="$1"; folder="build/$2"; shift 2
   rm -rf "$folder"; mkdir -p "$folder"
-  printf '%s\n' "$@" | xargs -P 6 -I{} sh -c "$with $FLAGS -c {} -o $folder/\$(basename {} .cpp).o"
+  printf '%s\n' "$@" | xargs -P "$(getconf _NPROCESSORS_ONLN)" -I{} sh -c "$with $FLAGS -c {} -o $folder/\$(basename {} .cpp).o"
 }
 case "$1" in
   native)

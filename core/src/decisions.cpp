@@ -91,7 +91,7 @@ No stop(State &s, const Json &a) {
   const std::string d = p->d, name = findPlan(p->plan)->name;
   s.projects.erase(p);
   say(s, "You stopped the work: " + name + ". The money already paid is gone.", "bad");
-  for (auto &g : s.groups) if (d.empty() || d == profile(g.id).home) g.trust = std::max(0.0, g.trust - 3);
+  swayDistrict(s, d, -3, 0);
   return {};
 }
 No buy(State &s, const std::string &g, std::optional<double> n) {
@@ -186,7 +186,7 @@ No settle(State &s) {
   const std::string at = s.facts.strike->at;
   s.facts.wage[at] += 6;
   s.facts.strike.reset();
-  for (auto &g : s.groups) if (at == profile(g.id).work) g.trust = std::min(100.0, g.trust + 5);
+  for (auto &g : s.groups) if (at == profile(g.id).work) sway(s, g, 5);
   say(s, "You settled the strike. The raise is for good.", "good");
   return {};
 }

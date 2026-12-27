@@ -5,6 +5,8 @@
 namespace commcap {
 /** Once the groups have been followed: everybody without a home or a place of work looks for one, and a few move closer to their work */
 void findPlaces(State &);
+/** Only those without a home look for one. For trying out what a new building would change. */
+void findHomes(State &);
 /** People at each firm today. On the communist side the player sends them there. */
 std::vector<std::pair<std::string, double>> crews(const State &);
 /** The way to work in minutes, or nothing without a home or a fixed place of work */

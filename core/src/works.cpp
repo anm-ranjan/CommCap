@@ -1,4 +1,5 @@
 #include "works.hpp"
+#include "who.hpp"
 #include "ledger.hpp"
 #include "profile.hpp"
 #include <algorithm>
@@ -214,7 +215,7 @@ void accidents(State &s, double keep) {
         f.bridgeShut = 14;
         pay(s, "state", "build", 5200, "Accidents");
         s.eco.workLeft += 120;
-        for (auto &g : s.groups) g.trust = std::max(0.0, g.trust - (std::string(profile(g.id).home) == "quarry" ? 12 : 5));
+        swayDistrict(s, "quarry", -12, -5);
         say(s, "Part of the bridge has collapsed. People had warned you. Repairs cost 5,200 and take 14 weeks.", "bad");
       }
     }
@@ -226,7 +227,7 @@ void accidents(State &s, double keep) {
       f.roadShut = 8;
       pay(s, "state", "build", 2600, "Accidents");
       f.roads += 14;
-      for (auto &g : s.groups) g.trust = std::max(0.0, g.trust - 4);
+      swayDistrict(s, "", -4, -4);
       say(s, "A cart went through the broken harbour road. Two people are hurt. The repair costs 2,600.", "bad");
     }
   }

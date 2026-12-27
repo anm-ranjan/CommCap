@@ -17,6 +17,10 @@
 #include "works.hpp"
 
 namespace commcap {
+static const Household &houseOf(const State &s, int id) {
+  if (s.houses) for (const auto &h : s.houses->list) if (h.id == id) return h;
+  throw std::runtime_error("unknown household: " + std::to_string(id));
+}
 /** Runs a list of calls, one after the other, on one state */
 static Json run(const Json &request) {
   State s = State::read(request.at("state"));
@@ -34,7 +38,8 @@ static Json run(const Json &request) {
       r["primary"] = b.primary; r["trades"] = b.trades; r["university"] = b.university;
     } else if (fn == "needs") {
       r = Json::array();
-      for (const auto &g : s.groups) r.items.push_back(needs(s, g).write());
+      if (const Json *h = c.find("house")) r = needs(s, houseOf(s, h->integer())).write();
+      else for (const auto &x : allNeeds(s)) r.items.push_back(x.write());
     } else if (fn == "measure") measure(s);
     else if (fn == "gini") r = gini(s);
     else if (fn == "driving") r = driving(s);
@@ -68,8 +73,10 @@ static Json run(const Json &request) {
     else if (fn == "govern") govern(s);
     else if (fn == "remedies") {
       r = Json::array();
-      for (const auto &x : remedies(s, s.groups.at(c.at("group").integer()), c.word("only"))) r.items.push_back(x.write());
+      const Json *h = c.find("house");
+      for (const auto &x : h ? remedies(s, houseOf(s, h->integer()), c.word("only")) : remedies(s, s.groups.at(c.at("group").integer()), c.word("only"))) r.items.push_back(x.write());
     } else if (fn == "preview") r = previewGain(s, s.groups.at(c.at("group").integer()), *findPlan(c.at("plan").text()), c.at("d").text());
+    else if (fn == "lifts") r = Json::list(lifts(s, *findPlan(c.at("plan").text()), c.word("d")));
     else if (fn == "dealHelp") r = dealHelp(s, c.at("g").text(), c.at("amount").number());
     else if (fn == "works") works(s);
     else if (fn == "accidents") accidents(s, c.at("keep").number());

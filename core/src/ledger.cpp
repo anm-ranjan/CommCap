@@ -9,7 +9,9 @@ static double foreign(const char *why) {
   if (why) for (const auto &p : PARTS) if (!std::strcmp(p.first, why)) return p.second;
   return 1;
 }
-double pay(State &s, const std::string &from, const std::string &to, double amount, const char *why) {
+static bool isGroup(const State &s, const std::string &k) { return std::any_of(s.groups.begin(), s.groups.end(), [&](const Group &g) { return g.id == k; }); }
+/** Changes the purses of the town, and says how much moved */
+static double transfer(State &s, const std::string &from, const std::string &to, double amount, const char *why) {
   Economy &e = s.eco;
   const double a = jsRound(amount);
   if (!(a > 0)) return 0;
@@ -20,6 +22,18 @@ double pay(State &s, const std::string &from, const std::string &to, double amou
     else if (to == "abroad" && (from == "state" || from == "build")) *e.fx -= jsRound(a * (from == "build" ? 0.35 : foreign(why)));
   }
   if (why && (from == "state" || to == "state")) e.flows[why] += to == "state" ? a : -a;
+  return a;
+}
+double pay(State &s, const std::string &from, const std::string &to, double amount, const char *why, By by) {
+  const double a = transfer(s, from, to, amount, why);
+  if (!s.houses || a == 0) return a;
+  if (isGroup(s, from)) spread(s, from, -a, by, to);
+  if (isGroup(s, to)) spread(s, to, a, by, from);
+  return a;
+}
+double pay(State &s, const std::string &from, const std::string &to, double amount, const char *why, const std::vector<double> &weight) {
+  const double a = transfer(s, from, to, amount, why);
+  if (s.houses && a != 0) spread(s, from, -a, weight);
   return a;
 }
 void make(State &s, const std::string &g, double n) { s.eco.goods.at(g) += n; s.eco.made.at(g) += n; }
@@ -37,7 +51,7 @@ void tell(State &s, const std::string &key, const std::string &text, const std::
   say(s, text, tone, std::move(id));
 }
 void like(State &s, const std::vector<std::string> &ids, double v) {
-  for (auto &g : s.groups) if (ids.empty() || std::find(ids.begin(), ids.end(), g.id) != ids.end()) g.trust = clamp(g.trust + v, 0, 100);
+  for (auto &g : s.groups) if (ids.empty() || std::find(ids.begin(), ids.end(), g.id) != ids.end()) sway(s, g, v);
 }
 std::string thousands(double v) {
   std::string t = std::to_string(static_cast<long long>(v));

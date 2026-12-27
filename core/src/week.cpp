@@ -20,7 +20,9 @@
 
 namespace commcap {
 namespace {
-constexpr double LIMIT_DEBT = -8000, WORLD_CLOTH = 6.3, BRICK = 96, STATE_WAGE = 48;
+constexpr double LIMIT_DEBT = -8000, WORLD_CLOTH = 6.3, BRICK = 96, STATE_WAGE = 48, REPAIRS = 2.2, FEES = 2.4; // what a household pays each week for repairs, clinics and schools
+constexpr double LATE = 4, EVICTED = 12; // weeks of rent: when neighbours hear of it, and when the home is lost
+constexpr int BARRED = 24;                // weeks until an owner lets to such a family again
 std::vector<Group *> workers(State &s, const char *work) {
   std::vector<Group *> o;
   for (auto &g : s.groups) if (profile(g.id).is(work)) o.push_back(&g);
@@ -41,6 +43,11 @@ void share(const std::vector<Group *> &list, double jobs) {
 }
 bool striking(const State &s, const char *at) { return s.facts.strike && s.facts.strike->at == at; }
 double pays(State &s, const std::string &from, const std::string &to, double x, const char *why = nullptr) { return pay(s, from, to, std::min(s.eco.money.at(from), x), why); }
+/** What everybody has saved above a sum for each household. Unequal families together have more to spare than their average. */
+double above(const Who &w, double each) { return std::max(0.0, w.money - w.n * each); }
+
+/** The rent of one household. Owners pay none, and without a home there is none. */
+double rentDue(const State &s, const Who &w) { return w.owner() || w.h->home < 0 ? 0 : s.facts.rent.at(w.d); }
 
 /** The mill against the ships. Smaller mills cost more per piece, so losses feed on themselves. Adds to the ships of this week. */
 double cloth(State &s, double n, double ships) {
@@ -81,7 +88,13 @@ double cloth(State &s, double n, double ships) {
   const double sold = use(s, "cloth", demand);
   for (const auto &g : s.groups) mouths += eats(g);
   const double food = use(s, "food", jsRound(mouths));
-  for (const auto &g : s.groups) {
+  if (s.houses) {
+    const double part = e.money.at("state") > LIMIT_DEBT ? f.rule("bread") / 100 * f.part : 0;
+    // Bread and the home come first. Whoever is short buys fewer clothes.
+    collect(s, "shop", [&](const Who &w) { return std::min(sold * (w.n / n) * f.priceCloth, std::max(0.0, w.money - rentDue(s, w) - food * w.eats / mouths * f.priceFood * (1 - part) - REPAIRS - FEES)); });
+    pay(s, "state", "shop", food * f.priceFood * part, "Bread support");
+    collect(s, "shop", [&](const Who &w) { return food * w.eats / mouths * f.priceFood * (1 - part); });
+  } else for (const auto &g : s.groups) {
     pays(s, g.id, "shop", sold * (g.n / n) * f.priceCloth);
     const double bill = ((food * eats(g)) / mouths) * f.priceFood, help = e.money.at("state") > LIMIT_DEBT ? ((bill * f.rule("bread")) / 100) * f.part : 0;
     if (help != 0) pay(s, "state", "shop", help, "Bread support");
@@ -117,8 +130,8 @@ double food(State &s, double n) {
   if (e.goods.at("food") > 2200) use(s, "food", e.goods.at("food") - 2200); // spoils
   f.priceFood += (8 * (cheap ? 1 - eased * 0.5 : 1) + (e.goods.at("food") < 300 ? 5 : 0) + (dry ? (cheap ? 2 : 5) : 0) + 8 * (markup(s) - 1 + (tariff - 10) * 0.005) - f.priceFood) * 0.1;
   pays(s, "shop", "farm", harvest * 6.2 * f.priceOwnFood);
-  wages(s, "farm", farmers, farmers.n - farmers.out - farmers.moved, 44);
-  if (e.money.at("farm") > 5000) pay(s, "farm", "baraka", e.money.at("farm") - 5000);
+  wages(s, "farm", farmers, farmers.n - farmers.out - farmers.moved, 44, By::Own);
+  if (e.money.at("farm") > 5000) pay(s, "farm", "baraka", e.money.at("farm") - 5000, nullptr, By::Own);
   return ships;
 }
 /** Without the bridge only the ferry carries bricks, so half the kiln stands still */
@@ -133,16 +146,43 @@ double bricks(State &s) {
   pay(s, "abroad", "kiln", spare * BRICK);
   return spare;
 }
+/** Every household pays for its own home. Whoever cannot falls behind, and after twelve unpaid weeks it loses the home. */
+void rents(State &s) {
+  const auto due = [&](const Who &w) { return rentDue(s, w); };
+  const auto bill = [&](const Who &w) { const double x = due(w); return x + std::min(w.h->owes, x * 0.5); }; // old debts are paid back slowly
+  std::vector<double> had;
+  for (const auto &h : s.houses->list) had.push_back(std::min(bill(whoIs(s, h)), h.savings));
+  collect(s, "owners", bill);
+  int late = 0, lost = 0;
+  std::string who;
+  for (size_t i = 0; i < had.size(); i++) {
+    Household &h = s.houses->list[i];
+    if (h.barred) h.barred--;
+    const double x = due(whoIs(s, h));
+    h.owes = x == 0 ? 0 : fine(std::max(0.0, h.owes + x - had[i]));
+    if (x == 0 || h.owes <= x * LATE) continue;
+    if (h.owes > x * EVICTED) {
+      h.home = -1, h.owes = 0, h.barred = BARRED;
+      lost++;
+      who = h.group;
+    } else late++;
+  }
+  if (late) tell(s, "late", (late == 1 ? std::string("One family is") : std::to_string(late) + " families are") + " behind with the rent and may lose their home within two months. Jobless pay, pensions or cheaper bread would help them.", "bad", {}, 24);
+  if (lost) tell(s, "evicted", (lost == 1 ? std::string("A family has") : std::to_string(lost) + " families have") + " lost their home, because they could not pay the rent.", "bad", who, 8);
+}
 /** Where homes are short, rents climb, and owners build cottages if there is timber */
 void housing(State &s) {
   Economy &e = s.eco;
+  if (s.houses) rents(s);
   for (const std::string d : {"harbour", "old", "quarry"}) {
     double here = 0;
-    for (const auto &g : s.groups) if (d == profile(g.id).home) here += g.n;
+    if (s.houses) for (const auto &h : s.houses->list) here += d == district(s, h);
+    else for (const auto &g : s.groups) if (d == profile(g.id).home) here += g.n;
+    here = std::max(here, 1.0);
     const double lacking = std::max(0.0, here - homes(s, d)) / here;
     double &rent = s.facts.rent.at(d);
     rent += (8 * (1 + std::min(1.1, lacking * 3)) * (1 + std::max(0.0, e.bank->land - 1) * 0.26) - rent) * 0.03;
-    for (const auto &g : s.groups) if (d == profile(g.id).home && g.id != "yara") pays(s, g.id, "owners", g.n * rent);
+    if (!s.houses) for (const auto &g : s.groups) if (d == profile(g.id).home && g.id != "yara") pays(s, g.id, "owners", g.n * rent);
     const auto mine = [&](const Lot &l) { return l.kind == "cottage" && l.d == d; };
     const auto lot = std::find_if(s.lots.begin(), s.lots.end(), [&](const Lot &l) { return mine(l) && !l.on; });
     if (!(lacking > 0.02) || lot == s.lots.end() || std::any_of(s.lots.begin(), s.lots.end(), [&](const Lot &l) { return mine(l) && l.rise.value_or(0); })) continue;
@@ -173,17 +213,23 @@ void jobs(State &s, double ships) {
   share(workers(s, "kiln"), s.kilnJobs);
   s.portJobs += clamp(clamp(std::floor((e.money.at("port") - 3000) / 46 + 6), 20, 70) - s.portJobs, -2, 1);
   share(workers(s, "port"), std::min(s.portJobs, 44.0));
-  for (const auto &g : s.groups) pays(s, g.id, "build", g.n * 2.2); // repairs at home
+  collect(s, "build", [](const Who &w) { return w.n * REPAIRS; }); // repairs at home
   works(s);
   share(workers(s, "build"), e.buildJobs);
-  for (const char *w : {"mill", "kiln", "port", "build"}) for (const Group *g : workers(s, w)) if (!striking(s, w)) wages(s, w, *g, g->n - g->out - g->moved, f.wage.at(w));
+  for (const char *w : {"mill", "kiln", "port", "build"}) {
+    if (striking(s, w)) continue;
+    const auto crew = workers(s, w);
+    double due = 0;
+    for (const Group *g : crew) due += (g->n - g->out - g->moved) * f.wage.at(w);
+    const double part = s.houses && due > 0 ? std::min(1.0, std::max(0.0, e.money.at(w)) / due) : 1; // a short purse is shared fairly among households
+    for (const Group *g : crew) wages(s, w, *g, (g->n - g->out - g->moved) * part, f.wage.at(w), By::Own);
+  }
   const Group &shop = s.group("ines");
-  wages(s, "shop", shop, shop.n - shop.moved - shop.out, 44);
+  wages(s, "shop", shop, shop.n - shop.moved - shop.out, 44, By::Own);
   // Families pay part of clinics and schools, the town the rest. Near the debt limit it pays a smaller share week by week. It never jumps.
   const double paid = f.part += (clamp(1 + (e.money.at("state") + 5000) / 6000, 0.4, 1) - f.part) * 0.3;
   f.broke = paid < 0.97;
-  double fees = 0;
-  for (const auto &g : s.groups) fees += pays(s, g.id, "shop", g.n * 2.4);
+  const double fees = collect(s, "shop", [](const Who &w) { return w.n * FEES; });
   for (const Group *g : workers(s, "state")) {
     const double w = g->n * STATE_WAGE * (1 - f.rule("tax") / 100), part = std::min({e.money.at("shop"), fees / 2, w});
     pay(s, "shop", g->id, part);
@@ -208,11 +254,11 @@ void newTrades(State &s) {
     g.serv = static_cast<int>(std::min<double>(g.moved - g.firm.value_or(0), std::floor(e.servJobs) - e.servHands));
     if (*g.serv <= 0) continue;
     e.servHands += *g.serv;
-    wages(s, "service", g, *g.serv, 42);
+    wages(s, "service", g, *g.serv, 42, By::Service);
   }
   for (const auto &g : s.groups) {
     const int rest = g.moved - g.firm.value_or(0) - *g.serv;
-    if (rest > 0) wages(s, e.money.at("port") > 6000 ? "port" : e.money.at("shop") > 5000 ? "shop" : "build", g, rest, 44);
+    if (rest > 0) wages(s, e.money.at("port") > 6000 ? "port" : e.money.at("shop") > 5000 ? "shop" : "build", g, rest, 44, By::Other);
   }
   int want = 0, moved = 0;
   bool open = false;
@@ -230,9 +276,10 @@ void newTrades(State &s) {
     g.moved--;
     g.out++;
   }
-  for (const auto &g : s.groups) if (g.out) pay(s, "state", g.id, ((g.out * income(s, g) * s.facts.rule("dole")) / 100) * s.facts.part, "Jobless pay");
+  for (const auto &g : s.groups) if (g.out) pay(s, "state", g.id, ((g.out * income(s, whoIs(s, g)) * s.facts.rule("dole")) / 100) * s.facts.part, "Jobless pay", By::Idle);
   // Savings above ten weeks are spent on imported extras, a little each week
-  for (const auto &g : s.groups) {
+  if (s.houses) for (const char *to : {"shop", "abroad"}) collect(s, to, [](const Who &w) { return above(w, 420) * 0.05; });
+  else for (const auto &g : s.groups) {
     const double x = e.money.at(g.id) - g.n * 420;
     if (x <= 0) continue;
     pay(s, g.id, "shop", x * 0.05);
@@ -264,7 +311,7 @@ void upkeep(State &s, double n) {
   if (e.money.at("state") < 0) pay(s, "state", "abroad", (-e.money.at("state") * 0.2) / YEAR, "Interest"); // the overdraft costs 20% a year
   // A tax on fortunes is shared out among everybody else
   if (const double rate = f.rule("wealth"); rate != 0) {
-    const double x = pay(s, "yara", "state", (std::max(0.0, e.money.at("yara") - 8000) * rate) / 100 / 24, "Tax on fortunes");
+    const double x = pay(s, "yara", "state", (std::max(0.0, e.money.at("yara") - 8000) * rate) / 100 / 24, "Tax on fortunes", By::Savings);
     if (x != 0) for (const auto &g : s.groups) if (g.id != "yara") pay(s, "state", g.id, (x * 0.9 * g.n) / n, "Shared out");
   }
 }
@@ -362,16 +409,26 @@ double carWear(State &s) {
 }
 void peopleWeek(State &s) {
   // Trust follows life slowly, and falls faster than it rises. Hopes rise during the first term.
+  follow(s); // whoever lost or found work this week feels it now
   measure(s);
-  for (auto &g : s.groups) {
-    const double want = clamp(*g.mood * 1.45 - 35 - (s.plan() ? 27 : 22) * std::min(1.0, static_cast<double>(s.week) / TERM), 0, 100);
-    g.trust = clamp(g.trust + (want - g.trust) * (want < g.trust ? 0.034 : 0.026), 0, 100);
-  }
+  const auto after = [&](double trust, double mood) {
+    const double want = clamp(mood * 1.45 - 35 - (s.plan() ? 27 : 22) * std::min(1.0, static_cast<double>(s.week) / TERM), 0, 100);
+    return clamp(trust + (want - trust) * (want < trust ? 0.034 : 0.026), 0, 100);
+  };
+  if (s.houses) for (auto &h : s.houses->list) h.trust = fine(after(h.trust, h.mood));
+  else for (auto &g : s.groups) g.trust = after(g.trust, *g.mood);
+  average(s);
   if (s.week % 8 == 0) {
     Group *sad = nullptr;
     for (auto &g : s.groups) if (g.trust < 24 && g.n > 14 && g.out && (!sad || g.trust < sad->trust)) sad = &g;
+    Household *who = nullptr; // with households, the one that has suffered most
+    if (s.houses) {
+      for (auto &h : s.houses->list) if (h.trust < 24 && !h.speaks && (h.job == Job::Idle || h.home < 0) && s.group(h.group).n > 14 && (!who || h.trust < who->trust)) who = &h;
+      sad = who ? &s.group(who->group) : nullptr;
+    }
     if (sad) {
-      sad->out--;
+      if (who) who->leaves = true;
+      if (!who || who->job == Job::Idle) sad->out--;
       leave(s, *sad);
       tell(s, "leave" + sad->id, "Families like " + fullName(sad->id) + "'s are starting to leave.", "bad", sad->id, 96);
     }

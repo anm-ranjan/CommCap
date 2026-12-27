@@ -23,7 +23,7 @@ double give(State &s, Loan &l, double a) {
     for (const auto &g : s.groups) rich += s.eco.money.at(g.id);
     for (const auto &g : s.groups) {
       const double has = s.eco.money.at(g.id);
-      got += pay(s, g.id, "state", std::min(has, (a * has) / std::max(1.0, rich)), "Loans");
+      got += pay(s, g.id, "state", std::min(has, (a * has) / std::max(1.0, rich)), "Loans", By::Savings);
     }
   } else got = pay(s, "abroad", "state", a, "Loans");
   l.left += got;

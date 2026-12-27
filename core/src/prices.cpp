@@ -185,10 +185,10 @@ void develop(State &s) {
 double homeMarket(State &s) {
   Economy &e = s.eco;
   double purse = 0, stands = 0, ships = 0;
-  for (const auto &g : s.groups) purse += pay(s, g.id, "shop", std::min(std::max(0.0, e.money.at(g.id) - g.n * 150) * 0.012, g.n * 3.2));
+  purse = collect(s, "shop", [](const Who &w) { return std::min(std::max(0.0, w.money - w.n * 150) * 0.012, w.n * 3.2); });
   e.home["own"] = e.home["foreign"] = 0;
   // Richer and better schooled families spend less of it on fish, and more on furniture and motors
-  for (const auto &g : s.groups) stands += standing(s, g) * g.n;
+  for (const auto &w : everybody(s)) stands += standing(s, w) * w.n;
   const double up = clamp((stands / population(s) - 0.55) / 0.7, 0, 1);
   ships += sellHome(s, "fish", purse * (0.45 - 0.2 * up));
   ships += sellHome(s, "furniture", purse * (0.35 + 0.05 * up));

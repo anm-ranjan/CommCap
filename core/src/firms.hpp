@@ -2,6 +2,7 @@
 // The reasons on the screen are the parts of the sum, never written separately. From js/firms.js and js/rules.js.
 #pragma once
 #include "state.hpp"
+#include "who.hpp"
 
 namespace commcap {
 struct Industry {
@@ -37,5 +38,5 @@ double spare(const State &, const std::string &good);
 void millConfidence(State &);
 double industry(State &); // returns the ships it brings
 /** Pays what the employer can afford. The tax goes to the town. */
-bool wages(State &, const std::string &from, const Group &, double hands, double wage, const char *why = nullptr);
+bool wages(State &, const std::string &from, const Group &, double hands, double wage, By by, const char *why = nullptr);
 } // namespace commcap

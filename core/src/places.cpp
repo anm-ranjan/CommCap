@@ -174,16 +174,16 @@ private:
   std::map<int, Room> lots;
   std::map<std::string, int> camps;
 };
-void assignHomes(State &s) {
+void assignHomes(State &s, bool moving) {
   Housing homes(s);
   auto &list = s.houses->list;
   // Whoever has waited longest chooses first
   for (auto &h : list) {
     if (h.home >= 0) continue;
-    if (homes.free() > 0) homes.take(h, homes.best(h).first);
+    if (homes.free() > 0 && !h.barred) homes.take(h, homes.best(h).first);
     else if (h.camp.empty()) homes.shelter(h);
   }
-  if (s.week % 4 || homes.free() <= 0) return;
+  if (!moving || s.week % 4 || homes.free() <= 0) return;
   std::vector<std::pair<double, Household *>> far;
   for (auto &h : list) if (h.home >= 0 && h.at >= 0 && h.work != "build") if (const double x = homes.cost(h); x > WORTH) far.emplace_back(x, &h);
   std::stable_sort(far.begin(), far.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
@@ -215,20 +215,21 @@ void findPlaces(State &s) {
   if (!s.houses || !s.map) return;
   assignWork(s);
   assignBuildings(s);
-  assignHomes(s);
+  assignHomes(s, true);
 }
+void findHomes(State &s) { if (s.houses && s.map) assignHomes(s, false); }
 std::vector<std::string> misplaced(const State &s) {
   std::vector<std::string> out;
   if (!s.houses || !s.map) return out;
   std::map<int, int> living;
   std::map<std::string, int> tents, crew;
-  int none = 0;
+  int none = 0, alone = 0; // alone: no owner lets to them, but tents stand open to everybody
   const auto who = [](const Household &h) { return "household " + std::to_string(h.id) + " (" + h.group + ") "; };
   for (const auto &h : s.houses->list) {
     if (h.home >= 0) living[h.home]++;
     if (h.home >= 0 && !h.camp.empty()) out.push_back(who(h) + "has two homes");
     if (!h.camp.empty()) tents[h.camp]++;
-    if (h.home < 0 && h.camp.empty()) none++;
+    if (h.home < 0 && h.camp.empty()) h.barred ? alone++ : none++;
     if (!h.work.empty()) crew[h.work]++;
     const auto lots = buildings(s, h.work);
     if (h.at >= 0 ? std::find(lots.begin(), lots.end(), h.at) == lots.end() : !lots.empty()) out.push_back(who(h) + "has no place at " + h.work);
@@ -236,6 +237,7 @@ std::vector<std::string> misplaced(const State &s) {
   int empty = 0, spare = 0;
   for (const auto &l : s.lots) { empty += std::max(0, beds(l) - living[l.id]); if (living[l.id] > beds(l)) out.push_back("lot " + std::to_string(l.id) + " is too full"); }
   for (const std::string d : DISTRICTS) { const int most = campHere(s, d) ? CAMP : 0; spare += std::max(0, most - tents[d]); if (tents[d] > most) out.push_back("too many tents in " + d); }
+  if (alone && spare) out.push_back(std::to_string(alone) + " evicted households have no tent, and " + std::to_string(spare) + " are free");
   if (none && empty + spare) out.push_back(std::to_string(none) + " households have no home, and " + std::to_string(empty + spare) + " places are free");
   for (const auto &c : crews(s)) if (crew[c.first] != c.second) out.push_back(c.first + " has " + std::to_string(crew[c.first]) + " people instead of " + whole(c.second));
   if (!s.plan()) for (const auto &f : s.firms) if (crew[f.k] > f.hands) out.push_back(f.k + " has more people than places");

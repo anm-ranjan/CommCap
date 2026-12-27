@@ -17,6 +17,10 @@ struct Remedy {
 };
 /** The best remedies for one group, what can be done now first. only: for one need. */
 std::vector<Remedy> remedies(State &, const Group &, const std::string &only = "");
+/** The same for one household */
+std::vector<Remedy> remedies(State &, const Household &, const std::string &only = "");
 /** How much a finished project would lift the mood of a group, in whole points */
+/** The same for every group at once, and not rounded */
+std::vector<double> lifts(State &, const Plan &, const std::string &district);
 double previewGain(State &, const Group &, const Plan &, const std::string &district);
 } // namespace commcap

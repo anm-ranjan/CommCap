@@ -144,7 +144,16 @@ double workWeek(State &s, Firm &f) {
     const double u = use(s, "timber", std::max(0.0, std::min(e.goods.at("timber") - 36, std::ceil(f.hands * x.timber))));
     pay(s, f.k, "state", std::min(cash, u * 70), "Timber sold");
   }
-  for (size_t i = 0; i < s.groups.size(); i++) if (hired[i]) wages(s, f.k, s.groups[i], hired[i], x.wage);
+  // With households, the wage goes to those who really work here
+  std::vector<double> crew(hired.begin(), hired.end());
+  if (s.houses) {
+    std::vector<double> here(s.groups.size(), 0);
+    double all = 0;
+    for (const auto &h : s.houses->list) if (h.job == Job::Factory && h.work == f.k) for (size_t i = 0; i < here.size(); i++) if (s.groups[i].id == h.group) here[i]++, all++;
+    if (all > 0) for (size_t i = 0; i < here.size(); i++) crew[i] = f.hands * here[i] / all;
+  }
+  const double due = f.hands * x.wage, part = s.houses && due > 0 ? std::min(1.0, std::max(0.0, cash) / due) : 1; // a short purse is shared fairly
+  for (size_t i = 0; i < s.groups.size(); i++) if (crew[i] != 0) wages(s, f.k, s.groups[i], crew[i] * part, x.wage, By::Factory);
   const double ships = jsRound(f.hands / 2.0);
   if (f.k == "engines" && s.week % 12 == 0 && f.hands > 8 && e.goods.at("machines") < 8 && e.money.at("state") > 2000) {
     make(s, "machines", 1);
@@ -337,9 +346,9 @@ void millConfidence(State &s) {
   }
   if (*m.mood < WARN) tell(s, "worrymill", "The owners of the mill are worried. " + because(list), "bad", "yara", 96);
 }
-bool wages(State &s, const std::string &from, const Group &g, double hands, double wage, const char *why) {
+bool wages(State &s, const std::string &from, const Group &g, double hands, double wage, By by, const char *why) {
   const double w = hands * wage, a = from == "state" ? w : std::min(w, std::max(0.0, s.eco.money.at(from))), t = jsRound(a * (s.facts.rule("tax") / 100));
-  pay(s, from, g.id, a - t, why);
+  pay(s, from, g.id, a - t, why, by);
   if (from != "state") pay(s, from, "state", t, "Income tax");
   return a == w;
 }

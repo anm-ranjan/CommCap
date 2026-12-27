@@ -140,7 +140,7 @@ struct State {
   bool plan() const { return side == "plan"; }
   Group &group(const std::string &id) { for (auto &g : groups) if (g.id == id) return g; throw std::runtime_error("unknown group: " + id); }
   const Group &group(const std::string &id) const { return const_cast<State *>(this)->group(id); }
-  Lot *lot(int id) { for (auto &l : lots) if (l.id == id) return &l; return nullptr; }
+  Lot *lot(int id) { if (id >= 0 && id < static_cast<int>(lots.size()) && lots[id].id == id) return &lots[id]; for (auto &l : lots) if (l.id == id) return &l; return nullptr; }
   const Lot *lot(int id) const { return const_cast<State *>(this)->lot(id); }
   static State read(Json);
   Json write() const;

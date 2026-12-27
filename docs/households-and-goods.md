@@ -1,6 +1,6 @@
 # Households and goods as data
 
-The design for stage 4, approved by Tommie on 27 December 2026. Steps 1 to 3 of the order of work are built in C++, and step 4 is next. Numbers marked "today" come from the game. All others are first guesses.
+The design for stage 4, approved by Tommie on 27 December 2026. Steps 1 to 4 of the order of work are built in C++, and step 5 is next. Numbers marked "today" come from the game. All others are first guesses.
 
 ## What changes for the player
 
@@ -74,9 +74,20 @@ This only holds if totals for the whole town are counted once a week. Today ever
 1. Move the rest of what stays to C++: politics and the opponent, the bank, prices, decisions. **Done.**
 2. Split the groups into households. Test: all totals match the groups they came from. **Done.**
 3. Give each household a home, a job and a way to work. **Done.**
-4. Calculate needs for each household, and let the vote follow.
+4. Calculate needs for each household, and let the vote follow. **Done.** How many people work in each trade is still decided for the twelve groups.
 5. Move goods and firms into tables, with stocks in real places.
 6. Connect the screens. **This is the next version you can play.**
+
+## How a household lives since step 4
+
+Tommie agreed on 27 December to the 12 and 24 weeks for losing a home, and to the small worth of the tram (0.1 to 0.5 points of mood) while the town is small. The other numbers are Claude's guesses.
+
+- **Purse:** everybody gets their own wage and pays their own bills. Bread and rent come first, clothes last.
+- **Losing a home,** capitalist side: a family that cannot pay falls behind. After 4 unpaid weeks the news warns the player, after 12 the home is lost, and for 24 weeks no owner lets to it. Emergency homes stay open to it.
+- **Ways:** 3 minutes cost nothing. Each further minute costs 3 points of the need "getting around" for the way to work, 2 for the school and the clinic, 1.5 for the park.
+- **Unfair fortunes** are felt from a gap of 0.15. The old limit of 0.3 was never reached.
+- **Families without children** care less about schools (40%).
+- **The vote** counts households one by one. What a group feels is the average of its households.
 
 ## Decided by Tommie on 27 December
 

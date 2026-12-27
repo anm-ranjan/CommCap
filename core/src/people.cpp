@@ -74,8 +74,7 @@ namespace {
 bool working(const Group &g) { return !profile(g.id).is("pension") && !profile(g.id).owner(); }
 double filled(const Group &g) { return static_cast<double>(g.n) / profile(g.id).start; }
 /** How ready a group is to have children. 1 is usual. */
-double wish(State &s, const Group &g) {
-  const Feelings f = needs(s, g);
+double wish(const Group &g, const Feelings &f) {
   return clamp(0.3 + (f.list[Home].value * 0.4 + f.list[Cost].value * 0.3 + g.trust * 0.45) / 100, 0.3, 1.5);
 }
 } // namespace
@@ -92,10 +91,12 @@ void families(State &s) {
   Folk &f = s.folk;
   Group &old = s.group("tomas");
   const double part = 8.0 / YEAR;
-  for (auto &g : s.groups) {
+  const auto all = allNeeds(s, false);
+  for (size_t i = 0; i < all.size(); i++) {
+    Group &g = s.groups[i];
     if (&g == &old) continue;
     double &born = d.born[g.id];
-    born += g.n * 0.03 * part * wish(s, g);
+    born += g.n * 0.03 * part * wish(g, all[i]);
     for (; born >= 1; born--) g.kids[0]++, f.born++;
   }
   // Grown children found a household of their own once there is a home and a job. If they wait too long, they leave town.
@@ -118,9 +119,9 @@ void families(State &s) {
     tell(s, "youngleave", "Grown children are leaving town. They found no home or no work here.", "bad", {}, 72);
   }
   std::vector<Group *> hands;
-  double all = 0;
-  for (auto &g : s.groups) if (working(g) && g.n > 14 && g.n - g.moved > 1) hands.push_back(&g), all += g.n;
-  d.retire += all / 125 * part;
+  double workers = 0;
+  for (auto &g : s.groups) if (working(g) && g.n > 14 && g.n - g.moved > 1) hands.push_back(&g), workers += g.n;
+  d.retire += workers / 125 * part;
   while (d.retire >= 1) {
     d.retire--;
     Group *most = nullptr;
@@ -131,7 +132,7 @@ void families(State &s) {
     old.n++;
   }
   // Good health care means longer lives, and more pensions
-  d.old += old.n / (12 + 0.08 * needs(s, old).list[Health].value) * part;
+  d.old += old.n / (12 + 0.08 * needs(s, old, false).list[Health].value) * part;
   while (d.old >= 1) {
     d.old--;
     if (old.n < 10) break;

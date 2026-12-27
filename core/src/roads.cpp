@@ -5,8 +5,8 @@
 
 namespace commcap {
 namespace {
-constexpr double WALK = 25, TRAM = 75;     // steps in a minute
-constexpr double STOP = 3;                 // minutes to wait for a tram
+constexpr double WALK = 25, TRAM = 100;    // steps in a minute
+constexpr double STOP = 1;                 // minutes to wait for a tram, which comes often
 constexpr double FERRY = 20, FERRIES = 10; // minutes at the river with one ferry, and with two
 }
 

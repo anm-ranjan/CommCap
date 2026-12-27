@@ -12,13 +12,12 @@ namespace {
 constexpr double CHEST = 0.08, TEA = 22; // chests a household drinks in a week, and what the shops pay for one
 constexpr double POWER = 260;            // households one power station can serve
 double ramp(double x, double a, double b) { return clamp((x - a) / (b - a), 0, 1); }
-double net(const State &s, const Group &g) { return income(s, g) * (1 - (s.plan() ? 0 : s.facts.rule("tax") / 100)); }
-double saved(const State &s, const Group &g) { return s.eco.money.at(g.id); }
-/** The standard of living a group is heading for */
-double goal(const State &s, const Group &g) {
-  const Profile &p = profile(g.id);
+double net(const State &s, const Who &w) { return income(s, w) * (1 - (s.plan() ? 0 : s.facts.rule("tax") / 100)); }
+/** The standard of living people are heading for */
+double goal(const State &s, const Who &g) {
+  const Profile &p = *g.p;
   return 0.3 * clamp(net(s, g) / 40, 0, 1.3) + 0.35 * basic(s) + 0.6 * clamp(s.learn.adults.high / population(s), 0, 0.3) +
-         0.15 * clamp(saved(s, g) / g.n / 300, 0, 1) + ((s.plan() ? 0.018 : 0.025) * s.week) / YEAR + p.born;
+         0.15 * clamp(g.money / g.n / 300, 0, 1) + ((s.plan() ? 0.018 : 0.025) * s.week) / YEAR + p.born;
 }
 bool works(const State &s, const char *k) {
   for (const auto &f : s.firms) if (f.k == k && f.hands > 0) return true;
@@ -40,15 +39,15 @@ double goodsPrice(const State &s, Want k) {
   return works(s, k == Cars ? "engines" : "appliances") ? std::min(sea, 0.5 * sea + 0.49) : sea;
 }
 /** Crowns a household can spend each week on more than it needs */
-double spareCash(const State &s, const Group &g) {
+double spareCash(const State &s, const Who &g) {
   const Facts &f = s.facts;
-  const Profile &p = profile(g.id);
+  const Profile &p = *g.p;
   const bool plan = s.plan();
-  const double idle = plan ? 0 : static_cast<double>(g.out) / g.n, has = net(s, g), rent = p.owner() ? 0 : plan ? f.rule("rentPrice") : f.rent.at(p.home),
-               food = ((plan ? f.rule("foodPrice") : f.priceFood) * eats(g) * (1 - (plan ? 0 : f.rule("bread") / 100))) / g.n,
+  const double idle = plan ? 0 : g.out / g.n, has = net(s, g), rent = p.owner() ? 0 : plan ? f.rule("rentPrice") : f.rent.at(g.d),
+               food = ((plan ? f.rule("foodPrice") : f.priceFood) * g.eats * (1 - (plan ? 0 : f.rule("bread") / 100))) / g.n,
                cloth = (plan ? f.rule("clothPrice") : f.priceCloth) * 0.9;
   return std::max(0.0, has * (1 - idle) + ((income(s, g) * f.rule("dole")) / 100) * idle - rent - food - cloth - 4.5) * 0.6 +
-         std::max(0.0, saved(s, g) / g.n - 60) * 0.025;
+         std::max(0.0, g.money / g.n - 60) * 0.025;
 }
 } // namespace
 
@@ -57,13 +56,14 @@ const std::array<WantRow, WANTS> LADDER = {{
     {"appliances", "nopower", "nowares", "dearwares", 0.76, 1, 0.4, 2.6},
     {"cars", "nostreets", "nowares", "dearwares", 1, 1.3, 0.4, 4.4},
 }};
-double standing(const State &s, const Group &g) {
-  const auto i = s.facts.standing.find(g.id);
+double standing(const State &s, const Who &g) {
+  if (g.h) return g.h->level;
+  const auto i = s.facts.standing.find(g.p->id);
   return i == s.facts.standing.end() ? goal(s, g) : i->second;
 }
 double markup(const State &s) { return 1 + std::max(0.0, s.eco.mono - 0.2) * 0.43; }
 
-Wishes wishes(const State &s, const Group &g) {
+Wishes wishes(const State &s, const Who &g) {
   const double x = standing(s, g);
   Wishes o{};
   for (int k = 0; k < WANTS; k++) o[k] = ramp(x, LADDER[k].from, LADDER[k].to);
@@ -72,13 +72,13 @@ Wishes wishes(const State &s, const Group &g) {
 }
 Wishes wanting(const State &s) {
   Wishes o{};
-  for (const auto &g : s.groups) {
+  for (const auto &g : everybody(s)) {
     const Wishes w = wishes(s, g);
     for (int k = 0; k < WANTS; k++) o[k] += w[k] * g.n;
   }
   return o;
 }
-std::array<Supply, WANTS> supply(const State &s, const Group &g, const Wishes &all, const Wishes &now) {
+std::array<Supply, WANTS> supply(const State &s, const Who &g, const Wishes &all, const Wishes &now) {
   const Facts &f = s.facts;
   const bool plan = s.plan();
   const Wishes w = wishes(s, g);
@@ -95,7 +95,7 @@ std::array<Supply, WANTS> supply(const State &s, const Group &g, const Wishes &a
   }
   return o;
 }
-double weight(const State &s, const Group &g) {
+double weight(const State &s, const Who &g) {
   const Wishes w = wishes(s, g);
   double t = 0;
   for (int k = 0; k < WANTS; k++) t += LADDER[k].weight * w[k];
@@ -104,7 +104,7 @@ double weight(const State &s, const Group &g) {
 double driving(const State &s) {
   const Wishes all = wanting(s);
   double t = 0;
-  for (const auto &g : s.groups) {
+  for (const auto &g : everybody(s)) {
     const Supply c = supply(s, g, all)[Cars];
     t += g.n * c.want * c.has;
   }
@@ -127,10 +127,10 @@ double wares(State &s, const Wishes &all) {
   f.leaf += (std::min(1.0, tea / std::max(4.0, all[Tea] * CHEST)) - f.leaf) * 0.15;
   const double shipped = std::min(1.0, (f.rule("treats") / 25) * f.ship), chests = use(s, "tea", std::min(tea, jsRound(all[Tea] * CHEST * (1 - shipped))));
   if (tea > 1200) use(s, "tea", tea - 1200); // it loses its taste
-  for (const auto &g : s.groups) {
+  collect(s, "state", [&](const Who &g) {
     const double x = can * 2.4 * (g.n / n) + chests * TEA * 1.2 * (g.n / n);
-    pay(s, g.id, "state", std::min(std::max(0.0, e.money.at(g.id) - g.n * 40), x), "Goods from abroad sold");
-  }
+    return std::min(std::max(0.0, g.money - g.n * 40), x);
+  }, "Goods from abroad sold");
   // What your own factory sold at home, against what people want
   f.own += (clamp((f.sold * basePrice("appliances")) / std::max(1.0, all[Appliances] * LADDER[Appliances].cost), 0, 1) - f.own) * 0.2;
   f.sold = 0;
@@ -145,23 +145,31 @@ double wantsWeek(State &s) {
   Wishes spend{}, have{};
   double &heat = e.heat.at("tea");
   heat += (1 - heat) * 0.03;
-  for (const auto &g : s.groups) { double &x = f.standing.at(g.id); x += (goal(s, g) - x) * 0.02; }
+  if (s.houses) for (auto &h : s.houses->list) h.level = fine(h.level + (goal(s, whoIs(s, h)) - h.level) * 0.02);
+  else for (const auto &g : s.groups) { double &x = f.standing.at(g.id); x += (goal(s, whoIs(s, g)) - x) * 0.02; }
+  average(s);
   Lists list;
   const Wishes now = wanting(s);
-  for (const auto &g : s.groups) list.push_back(supply(s, g, all, now));
-  for (size_t i = 0; i < list.size(); i++)
-    for (int k = 0; k < WANTS; k++) {
-      const Group &g = s.groups[i];
-      const double x = g.n * list[i][k].want * list[i][k].has;
-      have[k] += x;
-      if (!plan) spend[k] += pay(s, g.id, "shop", std::min(e.money.at(g.id), x * list[i][k].price));
-    }
+  const auto who = everybody(s);
+  for (const auto &g : who) list.push_back(supply(s, g, all, now));
+  // Bills in the order of the list: every household pays its own, or every group
+  const auto charge = [&](const char *to, const char *why, const auto &bill) {
+    double got = 0;
+    if (!s.houses) { for (size_t i = 0; i < who.size(); i++) got += pay(s, who[i].p->id, to, std::min(e.money.at(who[i].p->id), bill(i)), why); return got; }
+    const Household *first = s.houses->list.data();
+    return collect(s, to, [&](const Who &w) { return bill(static_cast<size_t>(w.h - first)); }, why);
+  };
+  for (int k = 0; k < WANTS; k++) {
+    const auto x = [&](size_t i) { return who[i].n * list[i][k].want * list[i][k].has; };
+    for (size_t i = 0; i < list.size(); i++) have[k] += x(i);
+    if (!plan) spend[k] = charge("shop", nullptr, [&](size_t i) { return x(i) * list[i][k].price; });
+  }
   s.rest["life"]["have"] = row(have);
   s.rest["life"]["all"] = row(all);
   // Electric power: coal from abroad, and a small fee from every household that uses it
   if (f.power != 0) {
     pay(s, "state", "abroad", f.power * 90, "Coal for electric power");
-    for (size_t i = 0; i < list.size(); i++) pay(s, s.groups[i].id, "state", std::min(e.money.at(s.groups[i].id), s.groups[i].n * list[i][Appliances].want * list[i][Appliances].has * 0.4), "Electric power sold");
+    charge("state", "Electric power sold", [&](size_t i) { return who[i].n * list[i][Appliances].want * list[i][Appliances].has * 0.4; });
   }
   if (plan) return wares(s, all);
   // Tea: what a deal has brought first, and the shops order the rest themselves

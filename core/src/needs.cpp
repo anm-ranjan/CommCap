@@ -3,22 +3,35 @@
 #include "bank.hpp"
 #include "learning.hpp"
 #include "people.hpp"
+#include "firms.hpp"
+#include "places.hpp"
 #include "wants.hpp"
 #include <algorithm>
 
 namespace commcap {
+struct Town {
+  double all = 0, fresh = 0, gap = 0, service = 0;
+  struct Place { double here = 0, homes = 0, tents = 0, parks = 0; };
+  std::map<std::string, Place> at;      // each district
+  double clinicsEast = 0, clinicsAll = 0, schoolsEast = 0, schoolsAll = 0, halls = 0, smallClasses = 0, taught = 0;
+  double sick[2] = {0, 0}, pupils[2] = {0, 0}; // whom clinics and schools serve, west and east of the river
+  Wishes want{};
+  std::map<std::string, double> elsewhere; // by trade: households who learned it and work in another firm
+  std::vector<int> clinics, schools, parks;
+  struct Ways { std::optional<double> clinic, school, park; };
+  std::map<int, Ways> ways;             // from each lot with a home, in minutes
+};
 namespace {
 constexpr double CAMP_HOMES = 40, PARK = 170, CLINIC = 230, SCHOOL_SIZE = 60, HALL = 260;
 
-double at(const State &s, const std::string &d) {
-  double n = 0;
-  for (const auto &g : s.groups) if (d == profile(g.id).home) n += g.n;
-  return n;
-}
 double camps(const State &s, const std::string &d) {
   const auto i = s.facts.camp.find(d);
   return i != s.facts.camp.end() && i->second > 0 ? CAMP_HOMES : 0;
 }
+/** Minutes a way may take before anybody minds, and what each further minute costs. People go to work and to school every day, to the others now and then. */
+constexpr double GAP = 0.15; // from here on fortunes seem unfair to single households. In whole campaigns the gap lies between 0.12 and 0.23.
+constexpr double NO_KIDS = 0.4; // schools matter less to those without children, but they do matter
+constexpr double EASY = 3, TO_WORK = 3, TO_SCHOOL = 2, TO_CLINIC = 2, TO_PARK = 1.5;
 double newcomers(const State &s) { return s.folk.arrived - (s.flow.h.empty() ? 0 : s.flow.h.front()); }
 /** How many had to leave the trade they knew. Newcomers never had one here. */
 double sentAway(const State &s, const std::string &work) {
@@ -31,8 +44,12 @@ double sentAway(const State &s, const std::string &work) {
 /** Collects the losses of one group. Small ones are not worth a word, and their facts are never built. */
 struct Losses {
   Feelings &out;
+  bool words = true; // false: only the sums, because nobody reads the reasons
+  std::array<double, NEEDS> sum{};
   template <class F> void operator()(Need k, const char *why, double loss, F facts) {
-    if (loss > 0.5) out.list[k].parts.push_back({why, loss, facts()});
+    if (loss <= 0.5) return;
+    if (words) out.list[k].parts.push_back({why, loss, facts()});
+    else sum[k] += loss;
   }
   void operator()(Need k, const char *why, double loss) {
     (*this)(k, why, loss, [] { return Json::object(); });
@@ -44,14 +61,48 @@ Json facts(std::initializer_list<std::pair<const char *, Json>> list) {
   return j;
 }
 
+/** Counts everything once that is the same for everybody */
+Town survey(State &s) {
+  Town t;
+  t.all = population(s), t.fresh = newcomers(s), t.want = wanting(s);
+  if (!s.plan()) t.gap = gini(s);
+  for (const std::string d : {"harbour", "old", "quarry"}) t.at[d] = {0, homes(s, d), camps(s, d), static_cast<double>(count(s, "park", d))};
+  t.clinicsEast = count(s, "clinic", "quarry"), t.clinicsAll = count(s, "clinic"), t.schoolsEast = count(s, "school", "quarry"), t.schoolsAll = count(s, "school"), t.halls = count(s, "hall");
+  t.smallClasses = care(s), t.taught = lessons(s);
+  if (!s.houses) {
+    for (const auto &g : s.groups) {
+      const std::string d = profile(g.id).home;
+      t.at[d].here += g.n, t.sick[d == "quarry"] += g.n, t.pupils[d == "quarry"] += kidsOf(g, 6, 14);
+    }
+    return t;
+  }
+  for (const auto &h : s.houses->list) {
+    const std::string d = district(s, h);
+    t.at[d].here++, t.sick[d == "quarry"]++;
+    for (const int age : h.kids) t.pupils[d == "quarry"] += age >= 6 && age < 14;
+    if (const char *own = profile(h.group).work; !h.work.empty() && h.work != own) t.elsewhere[own]++;
+  }
+  if (s.plan()) for (const auto &h : hands(s)) if (h.first == "service") t.service = h.second;
+  if (!s.map) return t;
+  for (const auto &l : s.lots) if (l.on) for (const auto &[kind, list] : {std::pair{"clinic", &t.clinics}, {"school", &t.schools}, {"park", &t.parks}}) if (l.kind == kind) list->push_back(l.id);
+  return t;
+}
+/** From one home to the nearest clinic, school and park. All families in a building share these ways. */
+const Town::Ways &waysFrom(const State &s, Town &t, int lot) {
+  const auto known = t.ways.find(lot);
+  if (known != t.ways.end()) return known->second;
+  const auto near = [&](const std::vector<int> &to) { std::optional<double> best; for (const int l : to) if (const double x = minutes(s, lot, l); !best || x < *best) best = x; return best; };
+  return t.ways[lot] = {near(t.clinics), near(t.schools), near(t.parks)};
+}
+
 /** Banks, big firms and dear land. Only the capitalist side knows these. */
-void capitalNeeds(const State &s, const Profile &p, Losses &L) {
-  if (p.owner()) {
+void capitalNeeds(const State &s, const Who &w, Losses &L) {
+  if (w.owner()) {
     if (s.eco.suit) L(Work, "suit", 18);
     return;
   }
   const Bank &bank = *s.eco.bank;
-  const bool credit = p.is("build") || p.is("shop"); // trades that live on credit
+  const bool credit = w.in("build") || w.in("shop"); // trades that live on credit
   L(Cost, "bigshop", std::max(0.0, s.eco.mono - 0.3) * 45, [&] { return facts({{"up", jsRound((markup(s) - 1) * 100)}}); });
   if (bank.bust != 0) L(Work, "bust", (12 + (credit ? 12 : 0)) * (bank.hit != 0 ? bank.hit : 1));
   L(Work, "squeeze", squeeze(s) * (credit ? 22 : 12));
@@ -60,34 +111,38 @@ void capitalNeeds(const State &s, const Profile &p, Losses &L) {
 }
 
 /** Queues, targets, flat pay and worn machines. Only the communist side knows these. */
-void planNeeds(State &s, const Group &g, const Profile &p, Losses &L, double net) {
+void planNeeds(State &s, const Who &g, const Town &town, Losses &L, double net) {
   const Facts &f = s.facts;
+  const Profile &p = *g.p;
+  const std::string work = g.h && !g.h->work.empty() && (f.target.count(g.h->work) || f.wear.find(g.h->work) != f.wear.end()) ? g.h->work : p.work; // where it was sent
   const bool owner = p.owner(), pension = p.is("pension");
   L(Health, "cold", f.cold * 75);
-  if (!owner && !pension) L(Cost, "nothing", idleCash(s) * 38 * (1 - f.rule("treats") / 160), [&] { return facts({{"save", jsRound(s.eco.money.at(g.id) / g.n)}}); });
-  if (const auto w = f.wear.find(p.work); w != f.wear.end()) L(Work, "worn", std::max(0.0, 65 - w->second) * 0.7, [&] { return facts({{"k", p.work}}); });
+  if (!owner && !pension) L(Cost, "nothing", (g.h ? clamp((g.money - 450) / 1100, 0, 1) : idleCash(s)) * 38 * (1 - f.rule("treats") / 160), [&] { return facts({{"save", jsRound(g.money / g.n)}}); });
+  if (const auto w = f.wear.find(work); w != f.wear.end()) L(Work, "worn", std::max(0.0, 65 - w->second) * 0.7, [&] { return facts({{"k", work}}); });
   if (pension) L(Work, "pension", clamp(18 + (100 - f.rule("pension")) * 0.5, 0, 60));
   else {
-    const auto i = f.target.find(p.work);
+    const auto i = f.target.find(work);
     const double target = i != f.target.end() && i->second != 0 ? i->second : 100, wage = f.rule("wage");
     L(Work, "pace", f.tired * 55 + std::max(0.0, target - 105) * 0.5, [&] { return facts({{"t", target}}); });
     L(Work, "flatpay", p.skilled ? std::max(0.0, 22 - f.rule("spread")) * 1.1 : 0);
     L(Work, "lowwage", std::max(0.0, 34 - wage) * 2.2, [&] { return facts({{"wage", wage}}); });
     if (!owner) {
       const double away = sentAway(s, p.work);
-      L(Work, "moved", std::min(24.0, away * 0.5), [&] { return facts({{"n", away}}); });
+      const auto gone = town.elsewhere.find(p.work);
+      const bool sent = g.h && !g.h->work.empty() && g.h->work != p.work && gone != town.elsewhere.end();
+      L(Work, "moved", g.h ? (sent ? 24 * std::min(1.0, away / gone->second) : 0) : std::min(24.0, away * 0.5), [&] { return facts({{"n", away}}); });
     }
   }
   if (f.broke) L(Work, "broke", 10 + (1 - f.part) * 60);
   if (!owner) {
-    double service = 0;
-    for (const auto &h : hands(s)) if (h.first == "service") service = h.second;
+    double service = town.service;
+    if (!g.h) for (const auto &h : hands(s)) if (h.first == "service") service = h.second;
     L(Rest, "noservice", std::max(0.0, 1 - service / (population(s) * 0.055)) * 16);
   }
   const double own = owner ? 0.25 : 1, food = f.rule("foodPrice"), cloth = f.rule("clothPrice"), rent = f.rule("rentPrice"), perks = f.rule("perks"); // officials have special shops
   L(Cost, "queuefood", f.queueFood * 120 * own, [&] { return facts({{"q", jsRound(f.queueFood * 100)}}); });
   L(Cost, "queuecloth", f.queueCloth * 75 * own, [&] { return facts({{"q", jsRound(f.queueCloth * 100)}}); });
-  L(Cost, "food", std::max(0.0, food * eats(g) / g.n / net - 0.2) * 210, [&] { return facts({{"price", food}, {"set", 1}}); });
+  L(Cost, "food", std::max(0.0, food * g.eats / g.n / net - 0.2) * 210, [&] { return facts({{"price", food}, {"set", 1}}); });
   if (!owner) L(Cost, "rentup", std::max(0.0, rent - 5) * 7, [&] { return facts({{"rent", rent}}); });
   L(Cost, "cloth", std::max(0.0, cloth / net - 0.24) * 170, [&] { return facts({{"price", cloth}, {"set", 1}}); });
   if (!owner) L(Faith, "perks", perks * (f.reformed("press") ? 0.42 : 0.24));
@@ -96,8 +151,8 @@ void planNeeds(State &s, const Group &g, const Profile &p, Losses &L, double net
 }
 
 /** The share of their wishes that people cannot fulfil, and what stands in the way of each */
-void wantNeeds(const State &s, const Group &g, Losses &L) {
-  const auto list = supply(s, g, wanting(s));
+void wantNeeds(const State &s, const Town &town, const Who &g, Losses &L) {
+  const auto list = supply(s, g, town.want);
   double tot = 0;
   for (int k = 0; k < WANTS; k++) tot += LADDER[k].weight * list[k].want;
   if (tot <= 0) return;
@@ -112,9 +167,9 @@ void wantNeeds(const State &s, const Group &g, Losses &L) {
     });
   }
 }
-void learnNeeds(const State &s, Losses &L) {
-  L(Learning, "crowdedclass", std::max(0.0, 1 - care(s)) * 9, [&] { return facts({{"p", s.facts.rule("primary")}}); });
-  L(Learning, "untaught", std::max(0.0, 0.6 - s.learn.known) * 65 * clamp(1.25 * (1 - lessons(s)), 0, 1), [&] { return facts({{"v", jsRound(s.learn.known * 100)}}); });
+void learnNeeds(const State &s, const Town &town, Losses &L) {
+  L(Learning, "crowdedclass", std::max(0.0, 1 - town.smallClasses) * 9, [&] { return facts({{"p", s.facts.rule("primary")}}); });
+  L(Learning, "untaught", std::max(0.0, 0.6 - s.learn.known) * 65 * clamp(1.25 * (1 - town.taught), 0, 1), [&] { return facts({{"v", jsRound(s.learn.known * 100)}}); });
   L(Learning, "nodegree", clamp((s.week - 240) * 0.016, 0, 14) * (1 - clamp(s.facts.rule("university") / 60, 0, 1)));
 }
 } // namespace
@@ -125,9 +180,11 @@ double idleCash(const State &s) {
   return clamp((t / population(s) - 450) / 1100, 0, 1);
 }
 
-double income(const State &s, const Group &g) {
-  const Profile &p = profile(g.id);
-  if (s.plan()) return s.facts.pay.at(g.id);
+double income(const State &s, const Who &w) {
+  const Profile &p = *w.p;
+  if (s.plan()) return s.facts.pay.at(p.id);
+  if (w.h && w.h->job == Job::Factory) if (const Industry *x = findIndustry(w.h->work)) return x->wage;
+  if (w.h && w.h->job != Job::Own && w.h->job != Job::Idle) return w.h->job == Job::Service ? 42 : 44;
   return p.is("pension") ? 29 * (0.4 + (0.6 * s.facts.rule("pension")) / 100) : p.owner() ? 90 : s.facts.wage.at(p.work);
 }
 
@@ -154,8 +211,8 @@ std::vector<std::pair<std::string, double>> hands(const State &s, std::vector<st
 
 double gini(const State &s) {
   std::vector<std::pair<double, double>> own;
-  for (const auto &g : s.groups)
-    own.emplace_back(g.n, 48 * income(s, g) * (1 - (static_cast<double>(g.out) / g.n) * (1 - s.facts.rule("dole") / 100)) + (2 * s.eco.money.at(g.id)) / g.n);
+  for (const auto &g : everybody(s))
+    own.emplace_back(g.n, 48 * income(s, g) * (1 - (g.out / g.n) * (1 - s.facts.rule("dole") / 100)) + (2 * g.money) / g.n);
   std::stable_sort(own.begin(), own.end(), [](const auto &a, const auto &b) { return a.second < b.second; });
   double n = 0, all = 0, below = 0, area = 0;
   for (const auto &o : own) n += o.first, all += o.first * o.second;
@@ -166,68 +223,101 @@ double gini(const State &s) {
   return clamp(1 - area / (n * all), 0, 1);
 }
 
-Feelings needs(State &s, const Group &g) {
-  Feelings out;
-  Losses L{out};
+namespace {
+/** What lies behind a way, for the sentence and for the remedies */
+void reach(const State &s, Town &town, const Who &w, Losses &L) {
   const Facts &f = s.facts;
-  const Profile &p = profile(g.id);
-  const std::string d = p.home;
+  const int home = homeLot(s, *w.h);
+  if (home < 0 || !s.map) return;
+  const Supply car = supply(s, w, town.want)[Cars];
+  const double ride = f.linked() ? 1 - 0.6 * car.want * car.has : 1; // a car helps, but it does not swim
+  const auto way = [&](const char *why, std::optional<double> m, double each) {
+    if (m) L(Reach, why, std::max(0.0, *m - EASY) * each * ride, [&] { return facts({{"min", jsRound(*m)}, {"d", w.d}, {"cut", !f.linked()}, {"tram", f.tram}}); });
+  };
+  const auto &x = waysFrom(s, town, home);
+  way("waywork", commute(s, *w.h), TO_WORK);
+  way("wayclinic", x.clinic, TO_CLINIC);
+  if (std::any_of(w.h->kids.begin(), w.h->kids.end(), [](int age) { return age >= 6 && age < 14; })) way("wayschool", x.school, TO_SCHOOL);
+  if (!w.owner()) way("waypark", x.park, TO_PARK);
+}
+/** What one household lacks at home. A home of its own, tents or nothing, and what it owes. */
+void housed(const State &s, const Who &w, Losses &L, double lacking, double living, double cap, double pays, double meal) {
+  const Household &h = *w.h;
+  const std::string d = w.d;
+  if (h.home < 0 && !h.camp.empty()) return L(Home, "tents", 70, [&] { return facts({{"d", d}, {"left", s.facts.camp.at(d)}}); });
+  if (h.home < 0 && h.barred) return L(Home, "evicted", 95, [&] { return facts({{"d", d}, {"left", h.barred}}); });
+  if (h.home < 0) return L(Home, "nohome", 90, [&] { return facts({{"d", d}, {"short", lacking}, {"cap", cap}, {"living", living}}); });
+  L(Home, s.plan() ? "list" : "crowded", std::min(60.0, (lacking / living) * 170), [&] { return facts({{"short", lacking}, {"d", d}, {"cap", cap}, {"living", living}, {"fresh", newcomers(s)}}); });
+  const double rent = s.facts.rent.at(d);
+  L(Home, "rent", std::max(0.0, rent / pays - 0.22) * 170, [&] { return facts({{"rent", rent}, {"d", d}}); });
+  // The fear of losing the home shrinks as soon as the money suffices again
+  const double left = pays - meal - s.facts.priceCloth * 0.9 - 4.6;
+  if (h.owes > 0) L(Home, "arrears", 55 * std::min(1.0, h.owes / (12 * rent)) * clamp(1 - left / rent, 0.4, 1), [&] { return facts({{"owes", jsRound(h.owes)}, {"rent", rent}}); });
+}
+
+Feelings feel(State &s, Town &town, const Who &g, bool words = true) {
+  Feelings out;
+  Losses L{out, words};
+  const Facts &f = s.facts;
+  const Profile &p = *g.p;
+  const std::string d = g.d;
   const bool east = d == "quarry", cut = !f.linked(), plan = s.plan(), owner = p.owner(), pension = p.is("pension");
-  const double all = population(s), here = at(s, d), fresh = newcomers(s);
+  const Town::Place &place = town.at.at(d);
+  const double all = town.all, here = place.here, fresh = town.fresh;
   // Grown children who wait for a home of their own count as well, two to a household
-  const double living = here + jsRound(((s.young / 2.0) * here) / all), cap = homes(s, d), lacking = std::max(0.0, living - cap),
-               net = income(s, g) * (1 - (plan ? 0 : f.rule("tax") / 100)), idle = static_cast<double>(g.out) / g.n;
-  if (!owner) {
+  const double living = here + jsRound(((s.young / 2.0) * here) / all), cap = place.homes, lacking = std::max(0.0, living - cap),
+               net = income(s, g) * (1 - (plan ? 0 : f.rule("tax") / 100)), idle = g.out / g.n,
+               meal = plan ? 0 : ((f.priceFood * g.eats) / g.n) * (1 - f.rule("bread") / 100), pays = plan ? net : net * (1 - idle) + ((income(s, g) * f.rule("dole")) / 100) * idle;
+  if (g.h && !owner) housed(s, g, L, lacking, living, cap, pays, meal);
+  else if (!owner) {
     L(Home, plan ? "list" : "crowded", std::min(75.0, (lacking / living) * 230), [&] { return facts({{"short", lacking}, {"d", d}, {"cap", cap}, {"living", living}, {"fresh", fresh}}); });
-    L(Home, "tents", (clamp(living - cap + camps(s, d), 0, camps(s, d)) / living) * 90, [&] { return facts({{"d", d}, {"left", f.camp.at(d)}}); });
+    L(Home, "tents", (clamp(living - cap + place.tents, 0, place.tents) / living) * 90, [&] { return facts({{"d", d}, {"left", f.camp.at(d)}}); });
     L(Home, "rent", std::max(0.0, f.rent.at(d) / net - 0.22) * 170, [&] { return facts({{"rent", f.rent.at(d)}, {"d", d}}); });
   }
-  if (plan) planNeeds(s, g, p, L, net);
+  if (plan) planNeeds(s, g, town, L, net);
   else {
     if (pension) L(Work, "pension", clamp(18 + (100 - f.rule("pension")) * 0.5, 0, 60));
     else if (owner) L(Work, "profit", s.eco.money.at("mill") < 9000 ? 45 : s.mill.jobs < s.mill.cap * 0.6 ? 25 : 0);
     else {
       L(Work, "idle", idle * 105 + (idle > 0.02 ? 8 : 0), [&] { return facts({{"out", g.out}, {"n", g.n}, {"at", p.work}, {"cut", cut}, {"share", s.mill.share}, {"modern", s.mill.modern}}); });
-      if (p.is("farm")) L(Work, "cheapfood", (1 - f.priceOwnFood) * 90);
+      if (g.in("farm")) L(Work, "cheapfood", (1 - f.priceOwnFood) * 90);
     }
-    if (f.broke) L(Work, "broke", (pension || p.is("state") ? 90 : 44) * (1 - f.part));
-    if (f.strike && p.is(f.strike->at.c_str())) L(Work, "strike", 40, [&] { return facts({{"left", f.strike->left}}); });
+    if (f.broke) L(Work, "broke", (pension || g.in("state") ? 90 : 44) * (1 - f.part));
+    if (f.strike && g.in(f.strike->at.c_str())) L(Work, "strike", 40, [&] { return facts({{"left", f.strike->left}}); });
     L(Work, "tax", std::max(0.0, f.rule("tax") - 16) * 1.4, [&] { return facts({{"tax", f.rule("tax")}}); });
-    const double meal = ((f.priceFood * eats(g)) / g.n) * (1 - f.rule("bread") / 100), pays = net * (1 - idle) + ((income(s, g) * f.rule("dole")) / 100) * idle;
     L(Cost, "cloth", std::max(0.0, (f.priceCloth * 0.9) / pays - 0.14) * 210, [&] { return facts({{"price", f.priceCloth}, {"tariff", f.rule("tariff")}, {"jobs", s.mill.jobs}, {"modern", s.mill.modern}}); });
     L(Cost, "food", std::max(0.0, meal / pays - 0.14) * 210, [&] { return facts({{"price", meal}}); });
-    capitalNeeds(s, p, L);
+    capitalNeeds(s, g, L);
     if (!owner) {
-      const double gap = gini(s);
+      const double gap = town.gap;
       L(Cost, "dear", std::max(0.0, f.rule("tarGoods") - 20) * 0.32, [&] { return facts({{"t", f.rule("tarGoods")}}); });
-      L(Faith, "unfair", std::max(0.0, gap - 0.3) * 110, [&] { return facts({{"gap", jsRound(gap * 100)}}); });
+      L(Faith, "unfair", std::max(0.0, gap - (g.h ? GAP : 0.3)) * 110, [&] { return facts({{"gap", jsRound(gap * 100)}}); });
     } else if (f.rule("wealth") != 0) L(Work, "wealthtax", f.rule("wealth") * 0.9, [&] { return facts({{"rate", f.rule("wealth")}}); });
   }
   // A clinic serves households, a school serves children of school age. Without a bridge each bank has only its own.
-  const int kids = kidsOf(g);
+  const int kids = g.kids;
   for (const bool clinic : {true, false}) {
-    const char *kind = clinic ? "clinic" : "school";
     const Need k = clinic ? Health : Learning;
-    const double tent = clinic && f.ward != 0 ? 1 : 0, there = count(s, kind, "quarry") + tent, west = count(s, kind) - there + 2 * tent, serves = clinic ? CLINIC : SCHOOL_SIZE;
+    const double tent = clinic && f.ward != 0 ? 1 : 0, total = clinic ? town.clinicsAll : town.schoolsAll, there = (clinic ? town.clinicsEast : town.schoolsEast) + tent, west = total - there + 2 * tent, serves = clinic ? CLINIC : SCHOOL_SIZE;
     const auto need = [&](int bank) { // -1: both, 0: west, 1: east
-      double n = 0;
-      for (const auto &h : s.groups) if (bank < 0 || (std::string(profile(h.id).home) == "quarry") == (bank == 1)) n += clinic ? h.n : kidsOf(h, 6, 14);
+      const double *who = clinic ? town.sick : town.pupils, n = bank < 0 ? who[0] + who[1] : who[bank];
       return clinic ? n : std::max(1.0, n);
     };
-    const double mine = cut ? ((east ? there : west) * serves) / need(east) : ((count(s, kind) + tent) * serves) / need(-1);
+    const double mine = cut ? ((east ? there : west) * serves) / need(east) : ((total + tent) * serves) / need(-1);
     if (cut && east && there == 0) L(k, clinic ? "noclinicfar" : "noschoolfar", f.ferry2 ? 32 : 62, [&] { return facts({{"d", d}}); });
-    else if (clinic || kids) L(k, clinic ? "noclinic" : "noschool", std::max(0.0, 1 - mine) * 90, [&] { return facts({{"d", d}, {"serve", jsRound(std::min(1.0, mine) * 100)}, {"fresh", fresh}}); });
-    if (!clinic && kids) learnNeeds(s, L);
+    else if (clinic || kids || g.h) L(k, clinic ? "noclinic" : "noschool", std::max(0.0, 1 - mine) * 90, [&] { return facts({{"d", d}, {"serve", jsRound(std::min(1.0, mine) * 100)}, {"fresh", fresh}}); });
+    if (!clinic && (kids || g.h)) learnNeeds(s, town, L);
   }
   if (f.fever != 0) L(Health, "fever", std::min(45.0, f.fever * 3));
-  if (cut) L(Reach, f.open ? "bridgeshut" : "ferry", (east ? 62 : 14) * (f.ferry2 ? 0.42 : 1), [&] { return facts({{"two", f.ferry2}}); });
+  if (g.h) reach(s, town, g, L);
+  else if (cut) L(Reach, f.open ? "bridgeshut" : "ferry", (east ? 62 : 14) * (f.ferry2 ? 0.42 : 1), [&] { return facts({{"two", f.ferry2}}); });
   else if (!f.tram) L(Reach, "far", (east ? 18 : 9) * (1 - 0.6 * f.drive));
   L(Reach, "roads", std::max(0.0, 85 - f.roads) * 1.1, [&] { return facts({{"roads", jsRound(f.roads)}}); });
   if (f.roadShut != 0) L(Reach, "roadshut", 25);
-  L(Faith, "nohall", std::max(0.0, 1 - (count(s, "hall") * HALL) / all) * 95);
-  const double green = count(s, "park", d);
+  L(Faith, "nohall", std::max(0.0, 1 - (town.halls * HALL) / all) * 95);
+  const double green = place.parks;
   L(Rest, green != 0 ? "fullpark" : "nopark", std::max(0.0, 1 - (green * PARK) / living) * 36, [&] { return facts({{"d", d}, {"living", living}, {"room", green * PARK}, {"fresh", fresh}}); });
-  wantNeeds(s, g, L);
+  wantNeeds(s, town, g, L);
   if (east && !f.clean) L(Rest, "smoke", 14);
   if (d == "harbour" && !f.clean && std::any_of(s.firms.begin(), s.firms.end(), [](const Firm &x) { return x.k == "cannery" && x.hands; })) L(Rest, "smell", 16);
 
@@ -235,10 +325,10 @@ Feelings needs(State &s, const Group &g) {
   for (int k = 0; k < NEEDS; k++) {
     NeedState &r = out.list[k];
     std::stable_sort(r.parts.begin(), r.parts.end(), [](const Reason &a, const Reason &b) { return a.loss > b.loss; });
-    double lost = 0;
+    double lost = L.sum[k];
     for (const auto &x : r.parts) lost += x.loss;
     r.value = clamp(100 - lost, 0, 100);
-    r.care = k == More ? weight(s, g) : p.care[k];
+    r.care = k == More ? weight(s, g) : k == Learning && g.h && !kids ? p.care[k] * NO_KIDS : p.care[k];
     r.pain = (100 - r.value) * r.care;
     pains += r.pain;
     cares += r.care;
@@ -247,19 +337,75 @@ Feelings needs(State &s, const Group &g) {
   out.mood = clamp(100 - (0.62 * pains) / cares - (0.36 * most) / 1.4, 0, 100);
   return out;
 }
+/** What the households of a group lack on average. The facts come from the one that feels it most. */
+Feelings together(State &s, Town &town, const std::string &group, bool words) {
+  Feelings out;
+  int n = 0;
+  for (const auto &h : s.houses->list) {
+    if (h.group != group) continue;
+    n++;
+    const Feelings f = feel(s, town, whoIs(s, h), words);
+    out.mood += f.mood;
+    for (int k = 0; k < NEEDS; k++) {
+      NeedState &r = out.list[k];
+      if (n == 1) r.value = r.care = 0;
+      r.value += f.list[k].value, r.care += f.list[k].care, r.pain += f.list[k].pain;
+      for (const auto &x : f.list[k].parts) {
+        // The same reason about the same thing. k: a good or a firm
+        const auto about = [](const Reason &y) { const Json *what = y.facts.find("k"); return what ? what->text() : std::string(); };
+        const auto at = std::find_if(r.parts.begin(), r.parts.end(), [&](const Reason &y) { return std::string_view(y.why) == x.why && about(y) == about(x); });
+        if (at == r.parts.end()) { r.parts.push_back(x), r.parts.back().hit = 1; r.parts.back().most = x.loss; continue; }
+        at->loss += x.loss, at->hit++;
+        if (x.loss > at->most) at->most = x.loss, at->facts = x.facts;
+      }
+    }
+  }
+  if (!n) return out;
+  out.mood /= n;
+  for (auto &r : out.list) {
+    r.value /= n, r.care /= n, r.pain /= n;
+    for (auto &x : r.parts) x.loss /= n;
+    r.parts.erase(std::remove_if(r.parts.begin(), r.parts.end(), [](const Reason &x) { return x.loss <= 0.5; }), r.parts.end());
+    std::stable_sort(r.parts.begin(), r.parts.end(), [](const Reason &a, const Reason &b) { return a.loss > b.loss; });
+  }
+  return out;
+}
+} // namespace
+Feelings needs(State &s, const Group &g, bool words) {
+  Town town = survey(s);
+  return s.houses ? together(s, town, g.id, words) : feel(s, town, whoIs(s, g));
+}
+std::vector<Feelings> allNeeds(State &s, bool words) {
+  Town town = survey(s);
+  std::vector<Feelings> out;
+  for (const auto &g : s.groups) out.push_back(s.houses ? together(s, town, g.id, words) : feel(s, town, whoIs(s, g)));
+  return out;
+}
+Feelings needs(State &s, const Household &h, bool words) {
+  Town town = survey(s);
+  return feel(s, town, whoIs(s, h), words);
+}
 std::vector<int> worst(const Feelings &f) {
   std::vector<int> out;
   for (int k = 0; k < NEEDS; k++) if (!f.list[k].parts.empty()) out.push_back(k);
   std::stable_sort(out.begin(), out.end(), [&](int a, int b) { return f.list[a].pain > f.list[b].pain; });
   return out;
 }
-void measure(State &s) { for (auto &g : s.groups) g.mood = needs(s, g).mood; }
+void measure(State &s) {
+  Town town = survey(s);
+  if (s.houses) for (auto &h : s.houses->list) h.mood = fine(feel(s, town, whoIs(s, h), false).mood);
+  else for (auto &g : s.groups) g.mood = feel(s, town, whoIs(s, g)).mood;
+  average(s);
+}
 
 Json Feelings::write() const {
   Json j = Json::object(), rows = Json::array();
   for (int k = 0; k < NEEDS; k++) {
     Json r = Json::object(), parts = Json::array();
-    for (const auto &x : list[k].parts) parts.items.push_back(facts({{"why", x.why}, {"loss", x.loss}, {"v", x.facts}}));
+    for (const auto &x : list[k].parts) {
+      parts.items.push_back(facts({{"why", x.why}, {"loss", x.loss}, {"v", x.facts}}));
+      if (x.hit) parts.items.back()["hit"] = x.hit;
+    }
     r["k"] = NEED_NAMES[k]; r["v"] = list[k].value; r["c"] = list[k].care; r["parts"] = std::move(parts); r["pain"] = list[k].pain;
     rows.items.push_back(std::move(r));
   }

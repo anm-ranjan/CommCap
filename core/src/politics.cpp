@@ -3,6 +3,7 @@
 #include "learning.hpp"
 #include "needs.hpp"
 #include "people.hpp"
+#include "who.hpp"
 #include <algorithm>
 
 namespace commcap {
@@ -29,7 +30,7 @@ int needOf(const std::string &k) {
   for (int i = 0; i < NEEDS; i++) if (k == NEED_NAMES[i]) return i;
   return -1;
 }
-double value(State &s, const std::string &id, int k) { return needs(s, group(s, id)).list[k].value; }
+double value(State &s, const std::string &id, int k) { return needs(s, group(s, id), false).list[k].value; }
 /** How far a need has to improve before a subject or a promise counts as dealt with */
 double goal(double v) { return clamp(v + 12, 40, 85); }
 bool same(const Subject &a, const std::string &id, const std::string &k) { return a.id == id && a.k == k; }
@@ -42,10 +43,8 @@ bool vowed(const State &s, const std::string &id) {
 Snapshot snapshot(State &s) {
   Snapshot x;
   for (const auto &g : s.groups) x.trust[g.id] = g.trust;
-  for (const auto &g : s.groups) {
-    const Feelings f = needs(s, g);
-    for (int k = 0; k < NEEDS; k++) x.v[g.id][NEED_NAMES[k]] = jsRound(f.list[k].value);
-  }
+  const auto all = allNeeds(s, false);
+  for (size_t i = 0; i < all.size(); i++) for (int k = 0; k < NEEDS; k++) x.v[s.groups[i].id][NEED_NAMES[k]] = jsRound(all[i].list[k].value);
   x.approval = approval(s);
   return x;
 }
@@ -55,8 +54,10 @@ std::optional<Focus> choose(State &s) {
   std::optional<Focus> best;
   double most = 0;
   const auto &last = s.foe.last;
-  for (const auto &g : s.groups) {
-    const Feelings f = needs(s, g);
+  const auto all = allNeeds(s);
+  for (size_t i = 0; i < all.size(); i++) {
+    const Group &g = s.groups[i];
+    const Feelings &f = all[i];
     std::vector<int> order = worst(f);
     if (order.size() > 2) order.resize(2);
     for (const int k : order) {
@@ -80,7 +81,7 @@ void campaign(State &s) {
     if (value(s, c.id, needOf(c.k)) >= goal(c.v)) {
       Group &g = group(s, c.id);
       f.pull[c.id] *= 0.4;
-      g.trust = std::min(100.0, g.trust + 2);
+      sway(s, g, 2);
       say(s, me + " has lost a subject. " + fullName(c.id) + " says you dealt with it yourself.", "good", c.id);
       f.last = c;
       f.focus.reset();
@@ -101,10 +102,12 @@ void campaign(State &s) {
     }
   }
   const double quiet = s.week < f.quiet ? 0.5 : 1;
-  for (const auto &g : s.groups) {
+  const auto all = f.focus ? allNeeds(s, false) : std::vector<Feelings>{};
+  for (size_t i = 0; i < s.groups.size(); i++) {
+    const Group &g = s.groups[i];
     double to = 0;
     if (f.focus) {
-      const double v = value(s, g.id, needOf(f.focus->k));
+      const double v = all[i].list[needOf(f.focus->k)].value;
       to = g.id == f.focus->id ? clamp((85 - v) * 0.45, 0, 22) : clamp((72 - v) * 0.28, 0, 13);
     }
     if (vowed(s, g.id)) to *= std::min(0.9, 0.4 + 0.2 * f.broken);
@@ -131,13 +134,13 @@ void promises(State &s) {
     Group &g = group(s, w.id);
     if (v >= goal(*w.v)) {
       drop(w);
-      g.trust = std::min(100.0, g.trust + 3);
+      sway(s, g, 3);
       f.pull[w.id] *= 0.5;
       f.broken = std::max(0, f.broken - 1);
       say(s, "You kept your promise. " + fullName(w.id) + " tells everybody.", "good", w.id);
     } else if (s.week >= *w.by) {
       drop(w);
-      g.trust = std::max(0.0, g.trust - 8);
+      sway(s, g, -8);
       f.pull[w.id] += 6;
       f.broken++;
       say(s, "You promised, and nothing came of it. " + fullName(w.id) + " will not forget that.", "bad", w.id);
@@ -195,7 +198,7 @@ std::optional<std::string> travel(State &s, const Action &a) {
     const auto x = std::find_if(list.begin(), list.end(), [&](const Failure &y) { return y.id == a.id && y.k == k; });
     if (x == list.end()) return "There is no failure here that you could prove.";
     f.told[a.id + a.k] = s.week;
-    g->trust = std::max(0.0, g->trust - 3);
+    sway(s, *g, -3);
     for (const auto &h : s.groups) {
       const double was = f.then.v[h.id][a.k];
       if (h.id == a.id) win(h.id, x->w);
@@ -230,7 +233,13 @@ bool asked(const State &s, const std::string &id) { return !s.eco.ask.isNull() &
 
 double share(const State &s, const Group &g) {
   const auto p = s.foe.pull.find(g.id);
-  return clamp((g.trust - (p == s.foe.pull.end() ? 0 : p->second) - 22) / 56, 0, 1);
+  const double pull = p == s.foe.pull.end() ? 0 : p->second;
+  const auto keeps = [&](double trust) { return clamp((trust - pull - 22) / 56, 0, 1); };
+  if (!s.houses) return keeps(g.trust);
+  double all = 0;
+  int n = 0;
+  for (const auto &h : s.houses->list) if (h.group == g.id) all += keeps(h.trust), n++;
+  return n ? all / n : 0;
 }
 double approval(const State &s) {
   double t = 0;
@@ -264,10 +273,12 @@ std::vector<Failure> failures(State &s) {
   const Foe &f = s.foe;
   std::vector<Failure> out;
   if (!f.power) return out;
-  for (const auto &g : s.groups) {
+  const auto all = allNeeds(s, false);
+  for (size_t i = 0; i < all.size(); i++) {
+    const Group &g = s.groups[i];
     const auto old = f.then.v.find(g.id);
     if (old == f.then.v.end()) continue;
-    const Feelings now = needs(s, g);
+    const Feelings &now = all[i];
     for (int k = 0; k < NEEDS; k++) {
       const std::string key = NEED_NAMES[k];
       const auto was = old->second.find(key), told = f.told.find(g.id + key);
@@ -334,7 +345,7 @@ void change(State &s, bool toFoe) {
   f.done = Json::array();
   f.busy = s.week;
   f.quiet = 0;
-  for (auto &g : s.groups) g.trust = g.was = g.trust + (50 - g.trust) * 0.5;
+  forgive(s);
   if (s.plan()) {
     s.party += (54 - s.party) * 0.6;
     s.over2 = 0;

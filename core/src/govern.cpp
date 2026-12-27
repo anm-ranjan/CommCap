@@ -220,8 +220,10 @@ bool carryOut(State &s, const Remedy &x, double cash, bool rich) {
 void help(State &s, double cash, bool rich) {
   struct Subject { std::string id, k; double x; };
   std::vector<Subject> list;
-  for (const auto &g : s.groups) {
-    const Feelings now = needs(s, g);
+  const auto all = allNeeds(s);
+  for (size_t i = 0; i < all.size(); i++) {
+    const Group &g = s.groups[i];
+    const Feelings &now = all[i];
     const auto order = worst(now);
     if (order.empty()) continue;
     const std::string k = NEED_NAMES[order[0]];

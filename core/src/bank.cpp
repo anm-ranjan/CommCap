@@ -38,12 +38,12 @@ void services(State &s) {
   Economy &e = s.eco;
   const double loose = e.stalls ? 1.35 : 1;
   double got = 0;
-  for (const auto &g : s.groups) got += pay(s, g.id, "service", std::min(std::max(0.0, e.money.at(g.id) - g.n * 110) * 0.012, g.n * 3.0) * loose * (1 - e.mono * 0.5));
+  got = collect(s, "service", [&](const Who &w) { return std::min(std::max(0.0, w.money - w.n * 110) * 0.012, w.n * 3.0) * loose * (1 - e.mono * 0.5); });
   // Workshops of graduates sell abroad and pay more. Part of what they earn goes to the town.
   const double shops = std::min(workshops(s), e.servHands);
   pay(s, "abroad", "service", shops * SHOP_EARNS);
   pay(s, "service", "state", shops * SHOP_EARNS * 0.2, "Tax on workshops");
-  if (shops != 0) for (const auto &g : s.groups) if (g.serv.value_or(0)) pay(s, "service", g.id, (shops * SHOP_EXTRA * *g.serv) / e.servHands);
+  if (shops != 0) for (const auto &g : s.groups) if (g.serv.value_or(0)) pay(s, "service", g.id, (shops * SHOP_EXTRA * *g.serv) / e.servHands, nullptr, By::Service);
   got += workshops(s) * WAGE * 1.08;
   e.servJobs += clamp((got + theBank(s).lend * 0.5 + std::max(0.0, e.money.at("service") - 1500) * 0.05) / (WAGE * 1.08) - e.servJobs, -2, 0.5);
   e.servJobs = std::max(0.0, e.servJobs);
@@ -135,14 +135,14 @@ void answerBankRun(State &s, int option) {
   } else if (option == 1) { // protect the savings of ordinary people
     const double x = jsRound((3000 + b.credit * 0.25) / 500) * 500, n = population(s);
     for (const auto &g : s.groups) if (g.id != "yara") pay(s, "state", g.id, x * g.n / n, "Savings guaranteed");
-    for (const auto &g : s.groups) pay(s, g.id, "bank", e.money.at(g.id) * (g.id == "yara" ? 0.4 : 0.06));
+    for (const auto &g : s.groups) pay(s, g.id, "bank", e.money.at(g.id) * (g.id == "yara" ? 0.4 : 0.06), nullptr, By::Savings);
     crash(s, 32, 0.8);
     b.credit *= 0.5;
     b.saved = 0;
     like(s, {"yara"}, -8);
     like(s, {"karel", "themba", "palesa", "ines"}, -4 * b.hit);
   } else { // let it fall
-    for (const auto &g : s.groups) pay(s, g.id, "bank", e.money.at(g.id) * 0.32);
+    for (const auto &g : s.groups) pay(s, g.id, "bank", e.money.at(g.id) * 0.32, nullptr, By::Savings);
     crash(s, 48, 0.72);
     b.credit *= 0.35;
     b.saved = 0;

@@ -5,6 +5,8 @@
 #include "needs.hpp"
 #include "planning.hpp"
 #include "prices.hpp"
+#include "ledger.hpp"
+#include "places.hpp"
 #include "deals.hpp"
 #include <algorithm>
 #include <functional>
@@ -23,17 +25,14 @@ struct Slow { // how a remedy that needs time is marked
 bool starts(const std::string &t, const char *with) { return t.rfind(with, 0) == 0; }
 bool ends(const std::string &t, const std::string &with) { return t.size() >= with.size() && t.compare(t.size() - with.size(), with.size(), with) == 0; }
 
-/** A copy for trying things out, without the texts and the history. Copying those would take most of the time. */
+/** A copy for trying things out, without the texts and the history. Copying those would take most of the time. The households stay, because their needs are asked. */
 State bare(State &s) {
   Json rest = std::move(s.rest);
   std::vector<News> news = std::move(s.news);
   std::vector<Json> logged = std::move(s.logged);
-  std::optional<Households> houses;
-  houses.swap(s.houses);
   s.rest = Json(), s.news.clear(), s.logged.clear();
   State t = s;
   s.rest = std::move(rest), s.news = std::move(news), s.logged = std::move(logged);
-  houses.swap(s.houses);
   for (auto &g : t.groups) g.rest = Json();
   for (auto &l : t.lots) l.raw = Json();
   for (auto &f : t.firms) f.raw = Json();
@@ -48,11 +47,17 @@ Change preview(const Plan &plan, const std::string &d) {
     const auto at = site(t, plan, d);
     finished(t, plan, d, at ? at->lot : -1);
     if (std::string(plan.id) == "flats") t.facts.rent[d] = std::max(8.0, t.facts.rent[d] - 3);
+    findHomes(t);
   };
 }
 Change preview(const char *plan, const std::string &d = "") { return preview(*findPlan(plan), d); }
 /** Sets one policy in the trial town */
 Change rule(const char *k, double v) { return [k, v](State &t) { t.facts.policy[k] = v; }; }
+/** Everybody of a trade finds work again */
+void employ(State &t, const std::string &id) {
+  t.group(id).out = 0;
+  if (t.houses) for (auto &h : t.houses->list) if (h.group == id && h.job == Job::Idle) h.job = Job::Own;
+}
 void openBridge(State &t) { t.facts.open = true, t.facts.bridgeShut = 0; }
 void repairAll(State &t) { t.facts.roads = 90, t.facts.roadShut = 0, t.facts.bridgeShut = 0; }
 bool dealFor(const State &s, const std::string &good) { return std::any_of(s.eco.deals.begin(), s.eco.deals.end(), [&](const Deal &d) { return d.good == good; }); }
@@ -65,12 +70,12 @@ std::vector<std::string> sellers(const State &s, const std::string &good) {
 
 class Search {
 public:
-  Search(State &state, const Group &group) : s(state), g(group), p(profile(group.id)), d(p.home), f(state.facts), feelings(needs(state, group)), trial(bare(state)) { before = needs(trial, trial.group(g.id)).mood; }
+  Search(State &state, const Group &group, const Household *one = nullptr) : s(state), g(group), p(profile(group.id)), d(one ? district(state, *one) : p.home), f(state.facts), house(one ? one->id : 0), feelings(ask(state, true)), trial(bare(state)) { before = ask(trial).mood; }
   std::vector<Remedy> run(const std::string &only);
   double gain(const Change &change) const {
     State t = trial;
     change(t);
-    return needs(t, t.group(g.id)).mood - before;
+    return ask(t).mood - before;
   }
 
 private:
@@ -79,6 +84,12 @@ private:
   const Profile &p;
   const std::string d;
   const Facts &f;
+  const int house; // for one household only. 0: for the whole group
+  Feelings ask(State &t, bool words = false) const {
+    if (!house) return needs(t, t.group(g.id), words);
+    for (const auto &h : t.houses->list) if (h.id == house) return needs(t, h, words);
+    throw std::runtime_error("unknown household: " + std::to_string(house));
+  }
   const Feelings feelings;
   State trial; // nothing has been changed in it yet
   double before;
@@ -130,6 +141,7 @@ private:
   void planned(const std::string &why);
   void wish(const Reason &);
   void shared(int need, const Reason &);
+  void way(const std::string &why, const Reason &);
 };
 
 /** Schooling, on both sides */
@@ -158,12 +170,12 @@ void Search::capital(const std::string &why) {
 /** People without work, on the capitalist side */
 void Search::idle() {
   const std::string id = g.id;
-  if (p.is("kiln")) add("bridge", "Fund the bridge, so the bricks can leave the hill", {"build", "bridge"}, [id](State &t) { openBridge(t), t.group(id).out = 0; });
+  if (p.is("kiln")) add("bridge", "Fund the bridge, so the bricks can leave the hill", {"build", "bridge"}, [id](State &t) { openBridge(t), employ(t, id); });
   if (p.is("mill")) {
     if (f.rule("tariff") < 60) add("tariff", "Raise the cloth tariff again", {"budget", "tariff"}, {}, true);
     if (s.mill.level < 3) add("looms", "Fund new looms, so the mill can compete", {"build", "looms"}, {}, true);
   }
-  if (p.is("build")) add("anything", "Give building work to a local crew", {"build"}, [id](State &t) { t.group(id).out = 0; });
+  if (p.is("build")) add("anything", "Give building work to a local crew", {"build"}, [id](State &t) { employ(t, id); });
   if (p.is("port")) add("deal", "Sign a trade deal, so more ships come", {"trade"}, {}, true);
   if (std::any_of(s.firms.begin(), s.firms.end(), [](const Firm &x) { return x.mood && *x.mood < 48; })) add("orders", "Sign a trade deal for factory goods, so the firms dare to hire", {"trade"}, {}, true);
   if (!p.is("build")) {
@@ -219,6 +231,11 @@ void Search::market(const std::string &why) {
   } else if (why == "far") add("tram", "Fund a tram line over the bridge", {"build", "tram"}, preview("tram"));
   else if (why == "unfair") add("wealth", "Tax large fortunes and share the money out", {"budget", "wealth"}, [](State &t) {
     const double y = t.eco.money.at("yara"), all = population(t);
+    if (t.houses) { // shared out like the real tax, but at once
+      const double x = pay(t, "yara", "state", y * 0.6, nullptr, By::Savings);
+      for (const auto &h : t.groups) if (h.id != "yara") pay(t, "state", h.id, x * h.n / all);
+      return;
+    }
     t.eco.money.at("yara") = jsRound(y * 0.4);
     for (const auto &h : t.groups) if (h.id != "yara") t.eco.money.at(h.id) += jsRound((y * 0.6 * h.n) / all);
   });
@@ -352,10 +369,34 @@ void Search::wish(const Reason &x) {
   if (rule("tax") > 10) put("tax", "Lower the income tax, so more is left", "tax", std::max(10.0, rule("tax") - 4), true);
   if (rule("bread") < 50) put("bread", "Pay part of everyone’s bread, so more is left", "bread", std::min(50.0, rule("bread") + 20), true);
 }
+/** Long ways: cross the river faster, ride, or bring the building closer */
+void Search::way(const std::string &why, const Reason &x) {
+  if (x.facts.at("cut").flag) {
+    if (f.open) add("ferry", build() + "a second ferry until the bridge is repaired", {"build", "ferry"}, preview("ferry"));
+    else {
+      add("bridge", build() + "the bridge over the river", {"build", "bridge"}, preview("bridge"), true);
+      add("ferry", build() + "a second ferry, quick and cheap", {"build", "ferry"}, preview("ferry"));
+    }
+  } else if (!f.tram) add("tram", build() + "a tram line over the bridge", {"build", "tram"}, preview("tram"));
+  if (why == "wayclinic") add("clinic", here(build() + "a clinic"), {"build", "clinic", d}, preview("clinic", d));
+  else if (why == "wayschool") add("school", here(build() + "a primary school"), {"build", "school", d}, preview("school", d));
+  else if (why == "waypark") add("park", here(build() + "a park"), {"build", "park", d}, preview("park", d));
+  else add("flats", here(build() + "flats") + ", so people can move closer to their work", {"build", "flats", d}, preview("flats", d), true);
+}
 /** Wishes and emergency homes are answered the same way on both sides */
 void Search::shared(int need, const Reason &x) {
   const std::string why = x.why;
   if (need == More) wish(x);
+  else if (starts(why, "way")) way(why, x);
+  else if (why == "nohome" || why == "evicted") {
+    add("camp", here("Put up emergency homes"), {"build", "camp", d}, preview("camp", d), "Ready in weeks, and gone in two years");
+    if (why == "nohome") add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
+    else if (f.rule("dole") < 80) add("dole", "Raise jobless pay", {"budget", "dole"}, rule("dole", 80), true);
+  } else if (why == "arrears") {
+    if (f.rule("dole") < 80) add("dole", "Raise jobless pay", {"budget", "dole"}, rule("dole", 80));
+    if (f.rule("bread") < 50) add("bread", "Pay part of everyone’s bread", {"budget", "bread"}, rule("bread", std::min(50.0, f.rule("bread") + 20)));
+    lessTax();
+  }
   else if (why == "crowded" || why == "list") add("camp", here("Put up emergency homes"), {"build", "camp", d}, preview("camp", d), "Ready in weeks, and gone in two years");
   else if (why == "tents") add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
   else if (why == "fullpark") add("park", here(build() + "a larger park"), {"build", "park", d}, preview("park", d));
@@ -387,7 +428,18 @@ std::vector<Remedy> Search::run(const std::string &only) {
 } // namespace
 
 std::vector<Remedy> remedies(State &s, const Group &g, const std::string &only) { return Search(s, g).run(only); }
+std::vector<Remedy> remedies(State &s, const Household &h, const std::string &only) { return Search(s, s.group(h.group), &h).run(only); }
 double previewGain(State &s, const Group &g, const Plan &plan, const std::string &d) { return jsRound(Search(s, g).gain(preview(plan, d))); }
+std::vector<double> lifts(State &s, const Plan &plan, const std::string &d) {
+  State t = bare(s);
+  std::vector<double> out;
+  measure(t);
+  for (const auto &g : t.groups) out.push_back(-*g.mood);
+  preview(plan, d)(t);
+  measure(t);
+  for (size_t i = 0; i < out.size(); i++) out[i] += *t.groups[i].mood;
+  return out;
+}
 
 Json Remedy::write() const {
   Json j = Json::object();

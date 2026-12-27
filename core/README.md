@@ -1,6 +1,8 @@
 # CommCap core
 
-The rules of the game in C++. The browser uses them through WebAssembly, and Unreal or Godot will use the same files later. Every rule that stays has been moved. The game still runs on the JavaScript rules in `commcap-town/js/`, and those are the reference until the new households are built here.
+The rules of the game in C++. The browser uses them through WebAssembly, and Unreal or Godot will use the same files later. Every rule that stays has been moved. The game still runs on the JavaScript rules in `commcap-town/js/`.
+
+**The core plays in two ways.** Without the field `households` the twelve groups decide, exactly as in JavaScript, and `compare.mjs` guards that. With it, every household has its own purse, needs, trust and vote. Both use the same formulas: a `Who` is a group or one household.
 
 | Path | What it holds |
 | --- | --- |
@@ -9,7 +11,8 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/people.*`, `src/learning.*` | Ported rules, one file for each JavaScript module |
 | `src/needs.*`, `src/wants.*` | What people lack and why, on both sides, and their wishes for a better life |
 | `src/politics.*`, `src/foe.*` | The opponent's campaign, promises, debates, votes, and your work in opposition. |
-| `src/households.*` | Single households. For now they follow the twelve groups, and all totals stay the same |
+| `src/households.*` | Single households: who comes, leaves, retires, and changes work. How many work in each trade is still decided for the groups |
+| `src/who.*` | Whose needs or purse are meant, a group or a household. Shares payments among households, collects bills, and changes trust |
 | `src/roads.*` | The streets as whole steps, and the minutes between two lots on foot, by ferry or by tram |
 | `src/places.*` | Where each household lives and works. People look for a free home near their work |
 | `src/remedies.*` | What the player can do about each need. Each remedy is tried on a copy of the town, and the gain is measured |
@@ -27,7 +30,9 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/profile.*` | What each kind of household is like, as a table |
 | `src/json.hpp`, `src/num.hpp` | JSON, rounding and random numbers |
 | `tests/compare.mjs` | Gives the same states to both versions and compares every field |
-| `tests/households.mjs` | Splits the groups into households, plays whole campaigns, and compares all totals, homes, places of work and ways |
+| `tests/households.mjs` | Plays whole campaigns with households. Counts purses, trust, the vote, homes, places of work and ways again, and saves and loads every week |
+| `tests/remedies.mjs` | Asks single households what they lack, and whether the player can do something about it now |
+| `tests/campaign.mjs` | Lets the careful players from `commcap-town/tools` play on the core, with households or with groups. `tests/player/` puts the core in the place of `rules.js` |
 | `tests/speed.mjs` | How long the needs take in C++ and in JavaScript |
 
 ## Commands
@@ -38,6 +43,8 @@ core/build.sh native                      # any C++20 compiler
 core/build.sh wasm
 node core/tests/compare.mjs native 0 2    # native or wasm, first town, number of towns. Run the parts side by side
 node core/tests/households.mjs native 0 1 # native or wasm, first town, number of towns
+node core/tests/remedies.mjs native 0 1   # native or wasm, first town, number of towns
+node core/tests/campaign.mjs wasm market 0 houses 4 # market or plan, town, houses or groups, terms. Takes minutes, so run it on Jarvis
 node core/tests/speed.mjs native
 ```
 
@@ -51,7 +58,7 @@ It also lets one C++ state live for two years at a time, with orders and answers
 
 `compare.mjs` also counts the reasons that came up. All 60 should appear across the towns you run, or a part of the needs was not tested. Add `all` as the last value to list every answer to a political decision.
 
-The whole port matches since 27 December 2026. New rules come next. The design for them is in `docs/households-and-goods.md`.
+The whole port matches since 27 December 2026, and households decide for themselves since the same day. The design for them is in `docs/households-and-goods.md`.
 
 ## Rules for hosting
 

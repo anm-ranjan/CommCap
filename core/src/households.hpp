@@ -1,5 +1,5 @@
-// Single households. For now they follow the twelve groups: after every week and every decision their totals are the same.
-// Homes, ways to work, needs, trust and mood of their own come next. The design is in docs/households-and-goods.md.
+// Single households. Each has its own purse, needs, mood and trust, and the vote counts them one by one.
+// How many work in each trade is still decided for the twelve groups, and the households follow. The design is in docs/households-and-goods.md.
 #pragma once
 #include "json.hpp"
 #include <array>
@@ -26,6 +26,11 @@ struct Household {
   std::string camp;      // the district of its emergency home
   std::string work;      // the firm or trade it works in now. Empty: none
   int at = -1;           // the lot where it works. -1: no fixed place
+  double trust = 50, mood = 50;
+  double level = 0;      // the standard of living it is used to
+  double owes = 0;       // rent it could not pay, capitalist side only
+  int barred = 0;        // weeks until an owner lets to it again, after it lost its home
+  bool leaves = false;   // it goes this week. Never saved.
 };
 struct Households {
   int32_t rng = 0;       // their own dice, so that the rest of the game stays the same
@@ -36,7 +41,7 @@ struct Households {
 };
 /** Turns the groups into households. Works for a new game and for any saved one. */
 void split(State &);
-/** Lets families come, leave, retire, change work and spend, until all totals match the groups again */
+/** Lets families come, leave, retire and change work, until all totals match the groups again */
 void follow(State &);
 /** All children are a year older, and the grown ones leave the list */
 void olderKids(State &);

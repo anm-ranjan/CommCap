@@ -105,8 +105,8 @@ Numbers hiddenTrade(State &s, double n, const Numbers &made, double loose) {
     for (const auto &b : s.groups) {
       if (b.id == "yara" || b.id == "ines") continue;
       const double x = std::min(s.eco.money.at(b.id) * 0.05, lost * price * b.n / n);
-      pay(s, b.id, "ines", x * 0.4);
-      pay(s, b.id, "yara", x * 0.6);
+      pay(s, b.id, "ines", x * 0.4, nullptr, By::Savings);
+      pay(s, b.id, "yara", x * 0.6, nullptr, By::Savings);
     }
   }
   return gone;
@@ -129,7 +129,7 @@ double shops(State &s, double n, const Hands &h, const Numbers &gone, double loo
   for (const std::string g : {"food", "cloth"}) {
     const bool eat = g == "food";
     const double want = eat ? wantFood : wantCloth, price = eat ? food : cloth, got = use(s, g, std::min(std::ceil(want * staff), s.eco.goods.at(g))), left = s.eco.goods.at(g);
-    for (const auto &b : s.groups) take(s, b, got * price * (eat ? eats(b) / mouths : b.n / n), eat ? "Food sold" : "Cloth sold");
+    collect(s, "state", [&](const Who &w) { return got * price * (eat ? w.eats / mouths : w.n / n); }, eat ? "Food sold" : "Cloth sold");
     double &queue = eat ? f.queueFood : f.queueCloth;
     queue += (clamp(1 - got / want, 0, 1) * (f.reformed("shops") ? 0.7 : 1) - queue) * 0.16;
     Json &shelf = s.rest["shelf"], row = Json::object();
@@ -162,7 +162,7 @@ void comforts(State &s, double n) {
   if (treats != 0 && can && fx > 3000) {
     const double x = std::min(fx - 3000, n * treats / 100 * 7);
     pay(s, "state", "abroad", x, "Goods from abroad");
-    for (const auto &g : s.groups) take(s, g, std::min(std::max(0.0, e.money.at(g.id) - g.n * 120) * 0.08, x * 1.6 * g.n / n), "Goods from abroad sold");
+    collect(s, "state", [&](const Who &w) { return std::min(std::max(0.0, w.money - w.n * 120) * 0.08, x * 1.6 * w.n / n); }, "Goods from abroad sold");
   }
   double all = 0;
   const double home = f.rule("home");
@@ -172,11 +172,10 @@ void comforts(State &s, double n) {
       if (!last) continue;
       const std::string g = findIndustry(firm.k)->good;
       const double price = jsRound(basePrice(g) * 1.5);
-      std::vector<double> has;
       double purse = 0;
-      for (const auto &b : s.groups) has.push_back(std::max(0.0, e.money.at(b.id) - b.n * 200)), purse += has.back();
+      for (const auto &w : everybody(s)) purse += std::max(0.0, w.money - w.n * 200);
       const double sold = use(s, g, std::min({spare(s, g), std::ceil(last->made * home / 100), std::floor(purse * 0.04 / price)}));
-      if (sold != 0) for (size_t i = 0; i < s.groups.size(); i++) take(s, s.groups[i], sold * price * has[i] / purse, "Factory goods sold at home");
+      if (sold != 0) collect(s, "state", [&](const Who &w) { return sold * price * std::max(0.0, w.money - w.n * 200) / purse; }, "Factory goods sold at home");
       all += sold * price;
       if (g == "appliances") f.sold = sold;
     }
@@ -206,9 +205,12 @@ void household(State &s, double n, const Hands &h, double part) {
   Economy &e = s.eco;
   const double rent = f.rule("rentPrice");
   const double meals = std::min(crew(h, "service"), places(s, "service")) * 30;
-  for (const auto &g : s.groups) take(s, g, std::min(std::max(0.0, e.money.at(g.id) - g.n * 90) * 0.08, meals * g.n / n), "Canteens and laundries");
+  collect(s, "state", [&](const Who &w) { return std::min(std::max(0.0, w.money - w.n * 90) * 0.08, meals * w.n / n); }, "Canteens and laundries");
   for (const auto &g : s.groups) pay(s, "state", g.id, g.n * f.pay.at(g.id) * part, g.id == "tomas" ? "Pensions" : "Wages");
-  for (const auto &g : s.groups) {
+  if (s.houses) { // without a home there is no rent to pay
+    collect(s, "state", [&](const Who &w) { return w.h->home >= 0 || !w.h->camp.empty() ? rent : 0; }, "Rent");
+    collect(s, "state", [](const Who &) { return 4.4; }, "Fees and services");
+  } else for (const auto &g : s.groups) {
     take(s, g, g.n * rent, "Rent");
     take(s, g, g.n * 4.4, "Fees and services");
   }
@@ -218,7 +220,7 @@ void household(State &s, double n, const Hands &h, double part) {
   pay(s, "state", "abroad", x, "Coal, medicine and other imports");
   f.cold += (1 - x / bill - f.cold) * 0.15;
   if (f.cold > 0.2) tell(s, "cold", "The coal ship did not unload. Without foreign money the stoves stay cold and the clinic runs out of medicine.", "bad", "nandi", 60);
-  for (const char *id : {"yara", "ines"}) pay(s, id, "abroad", std::max(0.0, e.money.at(id) - s.group(id).n * 260) * 0.12); // hidden money goes into things from abroad
+  for (const char *id : {"yara", "ines"}) pay(s, id, "abroad", std::max(0.0, e.money.at(id) - s.group(id).n * 260) * 0.12, nullptr, By::Savings); // hidden money goes into things from abroad
   for (auto &r : f.rent) r.second = rent;
 }
 /** Upkeep, clinics, schools, sites and loans. Firms keep no money of their own. */
@@ -294,7 +296,7 @@ No move(State &s, const Json &a) {
   if (there + *n > most) return std::string(find(to)->name) + ": there is work for " + whole(most) + " households at most, and " + whole(there) + " are there. More people would only stand around.";
   if (crew(h, from) - *n < 4) return "A few people have to stay, or the place falls apart.";
   for (auto &x : s.facts.shift) if (x.first == from) x.second -= *n; else if (x.first == to) x.second += *n;
-  for (auto &g : s.groups) if (from == profile(g.id).work) g.trust = std::max(0.0, g.trust - *n * 0.12);
+  for (auto &g : s.groups) if (from == profile(g.id).work) sway(s, g, -*n * 0.12);
   return {};
 }
 No boss(State &s, const std::string &k) {

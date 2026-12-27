@@ -19,7 +19,7 @@ static const std::array<Profile, 12> PROFILES = {{
     {"yara", "harbour", "owner", 10, 0.6, false, true, 0.06, {0.5, 1.4, 1, 1, 1, 1, 1, 1.3}},
 }};
 const Profile &profile(const std::string &id) {
-  for (const auto &p : PROFILES) if (id == p.id) return p;
+  for (const auto &p : PROFILES) if (id[0] == p.id[0] && id == p.id) return p; // asked for every household, many times a week
   throw std::runtime_error("unknown group: " + id);
 }
 } // namespace commcap

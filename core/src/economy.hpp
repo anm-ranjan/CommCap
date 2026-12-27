@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace commcap {
-using Numbers = std::map<std::string, double>;
+using Numbers = std::map<std::string, double, std::less<>>; // found by plain text, without building a string
 /** The same in the order the entries were made, where that order decides what is said first */
 struct Ordered : std::vector<std::pair<std::string, double>> {
   using vector::operator[];
