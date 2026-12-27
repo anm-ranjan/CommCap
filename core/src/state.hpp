@@ -1,6 +1,7 @@
 // The state of one game. Fields move here from `rest` as their module is ported.
 #pragma once
 #include "facts.hpp"
+#include "foe.hpp"
 #include "json.hpp"
 #include "num.hpp"
 #include <array>
@@ -23,6 +24,7 @@ struct Group {
   int n = 0;             // households
   std::vector<int> kids; // children by age
   int out = 0;           // households without work
+  double trust = 50, was = 50;
   std::optional<double> mood; // set once it has been measured here
   Json rest;
 };
@@ -52,6 +54,11 @@ struct State {
   Policy policy;
   Learn learn;
   Facts facts; // what the needs ask for
+  Foe foe;
+  int term = 1;
+  double party = 0;                  // communist side only
+  std::optional<double> over2;       // weeks of crowds at the town hall, communist side only
+  std::vector<std::string> building; // plans under way. Read only so far
   std::vector<std::pair<std::string, std::string>> castNow; // who speaks for each group today
   std::vector<std::string> castRetired;
   std::vector<News> news;

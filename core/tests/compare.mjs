@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const here = f => new URL(f, import.meta.url), js = f => import(here('../../commcap-town/js/' + f).href);
-const R = await js('rules.js'), P = await js('people.js'), E = await js('learning.js'), W = await js('wants.js'), { makeTown } = await js('town.js'), { SEEDS } = await js('seeds.js');
+const R = await js('rules.js'), P = await js('people.js'), E = await js('learning.js'), W = await js('wants.js'), O = await js('politics.js'), { makeTown } = await js('town.js'), { SEEDS } = await js('seeds.js');
 const how = process.argv[2] || 'native', first = +process.argv[3] || 0, many = +process.argv[4] || 4;
 
 // Other random numbers than the game's own, so that the tests do not disturb it
@@ -19,7 +19,39 @@ const CALLS = {
   measure: S => void R.measure(S),
   gini: S => R.gini(S),
   driving: S => W.driving(S),
+  politics: S => void O.politics(S),
+  votes: S => R.votes(S),
+  facts: S => O.facts(S),
+  failures: S => O.failures(S),
+  noRecall: S => O.noRecall(S),
+  handOver: (S, c) => O.handOver(S, c.won),
+  act: (S, c) => { const no = O.actFoe(S, c.a); return no === undefined ? 'not mine' : no; },
 };
+const NEED = Object.keys(R.NEEDS), told = {};
+/** Puts the campaign anywhere between a quiet start and a lost office */
+function contest(T) {
+  const F = T.foe, id = () => one(...T.groups).id, k = () => one(...NEED), some = n => Array.from({ length: roll(n + 1) }, () => ({ id: id(), k: k() }));
+  T.week = Math.max(8, T.week - (T.week % 4)); T.term = Math.min(4, Math.floor(T.week / 384) + 1);
+  const ago = n => Math.max(0, T.week - roll(n));
+  Object.assign(F, { k: one(...Object.keys(O.FOES).filter(x => O.FOES[x].side === T.side)), power: !roll(3), since: ago(260), rest: T.week + roll(30) - 20, quiet: one(0, T.week + 9), debated: T.week - roll(80), broken: roll(4), busy: T.week + one(0, 0, 1, 3), inner: F2(120) / 10, said: some(3), told: {} });
+  for (const g of T.groups) { g.trust = F2(1000) / 10; F.pull[g.id] = F2(200) / 10; F.then.trust[g.id] = F2(1000) / 10; for (const n of NEED) F.then.v[g.id][n] = roll(101); }
+  F.then.approval = F2(1000) / 10; F.record = one(null, { from: roll(100), to: roll(100), years: 3 });
+  const subject = () => ({ id: id(), k: k(), why: 'x', v: roll(75), since: ago(60) }); F.focus = one(null, subject(), subject()); if (roll(2)) F.last = subject(); else delete F.last;
+  F.vows = []; for (const g of T.groups) if (!roll(8)) F.vows.push(F.power ? { id: g.id, k: k() } : { id: g.id, k: k(), v: roll(80), by: T.week + roll(20) - 8 });
+  if (T.side === 'plan') { T.party = roll(101); T.over2 = roll(5); }
+  if (roll(2)) T.projects = T.projects.concat({ plan: one(...Object.keys(R.PLANS)), bid: 'solid', parts: [0, 0, 0, 0], paid: 0, done: 0, wait: null, lot: null });
+  if (F.power && !roll(3)) { for (const g of T.groups) { g.trust = 10; F.pull[g.id] = 5; } F.since = Math.max(0, T.week - 200); }
+}
+const F2 = n => roll(n) + roll(8) / 8;
+function moves(T, calls) {
+  const F = T.foe, id = one(...T.groups).id, k = one(...NEED), act = a => calls.push({ fn: 'act', a });
+  calls.push({ fn: 'votes' }, { fn: 'facts' }, { fn: 'failures' }, { fn: 'noRecall' });
+  act(one({ t: 'debate' }, { t: 'debate' }, { t: 'vow', id, k }, { t: 'vow', id, k }, { t: 'recall' }, { t: 'policy', k: 'tax' }, { t: 'vow', id: 'nobody', k }));
+  const bad = F.power && O.failures(T)[0];
+  act(bad && roll(2) ? { t: 'expose', id: bad.id, k: bad.k } : one({ t: 'visit', id }, { t: 'visit', id: 'party' }, { t: 'expose', id, k }, { t: 'plank', id, k }, { t: 'plank', id, k }));
+  calls.push({ fn: 'politics' }); if (roll(3) === 0) calls.push({ fn: 'handOver', won: true }); else if (F.power && roll(2)) act({ t: 'recall' });
+  calls.push({ fn: 'votes' });
+}
 const jobs = [], hits = {}, reasons = {};
 const one = (...list) => list[roll(list.length)];
 function trouble(T) {
@@ -61,14 +93,17 @@ function sample(S) {
   }
   // Half of them get trouble as well, so that every reason comes up
   if (roll(2)) trouble(T);
+  const fight = roll(3) > 0; if (fight) contest(T);
   for (let i = roll(3); i > 0; i--) calls.push({ fn: 'arrive', group: group(), k: 1 + roll(4) });
   for (let i = roll(3); i > 0; i--) { const g = group(); if (T.groups[g].n > 20) calls.push({ fn: 'leave', group: g, k: 1 + roll(3) }); }
   calls.push({ fn: 'bills' }, { fn: 'learning' }); if (roll(2)) calls.push({ fn: 'birthdays' }, { fn: 'learning' });
   calls.push({ fn: 'needs' }, { fn: 'driving' }, { fn: 'measure' }); if (S.side !== 'plan') calls.push({ fn: 'gini' });
+  if (fight) moves(T, calls);
   const request = JSON.stringify({ state: T, calls }), results = calls.map(c => CALLS[c.fn](T, c) ?? null);
   for (const c of calls) hits[c.fn] = (hits[c.fn] || 0) + 1;
   for (const g of results[calls.findIndex(c => c.fn === 'needs')]) for (const r of g.list) for (const x of r.parts) reasons[x.why] = (reasons[x.why] || 0) + 1;
-  for (const n of T.news.slice(0, 6)) for (const w of ['opened a', 'has closed', 'come home', 'has died', 'stops working']) if (n.text.includes(w)) hits[w] = (hits[w] || 0) + 1;
+  calls.forEach((c, i) => { if (c.fn === 'act') { const k = `${c.a.t}: ${(results[i] ?? 'done').replace(/\d+/g, 'N').replace(/^(Corin Ashby|Edda Marlow|Bruno Tarn|Selma Idris)/, 'X')}`; told[k] = (told[k] || 0) + 1; } });
+  for (const n of T.news.slice(0, 6)) for (const w of ['opened a', 'has closed', 'come home', 'has died', 'stops working', 'lost a subject', 'spoke to', 'kept your promise', 'nothing came of it', 'back in office']) if (n.text.includes(w)) hits[w] = (hits[w] || 0) + 1;
   jobs.push({ request, want: JSON.parse(JSON.stringify({ state: T, results })), where: `${S.side} seed ${S.seed} week ${S.week}` });
 }
 for (const side of ['market', 'plan']) for (const seed of SEEDS.slice(first, first + many)) {
@@ -105,5 +140,7 @@ const bad = jobs.map((j, i) => [j.where, differ(j.want, JSON.parse(answers[i]))]
 console.log(`${bad.length ? 'FAIL' : 'ok  '} ${how}: ${jobs.length} states, ${bad.length} differ, ${(ms / jobs.length).toFixed(2)} ms each`, JSON.stringify(hits));
 const never = ALL.filter(w => !reasons[w]), extra = Object.keys(reasons).filter(w => !ALL.includes(w));
 console.log(`     ${ALL.length - never.length} of ${ALL.length} reasons came up${never.length ? '. Never: ' + never.join(', ') : ''}${extra.length ? '. Not in the list: ' + extra.join(', ') : ''}`);
-for (const [w, d] of bad.slice(0, 8)) console.log('    ', w, d);
+if (process.argv[5]) console.log(told);
+else console.log(`     ${Object.keys(told).length} different answers to political decisions`);
+for (const [w, d] of bad.slice(0, 8)) console.log('    ', w, d.slice(0, 300));
 process.exit(bad.length ? 1 : 0);

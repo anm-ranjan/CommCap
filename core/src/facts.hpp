@@ -34,6 +34,7 @@ struct Facts {
   Numbers pay, wear, target;
   double cold = 0, tired = 0, queueFood = 0, queueCloth = 0;
   bool closed = false, press = false;
+  int reforms = 0; // carried out so far
 
   bool linked() const { return open && !(bridgeShut != 0); }
   double rule(const char *k) const { const auto i = policy.find(k); return i == policy.end() ? 0 : i->second; }

@@ -83,7 +83,7 @@ Facts Facts::read(const Json &j) {
   f.tired = num(j, "tired");
   f.closed = yes(j, "closed");
   if (const Json *q = j.find("queue")) f.queueFood = num(*q, "food"), f.queueCloth = num(*q, "cloth");
-  if (const Json *r = j.find("reforms")) f.press = yes(*r, "press");
+  if (const Json *r = j.find("reforms")) f.press = yes(*r, "press"), f.reforms = static_cast<int>(r->members.size());
   return f;
 }
 } // namespace commcap

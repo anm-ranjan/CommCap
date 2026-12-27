@@ -5,6 +5,8 @@
 namespace commcap {
 /** Texts use the first names. This puts in whoever holds the place today. */
 std::string named(const State &, std::string text);
+/** The name a character has at the start. say() puts in whoever holds the place today. */
+std::string fullName(const std::string &id);
 /** Children from one age up to another */
 int kidsOf(const Group &, int from = 0, int to = GROWN);
 /** Children of primary school age */

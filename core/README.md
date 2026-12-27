@@ -8,6 +8,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/state.*` | The state of one game |
 | `src/people.*`, `src/learning.*` | Ported rules, one file for each JavaScript module |
 | `src/needs.*`, `src/wants.*` | What people lack and why, on both sides, and their wishes for a better life |
+| `src/politics.*`, `src/foe.*` | The opponent's campaign, promises, debates, votes, and your work in opposition. How the opponent governs is not here yet |
 | `src/facts.*` | What the needs ask about the town. Read only, except for the shifts of state workers |
 | `src/profile.*` | What each kind of household is like, as a table |
 | `src/json.hpp`, `src/num.hpp` | JSON, rounding and random numbers |
@@ -30,7 +31,7 @@ node core/tests/speed.mjs native
 2. Add its calls to `api.cpp` and to `compare.mjs`.
 3. Every field must match in every digit, natively and in WebAssembly.
 
-`compare.mjs` also counts the reasons that came up. All 60 must appear, or a part of the needs was not tested.
+`compare.mjs` also counts the reasons that came up. All 60 should appear across the towns you run, or a part of the needs was not tested. Add `all` as the last value to list every answer to a political decision.
 
 New rules wait until the whole port matches. The design for them is in `docs/households-and-goods.md`.
 
