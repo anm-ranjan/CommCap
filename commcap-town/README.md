@@ -24,6 +24,8 @@ Real-time town and trade game in the browser. The player funds and signs; the to
 | `js/seeds.js` | Start numbers that pass at the first draw. Made by `tools/seeds.mjs`. | Import |
 | `js/stories.js` | What people say, the reasons in words, portraits. | Text only |
 | `js/life.js` | Who walks where, what the carts carry and who waits for the ferry. Reads the state, never changes it, and knows no graphics. | Port or replace |
+| `js/matters.js` | What needs the player today, most pressing first. Reads the state, knows no page. | Replace |
+| `js/lenses.js` | What the five lenses show on the town: colours, labels, ways of goods. Reads the state, knows no page. | Replace |
 | `js/view.js`, `js/ui.js`, `css/`, `index.html` | Web graphics and screens. | Replace |
 
 Run locally: `python3 -m http.server`, then open http://localhost:8000.

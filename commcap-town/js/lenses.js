@@ -1,0 +1,78 @@
+// What each lens shows on the town: a colour for buildings, a few labels and the ways of goods. It only reads the state.
+import * as Core from './core.js';
+import * as Rules from './rules.js';
+import * as Plan from './planned.js';
+import { watts, millWatts, factoryWatts, gridShare } from './electric.js';
+const R = { ...Rules, ...Core },
+  num = v => Math.round(v).toLocaleString('en');
+export const LENSES = { homes: 'Homes', goods: 'Goods', power: 'Power', work: 'Work', mood: 'Mood' };
+export const FREE = '#4fa3c7'; // room for more
+/** From red through yellow to green, without steps */
+export function shade(v) {
+  const x = Math.max(0, Math.min(100, v)) / 50,
+    [a, b, t] = x < 1 ? [[208, 70, 46], [240, 186, 62], x] : [[240, 186, 62], [98, 158, 66], x - 1];
+  return '#' + a.map((c, i) => Math.round(c + (b[i] - c) * t).toString(16).padStart(2, '0')).join('');
+}
+/** Every good that lies somewhere, on a shelf, in a store or on a cart */
+export const goodsHere = S => [...new Set([...S.stores.list.flatMap(x => Object.keys(x.goods).filter(g => x.goods[g] > 0)), ...S.stores.loads.map(t => t[0])])].sort((a, b) => (b === 'food') - (a === 'food') || (a < b ? -1 : 1));
+export function lens(S, k, good) {
+  const paint = {}, // building: colour
+    labels = [], // { lot or d, head, small, bad }
+    ways = [], // { from, to, n }
+    H = S.households.list,
+    home = new Map(),
+    name = l => (l.kind === 'works' ? R.FIRMS[S.firms.find(f => f.lot === l.id)?.k]?.name || 'Empty works' : { mill: 'Cloth mill', kiln: 'Brickworks', farm: 'Farm', shop: 'Shop', harbour: 'Harbour' }[l.kind] || '');
+  for (const h of H) if (h.home != null) home.set(h.home, [...(home.get(h.home) || []), h]);
+  const share = (list, f) => (list.filter(f).length / list.length) * 100;
+  if (k === 'homes') {
+    const by = R.lives(S);
+    for (const l of S.lots) if (l.on && ['cottage', 'flats'].includes(l.kind)) paint[l.id] = home.has(l.id) ? shade(100 - share(home.get(l.id), h => by.get(h.id)?.k === 'home')) : FREE;
+    for (const d in R.DISTRICTS) {
+      const free = R.homes(S, d) - H.filter(h => (h.home != null ? S.lots[h.home].d : h.camp) === d).length;
+      labels.push({ d, head: R.DISTRICTS[d], small: free >= 1 ? `${num(free)} homes free` : 'every home taken', bad: free < 1 });
+    }
+  }
+  if (k === 'goods') {
+    for (const x of S.stores.list) {
+      const n = x.goods[good] || 0,
+        q = x.shelves?.[good],
+        l = S.lots[x.lot];
+      if (q?.want > 0) paint[l.id] = shade(100 - q.lack * 200);
+      else if (n > 0) paint[l.id] = FREE;
+      if (q?.want > 0 ? q.lack > 0.03 : n > 0) labels.push({ lot: l.id, head: name(l), small: q?.want > 0 ? (q.lack > 0.03 ? `${Math.round(q.lack * 100)}% missing` : 'nobody goes without') : `${num(n)} in store`, bad: q?.lack > 0.1, n: q?.want > 0 ? q.lack * 1e4 + 500 : n });
+    }
+    labels.sort((a, b) => b.n - a.n).splice(5);
+    for (const [g, from, to, n] of S.stores.loads) if (g === good) ways.push({ from, to, n });
+    ways.sort((a, b) => b.n - a.n).splice(12);
+  }
+  if (k === 'power') {
+    const asks = R.wanting(S).appliances,
+      got = gridShare(S, asks) * 100,
+      at = (l, w) => {
+        paint[l.id] = shade(got);
+        labels.push({ lot: l.id, head: name(l), small: `asks for ${num(w)}, gets ${num((w * got) / 100)}`, bad: got < 50 });
+      };
+    if (asks > H.length / 2) for (const l of S.lots) if (l.on && home.has(l.id)) paint[l.id] = shade(got);
+    const mill = S.lots.find(l => l.kind === 'mill' && l.on);
+    if (mill && millWatts(S) >= 1) at(mill, millWatts(S));
+    for (const f of S.firms) if (watts(S, f)) at(S.lots.find(l => l.id === f.lot), watts(S, f));
+  }
+  if (k === 'work') {
+    for (const [id, list] of home) paint[id] = shade(100 - share(list, h => h.job === 'idle') * 1.5);
+    const hands = S.side === 'plan' ? Plan.hands({ groups: S.groups, shift: { ...S.shift } }) : null,
+      at = (l, n, room) => {
+        paint[l.id] = shade((n / Math.max(1, room)) * 100);
+        labels.push({ lot: l.id, head: name(l), small: `${num(n)} at work${room - n >= 1 ? `, ${num(room - n)} places empty` : ''}`, bad: n < room * 0.6 });
+      };
+    for (const kind of ['mill', 'kiln']) {
+      const l = S.lots.find(l => l.kind === kind && l.on);
+      if (l) hands ? at(l, hands[kind], Plan.room(S, kind)) : at(l, S[kind].jobs, kind === 'mill' ? S.mill.cap : Math.max(86, S.kiln.jobs));
+    }
+    for (const f of S.firms) {
+      const l = S.lots.find(l => l.id === f.lot);
+      if (l?.on) at(l, hands ? hands[f.k] : f.hands, R.FIRMS[f.k].jobs * f.size);
+    }
+  }
+  if (k === 'mood') for (const [id, list] of home) paint[id] = shade(((list.reduce((t, h) => t + h.trust, 0) / list.length) - 25) * 2);
+  return { paint, labels, ways };
+}

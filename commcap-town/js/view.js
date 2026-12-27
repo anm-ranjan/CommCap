@@ -60,7 +60,7 @@ export function makeView(host, town, on) {
   const gl = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap; gl.shadowMap.autoUpdate = false; host.prepend(gl.domElement);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(36, 1, 1, 520); scene.fog = new T.Fog('#cfe6e6', 150, 420);
   scene.add(new T.HemisphereLight('#e8f4ff', '#a08b62', 1.5)); const sun = new T.DirectionalLight('#fff0cf', 2.7); sun.position.set(-50, 74, 46); sun.target.position.set(64, 0, 62); sun.position.add(sun.target.position); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -84, right: 84, top: 84, bottom: -84, near: 5, far: 240 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .06; scene.add(sun, sun.target);
-  const mat = new T.MeshLambertMaterial({ vertexColors: true }), H = (x, z) => heightAt(town.h, x, z);
+  const mat = new T.MeshLambertMaterial({ vertexColors: true }), walls = mat.clone(), soil = mat.clone(), H = (x, z) => heightAt(town.h, x, z);
   { // sky
     const s = document.createElement('canvas'); s.width = 4; s.height = 128; const x = s.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, '#7fbccb'); g.addColorStop(.6, '#cfe6e6'); g.addColorStop(1, '#f4ead0'); x.fillStyle = g; x.fillRect(0, 0, 4, 128); const t = new T.CanvasTexture(s); t.colorSpace = T.SRGBColorSpace; scene.background = t;
   }
@@ -69,7 +69,7 @@ export function makeView(host, town, on) {
   { const p = [], c = [], ix = [], a = rgb(C.grass), d = rgb(C.dry), o = new T.Color();
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { const y = town.h[z * N + x], g = Math.max(Math.abs(town.h[z * N + Math.min(SIZE, x + 1)] - y), Math.abs(town.h[Math.min(SIZE, z + 1) * N + x] - y)); p.push(x, y, z); const n = Math.sin(x * .7 + z * .3) * .5 + Math.sin(x * .13 - z * .21) * .5; o.copy(a).lerp(d, .35 + n * .3); if (g > .75 || y > 11) o.lerp(rgb(C.rock), Math.min(1, (g - .6) * 1.6 + (y > 11 ? .4 : 0))); if (y < 1.05) o.lerp(rgb(C.sand), Math.min(1, (1.05 - y) * 2.2)); if (y < -.1) o.lerp(rgb(C.bed), Math.min(1, -y)); c.push(o.r, o.g, o.b); }
     for (let z = 0; z < SIZE; z++) for (let x = 0; x < SIZE; x++) { const i = z * N + x; ix.push(i, i + N, i + 1, i + 1, i + N, i + N + 1); }
-    ground.setAttribute('position', new T.Float32BufferAttribute(p, 3)); ground.setAttribute('color', new T.Float32BufferAttribute(c, 3)); ground.setIndex(ix); ground.computeVertexNormals(); const m = new T.Mesh(ground, new T.MeshLambertMaterial({ vertexColors: true })); m.receiveShadow = true; m.castShadow = true; scene.add(m);
+    ground.setAttribute('position', new T.Float32BufferAttribute(p, 3)); ground.setAttribute('color', new T.Float32BufferAttribute(c, 3)); ground.setIndex(ix); ground.computeVertexNormals(); const m = new T.Mesh(ground, soil); m.receiveShadow = true; m.castShadow = true; scene.add(m);
     const k = new Kit(), D = -5, e = C.earth; for (let i = 0; i < SIZE; i++) { const h = (x, z) => town.h[z * N + x]; k.quad([i, D, SIZE], [i + 1, D, SIZE], [i + 1, h(i + 1, SIZE), SIZE], [i, h(i, SIZE), SIZE], e); k.quad([i + 1, D, 0], [i, D, 0], [i, h(i, 0), 0], [i + 1, h(i + 1, 0), 0], e); k.quad([SIZE, D, i + 1], [SIZE, D, i], [SIZE, h(SIZE, i), i], [SIZE, h(SIZE, i + 1), i + 1], e); k.quad([0, D, i], [0, D, i + 1], [0, h(0, i + 1), i + 1], [0, h(0, i), i], e); } scene.add(k.mesh(mat));
   }
   const water = new T.Mesh(new T.BoxGeometry(SIZE - .05, 4.9, SIZE - .05), new T.MeshPhongMaterial({ color: C.sea, transparent: true, opacity: .8, shininess: 90, specular: '#9fd8d8' })); water.position.set(SIZE / 2, -2.45, SIZE / 2); scene.add(water);
@@ -97,13 +97,15 @@ export function makeView(host, town, on) {
     place(k, b).box(0, b.lo - b.y - .3, 0, b.w - .25, b.y - b.lo + .3, b.d - .25, C.stone); DRAW[b.kind](k, b, up, firm);
   }
   function drawSite(k, b, part, on, up = 0) { place(k, b); const w = b.w - .4, d = b.d - .4; if (on) { const h = { clinic: 2.8, school: 3.2, hall: 3, flats: 5.1 }[b.kind] + up; for (const x of [-1, 0, 1]) for (const z of [-1, 1]) k.box(x * (w / 2 + .1), 0, z * (d / 2 + .1), .07, h, .07, C.yellow); for (const y of [.45, .75, .98]) for (const z of [-1, 1]) k.box(0, h * y, z * (d / 2 + .1), w + .2, .06, .07, C.yellow); return; } const h = { cottage: 1.3, flats: 3.4, park: .3, hall: 2.2 }[b.kind] || 1.8; if (b.kind !== 'park') { k.box(0, b.lo - b.y - .3, 0, w, b.y - b.lo + .36, d, C.stone); if (part > .15) k.box(0, 0, 0, w - .3, h * Math.min(1, part), d - .3, C.brick2); for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1]]) k.box(x * w / 2, 0, z * d / 2, .07, h + .35, .07, C.yellow); for (const y of [.5, .95]) for (const z of [-1, 1]) k.box(0, h * y, z * d / 2, w, .06, .1, C.yellow); } else { for (const x of [-1, 1]) for (const z of [-1, 1]) k.box(x * w / 2, -.4, z * d / 2, .08, .9, .08, C.yellow); } k.box(w * .2, 0, d / 2 + .1, .5, .2, .3, C.wood); }
-  let built = null, sig = ''; const live = new Map();
+  let built = null, sig = '', paint = null, plain = null; const live = new Map(), part = new Map(); // part: which corners of the mesh belong to a building
+  /** A lens: buildings in the list get its colour, everything else turns grey. Null shows the town as it is. */
+  function wash(list) { paint = list; for (const m of [mat, soil]) m.color.set(list ? '#8b9499' : '#ffffff'); if (!built) return; const at = built.geometry.attributes.color, c = at.array; c.set(plain); if (list) { for (let i = 0; i < c.length; i += 3) c[i] = c[i + 1] = c[i + 2] = (c[i] * .3 + c[i + 1] * .55 + c[i + 2] * .15) * .5; for (const id in list) { const r = part.get(+id); if (!r) continue; const q = rgb(list[id]); for (let i = r[0]; i < r[1]; i += 3) { const l = .45 + (plain[i] * .3 + plain[i + 1] * .55 + plain[i + 2] * .15) * .9; c[i] = q.r * l; c[i + 1] = q.g * l; c[i + 2] = q.b * l; } } } at.needsUpdate = true; }
   function refresh(S) {
     const on = S.lots.filter(l => l.on || l.rise), sites = S.projects.filter(p => typeof p.lot === 'number'), s = on.map(l => l.id + 'u' + (l.up || 0) + (l.rise ? 'r' + (l.rise >> 1) : '')).join() + '|' + sites.map(p => p.lot + ':' + Math.floor(p.done * 3)).join();
-    const bp = S.projects.find(p => p.plan === 'bridge'); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); life.sync(S); paint(); stack(S); rails(S.tram); meet(S);
-    if (s === sig) return; sig = s; const k = new Kit(); live.clear();
-    for (const l of on) { const b = town.lots[l.id]; if (l.rise) drawSite(k, b, 1 - l.rise / (b.kind === 'works' ? 20 : 10)); else { drawLot(k, b, l.up || 0, S.firms.find(f => f.lot === l.id)?.k); live.set(l.id, b); } } for (const p of sites) { const l = S.lots.find(l => l.id === p.lot); drawSite(k, town.lots[p.lot], p.done / 4, !!l.on, l.up || 0); }
-    if (built) { scene.remove(built); built.geometry.dispose(); } k.at(0, 0, 0); scene.add(built = k.mesh(mat)); gl.shadowMap.needsUpdate = true;
+    const bp = S.projects.find(p => p.plan === 'bridge'); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); life.sync(S); dress(); stack(S); rails(S.tram); meet(S);
+    if (s === sig) return; sig = s; const k = new Kit(); live.clear(); part.clear();
+    for (const l of on) { const b = town.lots[l.id], c0 = k.c.length; if (l.rise) drawSite(k, b, 1 - l.rise / (b.kind === 'works' ? 20 : 10)); else { drawLot(k, b, l.up || 0, S.firms.find(f => f.lot === l.id)?.k); live.set(l.id, b); } part.set(l.id, [c0, k.c.length]); } for (const p of sites) { const l = S.lots.find(l => l.id === p.lot); drawSite(k, town.lots[p.lot], p.done / 4, !!l.on, l.up || 0); }
+    if (built) { scene.remove(built); built.geometry.dispose(); } k.at(0, 0, 0); scene.add(built = k.mesh(walls)); plain = built.geometry.attributes.color.array.slice(); if (paint) wash(paint); gl.shadowMap.needsUpdate = true;
   }
 
   // Trees change colour with the seasons
@@ -174,7 +176,7 @@ export function makeView(host, town, on) {
   // Camera: one finger or left button moves, two fingers or right button turn, wheel or pinch zooms
   const hs = Object.values(town.heart), eye = { x: (Math.min(...hs.map(p => p[0])) + Math.max(...hs.map(p => p[0]))) / 2, z: 74, d: host.clientWidth < host.clientHeight * 1.05 ? 128 : 112, a: -.3 }; let wantEye = null;
   const tilt = () => .5 + .42 * Math.min(1, eye.d / 130);
-  function aim() { eye.d = Math.max(13, Math.min(190, eye.d)); eye.x = Math.max(4, Math.min(SIZE - 4, eye.x)); eye.z = Math.max(4, Math.min(SIZE - 4, eye.z)); const p = tilt(), y = Math.max(0, H(eye.x, eye.z)), c = Math.cos(p) * eye.d; cam.position.set(eye.x + Math.sin(eye.a) * c, y + Math.sin(p) * eye.d, eye.z + Math.cos(eye.a) * c); cam.lookAt(eye.x, y + .5, eye.z); }
+  function aim() { eye.d = Math.max(13, Math.min(215, eye.d)); eye.x = Math.max(4, Math.min(SIZE - 4, eye.x)); eye.z = Math.max(4, Math.min(SIZE - 4, eye.z)); const p = tilt(), y = Math.max(0, H(eye.x, eye.z)), c = Math.cos(p) * eye.d; cam.position.set(eye.x + Math.sin(eye.a) * c, y + Math.sin(p) * eye.d, eye.z + Math.cos(eye.a) * c); cam.lookAt(eye.x, y + .5, eye.z); }
   const ptr = new Map(); let moved = 0, pinch = null; const cv = gl.domElement;
   const drag = (dx, dy) => { const k = eye.d * .00155 * 780 / Math.max(420, cv.clientHeight), c = Math.cos(eye.a), s = Math.sin(eye.a); eye.x -= (dx * c + dy * s * 1.25) * k; eye.z -= (-dx * s + dy * c * 1.25) * k; };
   cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 1) moved = 0; pinch = null; wantEye = null; });
@@ -184,13 +186,23 @@ export function makeView(host, town, on) {
   const ray = new T.Raycaster();
   function pick(e) { const r = cv.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const hit = built && ray.intersectObject(built)[0]; if (!hit) return on.pick(null); let best = null, bd = 9; for (const b of town.lots) { const d = Math.hypot(b.x - hit.point.x, b.z - hit.point.z); if (d < bd && d < (b.w + b.d) / 2) { bd = d; best = b; } } on.pick(best); }
   const V = new T.Vector3();
+  /** Finds the place from which everything that stands is in view, between the bar at the top and the sheet at the bottom */
+  function fit(now) {
+    const was = { ...eye }, w = cv.clientWidth, h = cv.clientHeight, box = [16, w < h ? 84 : 30, w - 16, h - pad - 30], all = [...live.values()]; if (!all.length || !w) return;
+    for (let i = 0; i < 12; i++) {
+      aim(); cam.updateMatrixWorld(); const p = all.map(b => screen(b.x, b.y + 1, b.z)).filter(Boolean); if (!p.length) break; const xs = p.map(q => q[0]), ys = p.map(q => q[1]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys);
+      eye.d *= Math.max(.7, Math.min(1.4, Math.max((b - a) / (box[2] - box[0]), (d - c) / (box[3] - box[1])))); drag((box[0] + box[2] - a - b) / 2, (box[1] + box[3] - c - d) / 2);
+    }
+    aim(); const to = { x: eye.x, z: eye.z, d: eye.d }; if (now) wantEye = null; else { Object.assign(eye, was); wantEye = to; }
+  }
   const screen = (x, y, z) => { V.set(x, y, z).project(cam); return V.z < 1 ? [(V.x + 1) / 2 * cv.clientWidth, (1 - V.y) / 2 * cv.clientHeight] : null; };
-  function size() { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; gl.setSize(w, h, false); cv.style.width = w + 'px'; cv.style.height = h + 'px'; cam.aspect = w / h; cam.fov = w < h ? 48 : 36; cam.updateProjectionMatrix(); } const ro = new ResizeObserver(size); ro.observe(host); size();
+  let pad = 0; // how much of the picture the sheet covers at the bottom. The town moves up by half of it.
+  function size() { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; gl.setSize(w, h, false); cv.style.width = w + 'px'; cv.style.height = h + 'px'; cam.aspect = w / h; cam.fov = w < h ? 48 : 36; cam.setViewOffset(w, h, 0, pad / 2, w, h); } const ro = new ResizeObserver(size); ro.observe(host); size();
 
   let clock = 0;
   const put = (mesh, i, x, y, z, ry, sx, sy = sx) => { D.position.set(x, y, z); D.rotation.set(0, ry, 0); D.scale.set(sx, sy, sx); D.updateMatrix(); mesh.setMatrixAt(i, D.matrix); };
   /** Colours change only when somebody changes jobs, so once a week is enough */
-  function paint() {
+  function dress() {
     life.people.forEach((f, i) => { if (i < CROWD - 16) figure.setColorAt(i, rgb(TRADE[f.key] || C.white)); });
     for (let i = CROWD - 16; i < CROWD; i++) figure.setColorAt(i, tint[i % 6]);
     figure.instanceColor.needsUpdate = true;
@@ -229,11 +241,11 @@ export function makeView(host, town, on) {
     { const up = S.water ? .95 : 0; water.position.y += (-2.45 + up - water.position.y) * Math.min(1, dt * .8); }
     for (const f of fleet) { f.m.visible = f.t >= 0; if (f.t < 0) continue; f.t += k * .085; const t = f.t < 1 ? f.t : f.t < 1.6 ? 1 : 2.6 - f.t, q = 1 - (1 - t) * (1 - t); if (f.t > 2.6) { f.t = -1; continue; } const a = pathAt(q), b = pathAt(Math.min(1, q + .01)), c = pathAt(Math.max(0, q - .01)); f.m.position.set(a[0], water.position.y + 2.5 + Math.sin(clock * 1.4 + f.i) * .04, a[1]); f.m.rotation.y = Math.atan2(b[0] - c[0], b[1] - c[1]) + (f.t > 1.6 ? 0 : 0); }
     let n = 0; for (const b of town.lots) { const c = CHIMNEY[b.kind]; if (!c || !live.has(b.id)) continue; const power = b.kind === 'mill' ? S.mill.jobs / 82 : S.kiln.jobs / 86, fx = b.uz * b.side, fz = -b.ux * b.side; for (let i = 0; i < 10; i++) { const t = (clock * .09 + i / 10) % 1; D.position.set(b.x + fz * c[0] + fx * c[2] + t * 5, b.y + c[1] + t * 5.5, b.z - fx * c[0] + fz * c[2] - t * 1.6); D.rotation.set(0, 0, 0); D.scale.setScalar(i / 10 < power ? (.45 + t * 2.1) * (t > .8 ? (1 - t) * 5 : 1) : 0); D.updateMatrix(); if (n < 40) puff.setMatrixAt(n++, D.matrix); } } puff.count = n; puff.instanceMatrix.needsUpdate = true;
-    const se = Math.floor(S.week % 48 / 12); leaf[1].color.lerp(rgb(SEASON[se]), Math.min(1, dt * 1.5));
+    const se = Math.floor(S.week % 48 / 12); leaf[1].color.lerp(rgb(paint ? '#8b9499' : SEASON[se]), Math.min(1, dt * (paint ? 6 : 1.5))); leaf[0].color.copy(mat.color);
     gl.render(scene, cam);
   }
   // Where each person stands: at their work or home, each at a different building
   const spot = {}; { const used = new Set(), find = (kind, d, n = 0) => { const l = town.lots.filter(b => b.kind === kind && (!d || b.district === d) && !used.has(b.id)); const b = l[n % l.length]; used.add(b.id); return b; }; const W = { themba: ['kiln'], palesa: ['cottage', 'quarry', 6], baraka: ['farm', 'quarry'], ines: ['shop', 'old'], tomas: ['cottage', 'old', 9], nandi: ['clinic', 'old'], rosa: ['school', 'old'], karel: ['cottage', 'old', 24], amara: ['mill'], davi: ['cottage', 'harbour', 15], jonah: ['harbour'], yara: ['cottage', 'harbour', 3] }; for (const id in W) spot[id] = find(...W[id]); }
   const go = (x, z, d) => { wantEye = { x, z, d: d || eye.d }; };
-  return { frame, refresh, sail, screen, spot, gl, eye, size, zoom: f => { wantEye = null; eye.d *= f; }, turn: a => (eye.a += a), look: id => { const b = spot[id]; go(b.x, b.z, Math.min(eye.d, 46)); }, lookLot: id => { const b = town.lots[id]; if (b) go(b.x, b.z, Math.min(eye.d, 44)); }, lookBridge: () => { const p = m2.pts[(link.b0 + link.b1) >> 1]; go(p[0], p[1], Math.min(eye.d, 55)); }, bridgeSpot: () => { const i = (link.b0 + link.b1) >> 1; return [m2.pts[i][0], m2.y[i] + 2, m2.pts[i][1]]; }, dispose: () => { ro.disconnect(); gl.dispose(); cv.remove(); } };
+  return { tint: wash, whole: (now) => fit(now), cover: px => { if (px !== pad) { pad = px; size(); } }, frame, refresh, sail, screen, spot, gl, eye, size, zoom: f => { wantEye = null; eye.d *= f; }, turn: a => (eye.a += a), look: id => { const b = spot[id]; go(b.x, b.z, Math.min(eye.d, 46)); }, lookLot: id => { const b = town.lots[id]; if (b) go(b.x, b.z, Math.min(eye.d, 44)); }, lookBridge: () => { const p = m2.pts[(link.b0 + link.b1) >> 1]; go(p[0], p[1], Math.min(eye.d, 55)); }, bridgeSpot: () => { const i = (link.b0 + link.b1) >> 1; return [m2.pts[i][0], m2.y[i] + 2, m2.pts[i][1]]; }, dispose: () => { ro.disconnect(); gl.dispose(); cv.remove(); } };
 }

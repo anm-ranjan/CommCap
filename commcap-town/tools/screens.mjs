@@ -4,8 +4,8 @@ import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
 const [side = 'market', nth = '0', how = ''] = process.argv.slice(2), heard = {}, els = {}, faults = new Map(), stub = 'export const makeView = () => new Proxy({ spot: {} }, { get: (t, k) => t[k] ?? (() => null) });';
 register('data:text/javascript,' + encodeURIComponent(`export const load = (url, c, next) => /js\\/view\\.js$/.test(url) ? { format: 'module', shortCircuit: true, source: ${JSON.stringify(stub)} } : next(url, c);`));
-const node = id => (els[id] ??= { id, innerHTML: '', textContent: '', hidden: false, dataset: {}, children: [], style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {} }, contains: () => false, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, append() {}, prepend() {}, remove() {}, setAttribute() {}, focus() {}, scrollIntoView() {} });
-Object.assign(globalThis, { window: globalThis, addEventListener() {}, requestAnimationFrame: () => 0, matchMedia: () => ({ matches: false }) });
+const node = id => (els[id] ??= { id, innerHTML: '', textContent: '', hidden: false, dataset: {}, children: [], style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, contains: () => false, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, append() {}, prepend() {}, remove() {}, setAttribute() {}, focus() {}, scrollIntoView() {} });
+Object.assign(globalThis, { window: globalThis, innerHeight: 844, addEventListener() {}, requestAnimationFrame: () => 0, matchMedia: () => ({ matches: false }) });
 globalThis.document = { getElementById: node, createElement: () => node('new' + Math.random()), addEventListener: (k, f) => (heard[k] ??= []).push(f), activeElement: {}, body: node('body'), hidden: false };
 const Core = await import('../js/core.js'), { makeTown } = await import('../js/town.js'), { SEEDS } = await import('../js/seeds.js');
 await Core.ready;
@@ -16,11 +16,13 @@ const wrong = console.error; console.error = e => faults.set('error: ' + e, e.st
 await import('../js/ui.js'); await new Promise(r => setTimeout(r, 400));
 const S = commcap.S; if (S.seed !== begun.seed) faults.set('the saved game was not loaded', '');
 let shown = 0; const kinds = {};
-const look = where => { shown++; for (const id of ['panel', 'card', 'when', 'stats', 'signs']) { const t = els[id].innerHTML.replace(/<[^>]*>/g, ' '), m = t.match(/.{0,70}\b(undefined|NaN|null|Infinity|\[object).{0,40}/); if (m) faults.set(`${where}: ${m[0]}`, ''); } };
+const look = where => { shown++; for (const id of ['panel', 'card', 'when', 'stats', 'lenses']) { const t = els[id].innerHTML.replace(/<[^>]*>/g, ' '), m = t.match(/.{0,70}\b(undefined|NaN|null|Infinity|\[object).{0,40}/); if (m) faults.set(`${where}: ${m[0]}`, ''); } };
 const click = (go, v = '') => { try { for (const f of heard.click) f({ target: { closest: () => ({ disabled: false, dataset: { go, v: String(v) } }) } }); look(`${go} ${v} week ${S.week}`); kinds[go] = 1; } catch (e) { faults.set(`${go} ${v} week ${S.week}: ${e.message}`, e.stack.split('\n')[1]); } };
 /** Everything that only looks, and the first remedy of each person */
 function tour() {
-  for (const t of ['people', 'build', 'trade', 'budget', 'rival', 'news']) click('tab', t);
+  click('today'); for (const m of [...els.panel.innerHTML.matchAll(/data-go="matter" data-v="([^"]*)"/g)]) click('matter', m[1]); const top = els.panel.innerHTML.match(/data-go="cure" data-v="([^"]*)"/); if (top) click('cure', top[1]); click('today'); click('later', els.panel.innerHTML.match(/data-go="later" data-v="([^"]*)"/)?.[1]); click('hall');
+  for (const t of ['people', 'build', 'trade', 'budget', 'rival', 'news', 'trade#market', 'budget#schools']) click('page', t);
+  for (const l of ['homes', 'goods', 'power', 'work', 'mood']) click('lens', l); click('lens', 'goods'); for (const m of [...els.panel.innerHTML.matchAll(/data-go="ware" data-v="([^"]*)"/g)]) click('ware', m[1]);
   for (const g of S.groups) click('who', g.id), click('own', g.id);
   const H = S.households.list, some = H.filter((h, i) => i % 40 === S.week % 40 || (h.home == null && i % 9 === 0) || h.owes);
   for (const h of some.slice(0, 25)) { click('fam', h.id); if (h.id % 4 === 0) click('fix', 0); }
