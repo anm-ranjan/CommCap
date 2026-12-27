@@ -2091,7 +2091,7 @@ function intro(old) {
   card(
     old
       ? `<h2>Welcome back</h2><p>Port Selwa waited for you in year ${R.date(S.week).year}.</p>${btn('resume', '', 'Continue', 'class="main"')}${btn('fresh', '', 'Start a new town')}`
-      : `<h2>Port Selwa needs a leader</h2><p>You decide what gets paid for. The town builds itself. A campaign lasts 32 years. Every eight years you are judged, and you need half of the votes. An opponent waits for your mistakes. If you lose, the opponent governs, and you can win the town back.</p><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div><h3>Which system?</h3><div class="acts">${[
+      : `<h2>Port Selwa needs a leader</h2><p>You decide what gets paid for. The town builds itself. A campaign lasts 32 years. Every eight years you are judged, and you need half of the votes. An opponent waits for your mistakes. If you lose, the opponent governs, and you can win the town back.</p><h3>Which system?</h3><div class="acts">${[
           ['market', 'Capitalism', 'Firms are private. You tax, trade and build, and voters judge you.'],
           [
             'plan',
@@ -2102,7 +2102,7 @@ function intro(old) {
           .map(([k, a, b]) => btn('side', k, `<b>${a}</b><small>${b}</small>`, on(ui.side === k)))
           .join(
             '',
-          )}</div><h3>How often should crises come?</h3><div class="acts">${paces()}</div>${btn('begin', '', 'Start', 'class="main"')}`,
+          )}</div><h3>How often should crises come?</h3><div class="acts">${paces()}</div><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><h3>How to play</h3><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div>${btn('begin', '', 'Start', 'class="main"')}`,
   );
 }
 function offer() {
