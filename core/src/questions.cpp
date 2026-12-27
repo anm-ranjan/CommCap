@@ -363,6 +363,7 @@ bool strikes(State &s) {
 } // namespace
 
 int answers(const std::string &id) { const Question *q = find(id); return q ? q->options : 0; }
+int harshAnswer(const std::string &id) { const Question *q = find(id); return q ? q->harsh : -1; }
 void answer(State &s, int v) {
   const Question &q = *find(s.eco.ask.at("id").text());
   s.eco.ask = Json();

@@ -19,6 +19,8 @@ Place place(const State &, const Industry &);
 /** Everything a firm weighs. 50 is a firm that neither hopes nor fears. */
 std::vector<Weight> weighs(const State &, const Firm &);
 std::vector<Weight> millWeighs(const State &);
+/** How much surer or less sure a new deal for this product would make its maker. A partner takes this amount each month. */
+double dealHelp(const State &, const std::string &good, double amount);
 /** Why a hopeful firm does not build yet, or nothing */
 std::optional<std::string> waits(const State &, const Firm &);
 int jobless(const State &);

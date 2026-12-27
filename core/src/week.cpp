@@ -1,4 +1,5 @@
 #include "week.hpp"
+#include "govern.hpp"
 #include "arrivals.hpp"
 #include "bank.hpp"
 #include "deals.hpp"
@@ -404,7 +405,7 @@ void finishWeek(State &s) {
 }
 void step(State &s) {
   if (!s.over.isNull()) return;
-  if (s.foe.power) throw std::runtime_error("the opponent cannot govern in the core yet");
+  govern(s);
   s.plan() ? stepPlan(s) : stepMarket(s);
 }
 } // namespace commcap

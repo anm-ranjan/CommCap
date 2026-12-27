@@ -8,7 +8,9 @@
 #include "needs.hpp"
 #include "people.hpp"
 #include "politics.hpp"
+#include "govern.hpp"
 #include "prices.hpp"
+#include "remedies.hpp"
 #include "wants.hpp"
 #include "week.hpp"
 #include "works.hpp"
@@ -56,6 +58,12 @@ static Json run(const Json &request) {
       }
     } else if (fn == "do") { if (const auto no = act(s, c.at("a"), c.at("foe").flag)) r = *no; }
     else if (fn == "step") step(s);
+    else if (fn == "govern") govern(s);
+    else if (fn == "remedies") {
+      r = Json::array();
+      for (const auto &x : remedies(s, s.groups.at(c.at("group").integer()), c.word("only"))) r.items.push_back(x.write());
+    } else if (fn == "preview") r = previewGain(s, s.groups.at(c.at("group").integer()), *findPlan(c.at("plan").text()), c.at("d").text());
+    else if (fn == "dealHelp") r = dealHelp(s, c.at("g").text(), c.at("amount").number());
     else if (fn == "works") works(s);
     else if (fn == "accidents") accidents(s, c.at("keep").number());
     else if (fn == "industry") r = industry(s);

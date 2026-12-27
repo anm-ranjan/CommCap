@@ -232,6 +232,20 @@ std::vector<Weight> weighs(const State &s, const Firm &f) {
   if (f.stake) w.add(4, "The town owns half of it and will not let it fall");
   return w.sorted();
 }
+double dealHelp(const State &s, const std::string &good, double amount) {
+  for (const auto &f : s.firms) {
+    if (good != industryOf(f).good) continue;
+    if (!f.mood) return 0;
+    const auto sum = [&](const State &at) { double t = 0; for (const auto &w : weighs(at, f)) t += w.points; return t; };
+    State with = s;
+    Deal d;
+    d.give = good;
+    d.amount = amount;
+    with.eco.deals.push_back(std::move(d));
+    return sum(with) - sum(s);
+  }
+  return 0;
+}
 std::vector<Weight> millWeighs(const State &s) {
   const double cash = s.eco.money.at("mill"), q = s.mill.price / (6.3 * s.eco.world * (1 + s.facts.rule("tariff") / 100));
   const auto &deals = s.eco.deals;

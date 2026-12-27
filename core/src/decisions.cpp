@@ -30,12 +30,10 @@ std::string lower(std::string t) { t[0] = static_cast<char>(std::tolower(static_
 
 No doctors(State &s) {
   Facts &f = s.facts;
-  if (f.fever == 0) return "Nobody is ill with fever now.";
-  if (f.doctors > 0) return "The doctors are already here, for " + whole(f.doctors) + " more weeks.";
-  if (cash(s) < DOCTORS) return "This costs 2,500, and the town does not have it.";
+  if (const auto no = noDoctors(s)) return no;
   pay(s, "state", "nandi", 1000, "Fever");
   pay(s, "state", "abroad", DOCTORS - 1000, "Fever");
-  f.fever = std::max(0.0, f.fever - 6);
+  f.fever = std::max(0.0, f.fever - DOCTOR_WEEKS);
   f.doctors = 8;
   say(s, f.fever != 0 ? "The doctors have arrived, and fewer people fall ill." : "The doctors have arrived, and the fever is over.", "good", "nandi");
   return {};
@@ -327,6 +325,12 @@ No decide(State &s, const Json &a, bool byFoe) {
 }
 } // namespace
 
+std::optional<std::string> noDoctors(const State &s) {
+  if (s.facts.fever == 0) return "Nobody is ill with fever now.";
+  if (s.facts.doctors > 0) return "The doctors are already here, for " + whole(s.facts.doctors) + " more weeks.";
+  if (s.eco.money.at("state") < DOCTORS) return "This costs 2,500, and the town does not have it.";
+  return {};
+}
 std::optional<std::string> act(State &s, const Json &a, bool byFoe) {
   auto no = decide(s, a, byFoe);
   if (!no && !byFoe) {

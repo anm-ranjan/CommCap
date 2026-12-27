@@ -1,5 +1,4 @@
 // The opponent campaigns on what you neglect, and you answer, promise or work in opposition. From js/politics.js.
-// Not here yet: how the opponent governs. That needs the decisions and remedies.
 #pragma once
 #include "profile.hpp"
 #include "state.hpp"
@@ -40,8 +39,8 @@ struct Answer {
 struct Action { std::string t, id, k; };
 /** Your side of the campaign: vow, debate, visit, expose, plank, recall */
 Answer actFoe(State &, const Action &);
-/** You come back into office */
-void returnToOffice(State &);
-/** After a vote you did not lose, or that the opponent won again. True when the government changed. */
+/** A new government: the opponent's, or yours again */
+void change(State &, bool toFoe);
+/** After a vote: the winner governs the next term. True when the government changed. */
 bool handOver(State &, bool won);
 } // namespace commcap

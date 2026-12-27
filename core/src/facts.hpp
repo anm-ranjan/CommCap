@@ -25,7 +25,8 @@ struct Facts {
   double priceCloth = 0, priceFood = 0, priceOwnFood = 0;
   Numbers wage, policy;
   // the communist side
-  Numbers pay, wear, target, jam, reforms; // jam: weeks a broken machine still stands. reforms: the week of each
+  Ordered wear; // in the order the firms opened, because the opponent repairs them in this order
+  Numbers pay, target, jam, reforms; // jam: weeks a broken machine still stands. reforms: the week of each
   double cold = 0, tired = 0, queueFood = 0, queueCloth = 0;
   bool closed = false;
 

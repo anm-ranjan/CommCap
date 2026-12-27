@@ -21,6 +21,8 @@ struct Feelings {
 };
 /** Everything one group lacks now */
 Feelings needs(State &, const Group &);
+/** The needs that are not fulfilled, the most painful first */
+std::vector<int> worst(const Feelings &);
 /** Sets the mood of every group */
 void measure(State &);
 /** 0: everyone has the same. 1: one household has all. */

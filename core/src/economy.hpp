@@ -12,6 +12,7 @@ using Numbers = std::map<std::string, double>;
 struct Ordered : std::vector<std::pair<std::string, double>> {
   using vector::operator[];
   const_iterator find(const std::string &k) const { auto i = begin(); while (i != end() && i->first != k) ++i; return i; }
+  iterator find(const std::string &k) { auto i = begin(); while (i != end() && i->first != k) ++i; return i; }
   double &operator[](const std::string &k) {
     for (auto &x : *this) if (x.first == k) return x.second;
     emplace_back(k, 0);

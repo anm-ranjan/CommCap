@@ -1,6 +1,6 @@
 # CommCap core
 
-The rules of the game in C++. The browser uses them through WebAssembly, and Unreal or Godot will use the same files later. Until the move is finished, the game still runs on the JavaScript rules in `commcap-town/js/`, and those are the reference.
+The rules of the game in C++. The browser uses them through WebAssembly, and Unreal or Godot will use the same files later. Every rule that stays has been moved. The game still runs on the JavaScript rules in `commcap-town/js/`, and those are the reference until the new households are built here.
 
 | Path | What it holds |
 | --- | --- |
@@ -8,7 +8,9 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/state.*` | The state of one game |
 | `src/people.*`, `src/learning.*` | Ported rules, one file for each JavaScript module |
 | `src/needs.*`, `src/wants.*` | What people lack and why, on both sides, and their wishes for a better life |
-| `src/politics.*`, `src/foe.*` | The opponent's campaign, promises, debates, votes, and your work in opposition. How the opponent governs is not here yet |
+| `src/politics.*`, `src/foe.*` | The opponent's campaign, promises, debates, votes, and your work in opposition. |
+| `src/remedies.*` | What the player can do about each need. Each remedy is tried on a copy of the town, and the gain is measured |
+| `src/govern.*` | The opponent in office: the first orders, and two remedies a month |
 | `src/economy.*`, `src/ledger.*` | Money, goods, credit and prices as the state remembers them, and the only functions that move money and goods |
 | `src/bank.*`, `src/loans.*` | The town bank, small businesses, big firms and the court. Loans from abroad and from citizens |
 | `src/prices.*`, `src/deals.*` | World prices, the open market, partners and their tariffs. Trade deals and ships |
@@ -17,7 +19,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/planning.*` | The communist week: state firms, targets and reports, queues, worn machines, the party, and its own decisions |
 | `src/questions.*` | Warnings, disasters, partners who change, and what every answer does |
 | `src/arrivals.*` | Families who come in waves |
-| `src/decisions.*` | `act()`: every decision of the player, answers and the next term included. A term under the opponent is not here yet |
+| `src/decisions.*` | `act()`: every decision of the player, answers and the next term included. |
 | `src/facts.*` | What the town is like this week: roads, strikes, fever, prices, wages and every setting of the player |
 | `src/profile.*` | What each kind of household is like, as a table |
 | `src/json.hpp`, `src/num.hpp` | JSON, rounding and random numbers |
@@ -44,7 +46,7 @@ It also lets one C++ state live for two years at a time, with orders and answers
 
 `compare.mjs` also counts the reasons that came up. All 60 should appear across the towns you run, or a part of the needs was not tested. Add `all` as the last value to list every answer to a political decision.
 
-New rules wait until the whole port matches. The design for them is in `docs/households-and-goods.md`.
+The whole port matches since 27 December 2026. New rules come next. The design for them is in `docs/households-and-goods.md`.
 
 ## Rules for hosting
 

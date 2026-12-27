@@ -247,6 +247,12 @@ Feelings needs(State &s, const Group &g) {
   out.mood = clamp(100 - (0.62 * pains) / cares - (0.36 * most) / 1.4, 0, 100);
   return out;
 }
+std::vector<int> worst(const Feelings &f) {
+  std::vector<int> out;
+  for (int k = 0; k < NEEDS; k++) if (!f.list[k].parts.empty()) out.push_back(k);
+  std::stable_sort(out.begin(), out.end(), [&](int a, int b) { return f.list[a].pain > f.list[b].pain; });
+  return out;
+}
 void measure(State &s) { for (auto &g : s.groups) g.mood = needs(s, g).mood; }
 
 Json Feelings::write() const {

@@ -1,4 +1,5 @@
 #include "politics.hpp"
+#include "govern.hpp"
 #include "learning.hpp"
 #include "needs.hpp"
 #include "people.hpp"
@@ -56,9 +57,7 @@ std::optional<Focus> choose(State &s) {
   const auto &last = s.foe.last;
   for (const auto &g : s.groups) {
     const Feelings f = needs(s, g);
-    std::vector<int> order;
-    for (int k = 0; k < NEEDS; k++) if (!f.list[k].parts.empty()) order.push_back(k);
-    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return f.list[a].pain > f.list[b].pain; });
+    std::vector<int> order = worst(f);
     if (order.size() > 2) order.resize(2);
     for (const int k : order) {
       const NeedState &n = f.list[k];
@@ -314,7 +313,7 @@ Answer actFoe(State &s, const Action &a) {
     if (!s.foe.power) return {true, "You govern already."};
     if (const auto no = noRecall(s)) return {true, no};
     say(s, opponent(s) + " has lost the confidence of the town. You are back in office.", "good");
-    returnToOffice(s);
+    change(s, false);
     return {};
   }
   if (s.foe.power) return {true, opponent(s) + " governs now. You can look at everything, and decide nothing until you are back."};
@@ -322,10 +321,10 @@ Answer actFoe(State &s, const Action &a) {
 }
 
 /** People give a new government a chance, so trust moves halfway back to the middle */
-void returnToOffice(State &s) {
+void change(State &s, bool toFoe) {
   Foe &f = s.foe;
-  if (f.power) f.record = Record{jsRound(f.then.approval), jsRound(approval(s)), jsRound((s.week - f.since) / 48.0)};
-  f.power = false;
+  if (f.power && !toFoe) f.record = Record{jsRound(f.then.approval), jsRound(approval(s)), jsRound((s.week - f.since) / 48.0)};
+  f.power = toFoe;
   f.since = s.week;
   f.pull.clear();
   for (const auto &g : s.groups) f.pull[g.id] = 0;
@@ -341,6 +340,12 @@ void returnToOffice(State &s) {
     s.over2 = 0;
   }
   f.then = snapshot(s);
+  if (toFoe) {
+    f.vows.clear();
+    if (f.said.empty()) if (const auto c = choose(s)) f.said = {{c->id, c->k}};
+    firstOrders(s);
+    return;
+  }
   // What you promised in opposition is now due
   for (auto &w : f.vows) {
     w.v = jsRound(value(s, w.id, needOf(w.k)));
@@ -358,8 +363,7 @@ bool handOver(State &s, bool won) {
     f.since = s.week;
     return false;
   }
-  if (!won) throw std::runtime_error("the opponent cannot take office in the core yet");
-  returnToOffice(s);
+  change(s, !won);
   return true;
 }
 } // namespace commcap

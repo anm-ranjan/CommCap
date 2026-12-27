@@ -18,8 +18,8 @@ bool yes(const Json &j, const char *k) {
     default: return true;
   }
 }
-Numbers table(const Json &j, const char *k) {
-  Numbers out;
+template <class T = Numbers> T table(const Json &j, const char *k) {
+  T out;
   if (const Json *t = j.find(k)) for (const auto &m : t->members) if (m.second.type == Json::Type::Number) out[m.first] = m.second.num;
   return out;
 }
@@ -32,7 +32,7 @@ Facts Facts::read(const Json &j) {
   f.wage = table(j, "wage");
   f.policy = table(j, "policy");
   f.pay = table(j, "pay");
-  f.wear = table(j, "wear");
+  f.wear = table<Ordered>(j, "wear");
   f.target = table(j, "target");
   if (const Json *s = j.find("shift")) for (const auto &m : s->members) f.shift.emplace_back(m.first, m.second.number());
   if (yes(j, "strike")) f.strike = Strike{j.at("strike").at("at").text(), num(j.at("strike"), "left")};
@@ -78,7 +78,7 @@ Facts Facts::read(const Json &j) {
   return f;
 }
 void Facts::write(Json &j) const {
-  const auto put = [&](const char *k, const Numbers &t) { for (const auto &x : t) j[k][x.first] = x.second; };
+  const auto put = [&](const char *k, const auto &t) { for (const auto &x : t) j[k][x.first] = x.second; };
   // Written only when it changed, so that a field an old save lacks stays missing
   const auto flag = [](Json &at, const char *k, bool v) { if (yes(at, k) != v) at[k] = v; };
   const auto number = [](Json &at, const char *k, double v, double or_ = 0) { if (num(at, k, or_) != v) at[k] = v; };

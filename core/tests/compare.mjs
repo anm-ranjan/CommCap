@@ -55,6 +55,10 @@ const CALLS = {
   homeMarket: S => X.homeMarket(S),
   sellHome: (S, c) => X.sellHome(S, c.g, c.cash),
   step: S => void R.step(S),
+  govern: S => void O.govern(S),
+  remedies: (S, c) => R.remedies(S, S.groups[c.group], c.only),
+  preview: (S, c) => R.whatIf(S, S.groups[c.group], R.preview(c.plan, c.d)),
+  dealHelp: (S, c) => Fi.dealHelp(S, c.g, c.amount),
   act: (S, c) => { const no = O.actFoe(S, c.a); return no === undefined ? 'not mine' : no; },
 };
 const NEED = Object.keys(R.NEEDS), told = {};
@@ -82,6 +86,7 @@ function money(T, calls) {
   T.orders = Array.from({ length: roll(4) }, () => ({ g: any(), n: 1 + roll(3) * roll(20), w: T.week + roll(5) - 2 }));
   for (const g in T.goods) { const n = roll(400); T.made[g] += n; T.goods[g] += n; }
   for (const k in T.walls) { T.walls[k] = roll(40); T.sells[k] = Object.keys(X.CAN[k]).filter(() => roll(2)); if (!T.sells[k].length) T.sells[k] = [Object.keys(X.CAN[k])[0]]; T.likes[k] = one(['fish'], ['engines', 'fish'], ['furniture', 'appliances']); T.quote[k] = 0.7 + F2(60) / 100; T.depend[k] = roll(4); }
+  if (!Object.values(T.sells).some(x => x.includes('tea'))) T.sells[one(...Object.keys(X.CAN).filter(k => 'tea' in X.CAN[k]))].push('tea'); // somebody always sells tea in a real game
   if (market) Object.assign(T.policy, { tariff: roll(101), tarFood: roll(81), tarGoods: roll(81), stalls: !!roll(2) });
   if (roll(2)) T.deals = T.deals.concat({ who, good: 'timber', size: 6, offer: 'access30', price: 60, give: one(null, 'cloth'), amount: 0, cap: one(null, 30), left: 9, ship: null });
   const part = { k: one('pension', 'tariff', 'dole', 'upkeep') }; part[part.k === 'upkeep' ? 'min' : 'max'] = 40 + roll(60);
@@ -130,10 +135,10 @@ function business(T, calls) {
   if (market) { go('courts', { k: firm(), pull: one('none', 'free') }); go('millConfidence'); go('industry'); if (roll(2)) go('industry'); }
   go('works'); go('ships'); go('works'); go('accidents', { keep: roll(11) / 10 });
 }
-/** Whole weeks, after orders and answers. Leaves out what the opponent does in office, which the core cannot do yet. */
+/** Whole weeks, after orders and answers. In a third of them the opponent governs. */
 function weeks(T, calls) {
   const go = (fn, more) => calls.push({ fn, ...more }), plan = T.side === 'plan', state = () => one(...Object.keys(L.STATE)), made = () => one(...L.TARGETED);
-  T.foe.power = false; T.told = {}; T.over = null; T.term = Math.min(4, Math.floor(T.week / 384) + 1); T.hard = roll(4);
+  T.foe.power = !roll(3); if (T.foe.power) { T.foe.since = Math.max(0, T.week - roll(200)); T.foe.said = Array.from({ length: roll(4) }, () => ({ id: one(...T.groups).id, k: one(...NEED) })); if (roll(2)) T.projects = []; } T.told = {}; T.over = null; T.term = Math.min(4, Math.floor(T.week / 384) + 1); T.hard = roll(4);
   if (roll(3)) T.week = Math.max(1, T.week - (T.week % one(4, 8, 12, 24, 48)) + one(-1, -1, 0)); if (!roll(12)) T.week = T.term * 384 - 1;
   T.lastAsk = T.week - roll(40); T.nextAsk = T.week + roll(12) - 9; for (const k in T.asks) if (roll(2) && typeof T.asks[k] === 'number') T.asks[k] = 0;
   if (roll(2)) T.plan = Array.from({ length: roll(3) }, () => ({ id: one('flood', 'drought', 'fever', 'war'), w: T.week + one(0, 1, 2, 13, 25, 33, 60) }));
@@ -152,12 +157,35 @@ function weeks(T, calls) {
     for (const g in T.book) T.book[g] = roll(900); for (const k in T.wear) T.wear[k] = roll(101); if (roll(2)) T.jam[made()] = 1 + roll(4); T.reforms = {}; for (const k of Object.keys(L.REFORMS)) if (!roll(3)) T.reforms[k] = 1 + roll(T.week); T.sell.cloth = !!roll(2); T.policy.home = one(0, 50, 100);
     const orders = [{ t: 'policy', k: one('wage', 'perks', 'grain', 'spread', 'home', 'wares', 'treats', 'tax'), v: one(0, 25, 40, 90, 1.5) }, { t: 'policy', k: 'wage', v: 20 + roll(31) }, { t: 'target', k: one(made(), 'shop'), v: one(60, 95, 120, 150, 2.5) }, { t: 'move', from: state(), to: state(), n: one(1, 5, 20, 1.5) }, { t: 'move', from: 'farm', to: one('shop', 'service', 'mill'), n: 1 + roll(9) }, { t: 'boss', k: state() }, { t: 'boss', k: 'mill' }, { t: 'repair', k: made() }, { t: 'repair', k: made(), patch: true }, { t: 'inspect', k: one('farm', 'mill', state()) }, { t: 'reform', k: one('plots', 'shops', 'councils', 'press', 'crown') }, { t: 'print', n: one(5000, 10000, 20000, 7) }, { t: 'border' }, { t: 'found', k: one(...Object.keys(R.FIRMS), 'castle') }, { t: 'found', k: one('cannery', 'appliances') }];
     if (roll(3) === 0) { T.goods.machines += 9; T.made.machines += 9; T.goods.bricks += 90; T.made.bricks += 90; T.money.state = 60000; T.fx = 30000; T.learn.adults.trade = 200; }
-    for (let i = 5; i--;) go('do', { a: orders.splice(roll(orders.length), 1)[0], foe: false });
+    for (let i = 5; i--;) go('do', { a: orders.splice(roll(orders.length), 1)[0], foe: T.foe.power });
   }
   const all = Object.keys(R.ASKS).filter(k => (plan ? !['bankrun', 'gift', 'strike', 'kilnpay', 'owner', 'dump', 'wall', 'closing', 'default'].includes(k) : !(k in L.PLAN_ASKS)) && (k !== 'gift' || T.suit) && (k !== 'war')), id = one(...all, ...(T.deals.length ? ['war'] : []));
   if (id === 'war') T.asks.warAt = T.deals[0].who; if (id === 'closing') T.asks.firm = one(...firms, 'cannery'); if (id === 'books') T.asks.firm = one('farm', 'mill', 'kiln'); if (id === 'wave') T.wave = { k: one('war', 'village'), n: 30, left: 30, came: 0, at: T.week + 9, gate: null, asked: true };
   if (roll(3)) { T.ask = { id, w: T.week - roll(5) }; if (roll(2)) go('do', { a: { t: 'answer', id: roll(9) ? id : 'nobody', v: roll(R.ASKS[id].opts.length + (roll(9) ? 0 : 1)) }, foe: false }); } else T.ask = null;
+  if (T.foe.power && roll(2)) { T.week += (6 - (T.week % 4)) % 4; go('govern'); } // the week it decides
   go('step'); go('step'); if (last || roll(2)) go('do', { a: { t: 'continue' }, foe: false }); if (last) go('step');
+}
+/** The opponent in office, rich or poor, with settings close to where each decision changes */
+function office(S) {
+  const { town, ...open } = S, T = JSON.parse(JSON.stringify(open)), plan = T.side === 'plan', P = T.policy, calls = [], near = (v, d = 3) => v + roll(2 * d + 1) - d;
+  if (roll(2)) trouble(T);
+  T.over = null; T.week += (6 - (T.week % 4)) % 4; T.told = {}; T.quarantine = 0; T.broke = !roll(4);
+  Object.assign(T.foe, { k: one(...Object.keys(O.FOES).filter(x => O.FOES[x].side === T.side)), power: true, since: Math.max(0, T.week - one(30, near(60), 200)), done: [], said: T.groups.flatMap(g => (roll(3) ? [] : [{ id: g.id, k: R.worst(T, g)[0]?.k || 'home' }])).slice(-3) });
+  T.projects = roll(3) ? [] : T.projects; for (const p of T.projects) if (p.paid < 4) p.wait = one('money', 'timber', 'bricks', 'machines');
+  T.money.state = one(roll(9000) - 5000, 5800 + roll(400), 8800 + roll(900), 11800 + roll(400), 15800 + roll(400), 30000 + roll(40000));
+  T.stat.weeks = Array.from({ length: 1 + roll(8) }, () => ({ Wages: one(near(60, 20), near(140, 30), near(-400, 30), roll(900) - 450), Loans: roll(900) }));
+  for (const g of ['timber', 'machines']) { const n = roll(9); T.made[g] += n; T.goods[g] += n; } if (roll(2)) T.deals = [];
+  T.ask = roll(3) ? null : { id: one(...['wave', 'fever', 'drought', 'flood', ...(plan ? ['breadline', 'more', 'border'] : ['strike', 'dump', 'owner', 'wall'])]), w: T.week }; if (T.ask?.id === 'wave') T.wave = { k: 'war', n: 30, left: 30, came: 0, at: T.week + 9, gate: null, asked: true };
+  P.upkeep = one(50, 60, 70, 80, 90); T.roads = near(80, 5);
+  if (plan) {
+    T.fx = one(near(5000, 300), near(11500, 700), near(20000, 300), roll(30000)); T.sell.cloth = !!roll(2); T.queue = { food: F2(12) / 100, cloth: F2(18) / 100 };
+    Object.assign(P, { foodPrice: near(9), clothPrice: near(13, 4), rentPrice: near(5, 2), perks: one(0, 40, 60, 80), treats: one(0, 40, 60, 100), spread: one(10, 24, 26, 40), wares: one(0, 40), grain: one(60, 80, 120, 240, 270), home: one(0, 50), wage: near(34, 6) });
+    for (const g of T.groups) T.money[g.id] = g.n * one(near(630, 90), near(580, 60)); for (const k in T.wear) T.wear[k] = one(near(60, 4), roll(101)); T.rival.life = near(R.approval(T) + 6, 3); T.closed = !roll(4);
+  } else { T.mill.level = Math.min(6, Math.max(0, Math.floor(T.week / 120) - roll(2))); P.tax = one(12, 20, 33); T.sell.cloth = !!roll(2); }
+  calls.push({ fn: 'remedies', group: roll(T.groups.length), only: one('more', 'cost', 'faith', 'work') }, { fn: 'govern' });
+  const request = JSON.stringify({ state: T, calls }), results = calls.map(c => CALLS[c.fn](T, c) ?? null);
+  for (const c of calls) hits[c.fn] = (hits[c.fn] || 0) + 1; for (const x of results[0]) helped[x.id] = (helped[x.id] || 0) + 1; for (const x of T.foe.done) governs[x.text] = (governs[x.text] || 0) + 1;
+  jobs.push({ request, want: JSON.parse(JSON.stringify({ state: T, results })), where: `${S.side} seed ${S.seed} week ${S.week}, in office` });
 }
 const clamp100 = v => Math.max(0, Math.min(100, v));
 const MAKES = { cannery: 'fish', furniture: 'furniture', engines: 'engines', appliances: 'appliances' };
@@ -171,7 +199,7 @@ function moves(T, calls) {
   calls.push({ fn: 'politics' }); if (roll(3) === 0) calls.push({ fn: 'handOver', won: true }); else if (F.power && roll(2)) act({ t: 'recall' });
   calls.push({ fn: 'votes' });
 }
-const jobs = [], hits = {}, reasons = {};
+const jobs = [], hits = {}, reasons = {}, helped = {}, governs = {};
 const one = (...list) => list[roll(list.length)];
 function trouble(T) {
   const P = T.policy, F = (n, by = 100) => roll(n) / by;
@@ -206,8 +234,9 @@ function run(S) {
   const { town, ...open } = S, T = JSON.parse(JSON.stringify(open)), plan = T.side === 'plan', request = JSON.stringify({ state: T, calls: null }), calls = [], results = [];
   // With "each" every call is compared by itself, which shows where a long run goes wrong first
   const go = c => { const before = each && JSON.stringify({ state: T, calls: [c] }), r = CALLS[c.fn](T, c) ?? null; calls.push(c); results.push(r); if (each) jobs.push({ request: before, want: JSON.parse(JSON.stringify({ state: T, results: [r] })), where: `${S.side} seed ${S.seed} week ${T.week} ${JSON.stringify(c)}` }); };
-  for (let w = 0; w < 96 && !T.foe.power; w++) {
-    if (T.over) { if (!T.over.won || T.over.rising || T.term > 3) break; go({ fn: 'do', a: { t: 'continue' }, foe: false }); }
+  for (let w = 0; w < 96; w++) {
+    if (T.over) { if (T.over.rising || T.term > 3) break; go({ fn: 'do', a: { t: 'continue' }, foe: false }); }
+    if (T.foe.power) { if (!roll(4)) { const id = one(...T.groups).id, k = one(...NEED), bad = O.failures(T)[0]; go({ fn: 'do', foe: false, a: one({ t: 'visit', id }, { t: 'plank', id, k }, { t: 'recall' }, bad ? { t: 'expose', id: bad.id, k: bad.k } : { t: 'visit', id: 'party' }) }); } governed++; go({ fn: 'step' }); lived++; continue; }
     if (T.ask) go({ fn: 'do', a: { t: 'answer', id: T.ask.id, v: roll(R.ASKS[T.ask.id].opts.length) }, foe: false });
     if (!roll(4)) { const who = one(...Object.keys(X.CAN)), good = one(...Object.keys(T.px)); go({ fn: 'do', foe: false, a: one({ t: 'build', plan: one(...Object.keys(R.PLANS)), bid: plan ? 'state' : one('cheap', 'solid', 'foreign'), d: one('harbour', 'old', 'quarry') }, { t: 'deal', who, size: one(...X.SIZES[T.sells[who][0]]), offer: one(...Object.keys(R.OFFERS)) }, { t: 'borrow', who: 'bank', size: 15000 }, { t: plan ? 'found' : 'invite', k: one(...Object.keys(R.FIRMS)), pull: 'free' }, { t: 'export', g: good, v: !!roll(2) }, { t: 'buy', g: one('timber', 'machines', 'bricks'), n: 1 + roll(20) },
       plan ? { t: 'policy', k: one('wage', 'perks', 'grain', 'home', 'wares', 'treats', 'foodPrice'), v: 20 + roll(40) } : { t: 'policy', k: one('tax', 'tariff', 'dole', 'upkeep', 'reserve', 'wealth'), v: roll(60) }, { t: 'reform', k: one(...Object.keys(L.REFORMS)) }, { t: 'repair', k: 'mill', patch: true }) }); }
@@ -216,7 +245,7 @@ function run(S) {
   const want = JSON.parse(JSON.stringify({ state: T, results }));
   jobs.push({ request: request.replace(/"calls":null}$/, `"calls":${JSON.stringify(calls)}}`), want, where: `${S.side} seed ${S.seed}, ${calls.length} calls from week ${S.week}` });
 }
-let lived = 0;
+let lived = 0, governed = 0;
 const each = process.argv[5] === 'each';
 function sample(S) {
   const { town, ...open } = S, T = JSON.parse(JSON.stringify(open)), group = () => roll(T.groups.length), calls = [];
@@ -234,6 +263,8 @@ function sample(S) {
   for (let i = roll(3); i > 0; i--) { const g = group(); if (T.groups[g].n > 20) calls.push({ fn: 'leave', group: g, k: 1 + roll(3) }); }
   calls.push({ fn: 'bills' }, { fn: 'learning' }); if (roll(2)) calls.push({ fn: 'birthdays' }, { fn: 'learning' });
   calls.push({ fn: 'needs' }, { fn: 'driving' }, { fn: 'measure' }); if (S.side !== 'plan') calls.push({ fn: 'gini' });
+  for (let i = 3; i--;) calls.push({ fn: 'remedies', group: group(), ...(roll(2) ? { only: one(...NEED) } : {}) });
+  calls.push({ fn: 'preview', group: group(), plan: one(...Object.keys(R.PLANS)), d: one('harbour', 'old', 'quarry') }); if (S.side !== 'plan') calls.push({ fn: 'dealHelp', g: one(...Object.values(MAKES)), amount: roll(50) });
   if (fight) moves(T, calls);
   if (roll(2)) money(T, calls);
   if (roll(2)) { const own = []; business(T, own); calls.splice(roll(2) ? 0 : calls.length, 0, ...own); }
@@ -242,13 +273,14 @@ function sample(S) {
   const start = JSON.stringify(T), results = [];
   for (let i = 0; i < calls.length; i++) {
     const c = calls[i], before = each && c.fn === 'step' && JSON.stringify({ state: T, calls: [c] });
-    if (c.a?.t === 'continue' && T.over && !T.over.won && !T.over.rising && T.term < 4) { calls.splice(i--, 1); continue; } // the opponent would take office
     const r = CALLS[c.fn](T, c) ?? null; results.push(r);
     if (before) jobs.push({ request: before, want: JSON.parse(JSON.stringify({ state: T, results: [r] })), where: `${S.side} seed ${S.seed} week ${S.week}, call ${i} ${JSON.stringify(c)}` });
   }
   const request = `{"state":${start},"calls":${JSON.stringify(calls)}}`;
   for (const c of calls) hits[c.fn] = (hits[c.fn] || 0) + 1;
   for (const g of results[calls.findIndex(c => c.fn === 'needs')]) for (const r of g.list) for (const x of r.parts) reasons[x.why] = (reasons[x.why] || 0) + 1;
+  calls.forEach((c, i) => { if (c.fn === 'remedies') for (const x of results[i]) helped[x.id] = (helped[x.id] || 0) + 1; });
+  for (const x of T.foe.done) governs[x.text] = (governs[x.text] || 0) + 1;
   calls.forEach((c, i) => { if (c.fn === 'act' || c.fn === 'court' || c.fn === 'mayBorrow' || c.fn === 'do' || c.fn === 'courts' || c.fn === 'judge' || c.fn === 'block') { const k = `${c.a?.t || c.t || c.fn}: ${(results[i]?.why ?? results[i] ?? 'done').replace(/\d+/g, 'N').replace(/^(Corin Ashby|Edda Marlow|Bruno Tarn|Selma Idris)/, 'X')}`; told[k] = (told[k] || 0) + 1; } });
   for (const n of T.news.slice(0, 20)) for (const w of ['opened a', 'has closed', 'come home', 'has died', 'stops working', 'lost a subject', 'spoke to', 'kept your promise', 'nothing came of it', 'back in office', 'has arrived', 'has paid', 'lost patience', 'broke your promise to the fund', 'missed a loan', 'is paid back', 'buying less', 'Everyone wants', 'A ship has brought', 'answers your tariff', 'dropped its tariff', 'learned a new trade', 'felled', 'at home and sells no more', 'would rather buy', 'court has split', 'finds no proof', 'in force', 'calling in loans', 'sold three times', 'watch the prices', 'opened its', 'have copied', 'few orders', 'too little timber', 'sell part of its stock', 'tax break', 'stays. The town', 'closed its gates', 'with a suitcase', 'worried and hires', 'another hall with', 'closes one of its halls', 'plans to close', 'stays after all', 'ten more weavers', 'ten of its looms', 'owners of the mill are worried', 'left again', 'unloaded only', 'delivered too little', 'has ended', 'needs a', 'more for the next part', 'new floor', 'is larger now', 'finished in', 'The bridge is open again', 'has collapsed', 'broken harbour road', 'undefined', 'broke the deal']) if (n.text.includes(w)) hits[w] = (hits[w] || 0) + 1;
   jobs.push({ request, want: JSON.parse(JSON.stringify({ state: T, results })), where: `${S.side} seed ${S.seed} week ${S.week}` });
@@ -259,7 +291,8 @@ for (const side of ['market', 'plan']) for (const seed of SEEDS.slice(first, fir
     if (S.ask) R.act(S, { t: 'answer', id: S.ask.id, v: roll(R.ASKS[S.ask.id].opts.length) });
     if (w % 9 === 0) R.act(S, { t: 'build', plan: plans[roll(plans.length)], bid: side === 'plan' ? 'state' : Object.keys(R.BIDS)[roll(3)], d: ['harbour', 'old', 'quarry'][roll(3)] });
     if (w % 7 === 0) sample(S);
-    if (w % 48 === 0 && !S.foe.power && !S.over) run(S);
+    if (w % 3 === 0) office(S);
+    if (w % 48 === 0 && !S.over) run(S);
     if (side === 'plan') { S.over2 = 0; for (const g of S.groups) g.trust = Math.max(g.trust, 45); } // random orders would end most planned towns early
     R.step(S);
     if (S.over && R.act(S, { t: 'continue' })) break;
@@ -297,6 +330,8 @@ console.log(`${bad.length ? 'FAIL' : 'ok  '} ${how}: ${jobs.length} states, ${ba
 const never = ALL.filter(w => !reasons[w]), extra = Object.keys(reasons).filter(w => !ALL.includes(w));
 console.log(`     ${ALL.length - never.length} of ${ALL.length} reasons came up${never.length ? '. Never: ' + never.join(', ') : ''}${extra.length ? '. Not in the list: ' + extra.join(', ') : ''}`);
 if (process.argv[5] === 'all') console.log(told);
-else console.log(`     ${Object.keys(told).length} different answers to decisions, ${lived} weeks lived in long runs`);
+else console.log(`     ${Object.keys(told).length} different answers to decisions, ${lived} weeks lived in long runs, ${governed} of them under the opponent`);
+console.log(`     ${Object.keys(helped).length} different remedies, ${Object.keys(governs).length} different orders by the opponent`);
+if (process.argv[5] === 'all') console.log(helped, governs);
 for (const [w, d] of bad.slice(0, 8)) console.log('    ', w, d.slice(0, each ? 900 : 300));
 process.exit(bad.length ? 1 : 0);

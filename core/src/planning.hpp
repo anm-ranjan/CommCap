@@ -9,6 +9,8 @@ double crew(const std::vector<std::pair<std::string, double>> &hands, const std:
 /** How hard people work, and what the machines still give. About 1. */
 double effort(State &, const std::string &firm);
 double fit(const State &, const std::string &firm);
+/** Whether a firm stands in this town */
+bool exists(const State &, const std::string &firm);
 /** How many people a firm can use */
 double places(const State &, const std::string &firm);
 Boss newBoss(State &);

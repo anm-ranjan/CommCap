@@ -25,7 +25,8 @@ double loomFit(const State &s) { return 0.25 + 0.75 * skillFit(s); }
 double reading(const State &s) { return clamp(0.8 + 0.285 * basic(s), 0.8, 1.06); }
 double ideas(const State &s) { return 0.1 * std::min(1.0, s.learn.adults.high / 40); }
 double care(const State &s) { return buys(s.facts.rule("primary")); }
-double lessons(const State &s) { return std::min(1.0, (count(s, "school") * SERVES_SCHOOL) / std::max(1, pupils(s))) * care(s); }
+double seats(const State &s) { return std::min(1.0, (count(s, "school") * SERVES_SCHOOL) / std::max(1, pupils(s))); }
+double lessons(const State &s) { return seats(s) * care(s); }
 double basic(const State &s) { return clamp(s.learn.adults.basic / population(s), 0, 1); }
 
 Bills bills(const State &s) {

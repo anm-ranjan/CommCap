@@ -34,11 +34,6 @@ constexpr double REPAIR_COST = 1500, PATCH = 1000;
 
 const StateFirm *find(const std::string &k) { for (const auto &f : FIRMS) if (k == f.id) return &f; return nullptr; }
 bool targeted(const std::string &k) { return std::find(std::begin(TARGETED), std::end(TARGETED), k) != std::end(TARGETED); }
-bool exists(const State &s, const std::string &k) {
-  if (!findIndustry(k)) return true;
-  for (const auto &f : s.firms) if (f.k == k) return s.lot(f.lot)->on;
-  return false;
-}
 double wear(const State &s, const std::string &k) { const auto w = s.facts.wear.find(k); return w == s.facts.wear.end() ? 100 : w->second; }
 bool jammed(const State &s, const std::string &k) { const auto j = s.facts.jam.find(k); return j != s.facts.jam.end() && j->second != 0; }
 double loomLevel(const State &s) { return (1 + 0.45 * s.mill.level * loomFit(s)) * s.mill.skill; }
@@ -419,6 +414,11 @@ No found(State &s, const std::string &k) {
 }
 } // namespace
 
+bool exists(const State &s, const std::string &k) {
+  if (!findIndustry(k)) return true;
+  for (const auto &f : s.firms) if (f.k == k) return s.lot(f.lot)->on;
+  return false;
+}
 double crew(const Hands &h, const std::string &k) { for (const auto &x : h) if (x.first == k) return x.second; return 0; }
 double effort(State &s, const std::string &k) {
   const Facts &f = s.facts;
@@ -546,7 +546,7 @@ void stepPlan(State &s) {
   finishWeek(s);
   if (s.over.isNull() && crowds > 26 && s.foe.power) {
     say(s, "The square is full. " + opponent(s) + " has resigned, and you are called back.", "good");
-    returnToOffice(s);
+    change(s, false);
   }
   if (s.over.isNull() && crowds > 26) {
     s.over = Json::object();

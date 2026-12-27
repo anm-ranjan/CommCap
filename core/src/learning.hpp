@@ -6,6 +6,8 @@ namespace commcap {
 struct Bills { double primary, trades, university; };
 /** How good the primary schools are, how much of it children get, and how many adults had a full schooling. Each about 0 to 1. */
 double care(const State &);
+/** The share of the children who find a place at a primary school */
+double seats(const State &);
 double lessons(const State &);
 double basic(const State &);
 constexpr double FITTERS = 10; // trained people who must be free before an engine works can open
