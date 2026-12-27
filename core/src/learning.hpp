@@ -8,6 +8,16 @@ struct Bills { double primary, trades, university; };
 double care(const State &);
 double lessons(const State &);
 double basic(const State &);
+constexpr double FITTERS = 10; // trained people who must be free before an engine works can open
+/** How well young people are trained, and how many adults have a trade */
+double training(const State &);
+double trained(const State &);
+/** How well machines are looked after, and engine works can run. 1: there are enough trained people. */
+double skillFit(const State &);
+double engineFit(const State &);
+/** What schooling adds to everybody's work, and graduates to every product */
+double reading(const State &);
+double ideas(const State &);
 /** What schools cost this week */
 Bills bills(const State &);
 /** Trained people the machines in town need now */

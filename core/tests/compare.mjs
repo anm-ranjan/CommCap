@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const here = f => new URL(f, import.meta.url), js = f => import(here('../../commcap-town/js/' + f).href);
-const R = await js('rules.js'), P = await js('people.js'), E = await js('learning.js'), W = await js('wants.js'), O = await js('politics.js'), { makeTown } = await js('town.js'), { SEEDS } = await js('seeds.js');
+const R = await js('rules.js'), P = await js('people.js'), E = await js('learning.js'), W = await js('wants.js'), O = await js('politics.js'), C = await js('capital.js'), X = await js('trade.js'), Fi = await js('firms.js'), { makeTown } = await js('town.js'), { SEEDS } = await js('seeds.js');
 const how = process.argv[2] || 'native', first = +process.argv[3] || 0, many = +process.argv[4] || 4;
 
 // Other random numbers than the game's own, so that the tests do not disturb it
@@ -25,6 +25,35 @@ const CALLS = {
   failures: S => O.failures(S),
   noRecall: S => O.noRecall(S),
   handOver: (S, c) => O.handOver(S, c.won),
+  do: (S, c) => R.act(S, c.a, c.foe),
+  works: S => void R.works(S),
+  accidents: (S, c) => void R.accidents(S, c.keep),
+  industry: S => R.industry(S, (from, g, hands, wage) => { const w = hands * wage, a = Math.min(w, Math.max(0, S.money[from])), t = Math.round(a * (S.policy.tax / 100)); R.pay(S, from, g.id, a - t); R.pay(S, from, 'state', t, 'Income tax'); return a === w; }),
+  millConfidence: S => void Fi.millConfidence(S),
+  ships: S => R.ships(S),
+  block: (S, c) => R.block(S, c.plan, c.d),
+  judge: (S, c) => R.judge(S, c.who, c.size, c.offer, c.good),
+  courts: (S, c) => R.courts(S, c.k, c.pull),
+  services: S => void C.services(S),
+  bank: S => void C.bank(S),
+  bigFirms: S => void C.bigFirms(S),
+  bankrun: (S, c) => void C.CAPITAL_ASKS.bankrun.opts[c.v](S),
+  gift: (S, c) => void C.CAPITAL_ASKS.gift.opts[c.v](S),
+  court: (S, c) => { const no = C.actCapital(S, { t: c.t }); return no === undefined ? 'not mine' : no; },
+  risk: S => C.risk(S),
+  loans: S => void R.loans(S),
+  terms: S => R.terms(S),
+  debt: S => R.debt(S),
+  mayBorrow: (S, c) => R.mayBorrow(S, c.who, c.size),
+  worldPrices: S => void R.worldPrices(S),
+  worldPrice: (S, c) => R.worldPrice(S, c.g),
+  openPrice: (S, c) => R.openPrice(S, c.g, c.n),
+  exportSale: (S, c) => R.exportSale(S, c.g, c.n),
+  market: S => void R.market(S),
+  quote: (S, c) => R.quote(S, c.who, c.g),
+  develop: S => void X.develop(S),
+  homeMarket: S => X.homeMarket(S),
+  sellHome: (S, c) => X.sellHome(S, c.g, c.cash),
   act: (S, c) => { const no = O.actFoe(S, c.a); return no === undefined ? 'not mine' : no; },
 };
 const NEED = Object.keys(R.NEEDS), told = {};
@@ -42,6 +71,65 @@ function contest(T) {
   if (roll(2)) T.projects = T.projects.concat({ plan: one(...Object.keys(R.PLANS)), bid: 'solid', parts: [0, 0, 0, 0], paid: 0, done: 0, wait: null, lot: null });
   if (F.power && !roll(3)) { for (const g of T.groups) { g.trust = 10; F.pull[g.id] = 5; } F.since = Math.max(0, T.week - 200); }
 }
+/** Bank, court, loans, prices and partners in unusual places */
+function money(T, calls) {
+  const go = (fn, more) => calls.push({ fn, ...more }), good = () => one('cloth', 'fish', 'furniture', 'engines', 'appliances'), any = () => one(...Object.keys(R.OPEN)), who = one(...Object.keys(X.CAN)), market = T.side !== 'plan';
+  T.week = roll(2) ? T.week - (T.week % 4) : roll(2) ? Math.max(72, T.week - (T.week % 36)) : T.week; T.credit = roll(91); T.missed = roll(5) / 2; T.frozen = one(0, 0, 0, 1, 90); T.quarantine = one(0, 0, 0, 3); T.world = 0.6 + F2(8) / 10;
+  T.ask = one(null, null, { id: 'gift', w: T.week }); T.lastAsk = T.week - roll(20); T.money.state = roll(60000) - 12000; T.told = {}; T.policy.duty = roll(31);
+  for (const g in T.px) Object.assign(T.px[g], { d: 0.4 + F2(130) / 100, bust: T.week + roll(80) - 60, boom: T.week + roll(80) - 60 });
+  for (const f of T.firms) f.born = Math.max(0, T.week - roll(600));
+  T.orders = Array.from({ length: roll(4) }, () => ({ g: any(), n: 1 + roll(3) * roll(20), w: T.week + roll(5) - 2 }));
+  for (const g in T.goods) { const n = roll(400); T.made[g] += n; T.goods[g] += n; }
+  for (const k in T.walls) { T.walls[k] = roll(40); T.sells[k] = Object.keys(X.CAN[k]).filter(() => roll(2)); if (!T.sells[k].length) T.sells[k] = [Object.keys(X.CAN[k])[0]]; T.likes[k] = one(['fish'], ['engines', 'fish'], ['furniture', 'appliances']); T.quote[k] = 0.7 + F2(60) / 100; T.depend[k] = roll(4); }
+  if (market) Object.assign(T.policy, { tariff: roll(101), tarFood: roll(81), tarGoods: roll(81), stalls: !!roll(2) });
+  if (roll(2)) T.deals = T.deals.concat({ who, good: 'timber', size: 6, offer: 'access30', price: 60, give: one(null, 'cloth'), amount: 0, cap: one(null, 30), left: 9, ship: null });
+  const part = { k: one('pension', 'tariff', 'dole', 'upkeep') }; part[part.k === 'upkeep' ? 'min' : 'max'] = 40 + roll(60);
+  const cond = () => one({ k: 'build', plan: one('clinic', 'school'), d: one('quarry', 'harbour', 'old'), n: 1 + roll(2) }, part);
+  T.loans = Object.keys(R.LENDERS).filter(k => roll(2) && (market || k === 'bank')).map(k => { const first = roll(4) ? 6000 + roll(30000) : 0; return { who: k, left: roll(4) ? roll(first + 1) : one(0, 3), first, rate: 3 + roll(140) / 10, weeks: 144, start: T.week - roll(60), next: T.week - one(0, 72, roll(80)), open: k === 'fund' ? one([], [{ a: 12000, c: cond() }], [{ a: 12000 }, { a: 12000, c: cond() }]) : one([], [], [{ a: 6000 }]), kept: k === 'fund' && roll(2) ? [part] : [] }; });
+  go('debt'); if (market) go('terms'); for (const k of Object.keys(R.LENDERS)) go('mayBorrow', { who: k, size: one(...R.LENDERS[k].sizes)[0] }); go('mayBorrow', { who: 'bank', size: 7 });
+  go('worldPrices'); go('market'); go('develop'); go('quote', { who, g: one(...Object.keys(X.CAN[who])) }); go('worldPrice', { g: good() }); go('openPrice', { g: any(), n: roll(60) }); go('exportSale', { g: good(), n: roll(120) }); go('loans');
+  if (market) {
+    T.law = one(0, T.week, T.week + 9, Math.max(1, T.week - 60)); T.suit = one(null, null, { w: T.week + roll(9) - 4, p: roll(100) / 100 }); T.sued = T.week - roll(90); T.serv.jobs = roll(60); T.serv.hands = 0; for (const g of T.groups) { g.serv = roll(5); T.serv.hands += g.serv; } T.learn.shops = roll(9);
+    T.money.service = roll(9000); T.money.yara = roll(20000); T.money.shop = roll(20000); Object.assign(T.bank, { mood: roll(100), lend: roll(900) });
+    go('court', { t: one('law', 'sue', 'sue', 'drop', 'policy') }); go('homeMarket'); go('sellHome', { g: one('cars', 'appliances', good()), cash: roll(3000) }); go('services'); go('risk'); go('bank'); go('bigFirms');
+    if (roll(3) === 0) go('bankrun', { v: roll(3) }); go('bank');
+  }
+}
+/** Building sites, firms, deals and every shared decision, in towns where they can succeed as well as fail */
+function business(T, calls) {
+  const go = (fn, more) => calls.push({ fn, ...more }), market = T.side !== 'plan', d = () => one('harbour', 'old', 'quarry'), good = () => one('cloth', 'fish', 'furniture', 'engines', 'appliances'), who = () => one(...Object.keys(X.CAN)), firm = () => one(...Object.keys(R.FIRMS));
+  T.told = {}; T.over = null; T.fever = one(0, 4, 20); T.doctors = one(0, 0, 3); T.quarantine = one(0, 0, 0, 3); T.roads = roll(101); T.roadShut = one(0, 0, 3); T.power = roll(5); T.dredged = !!roll(2); T.ward = one(0, 0, 9); T.tram = !!roll(2); T.part = one(1, 0.7); T.broke = !roll(6);
+  Object.assign(T.bridge, { open: !!roll(3), shut: one(0, 0, 1, 4), cond: roll(101), quality: one(0.5, 1) }); T.mill.level = roll(7); for (const k in T.camp) T.camp[k] = one(0, 0, 40);
+  T.money.state = one(roll(9000) - 8000, roll(20000), 30000 + roll(60000)); if (!market) T.fx = one(roll(4000) - 1000, roll(20000), 30000);
+  for (const g in T.goods) { const n = roll(3) * roll(200); T.made[g] += n; T.goods[g] += n; }
+  for (const g in T.px) T.px[g].d = 0.4 + F2(130) / 100; for (const k in T.trust) { T.trust[k] = roll(101); T.walls[k] = roll(40); T.wants[k] = one('access', 'cloth', 'bricks'); T.likes[k] = one(['fish'], ['engines', 'fish'], ['furniture', 'appliances']); if (!roll(5)) T.shut[k] = 5; if (!roll(4)) T.rival.taken[k] = 9; }
+  T.projects = T.projects.filter(p => p.id != null && roll(3)); for (const p of T.projects) if (roll(2)) { p.paid = roll(5); p.done = p.paid === 4 ? 3.98 : one(p.paid, Math.max(0, p.paid - 0.02)); }
+  if (roll(2)) T.wave = one(null, { k: 'war', n: 20, left: 20, came: 0, at: T.week + 9, gate: one('open', 'room', 'shut', null), asked: true });
+  T.deals = Object.keys(X.CAN).filter(() => !roll(3)).map(k => { const offer = one('premium', 'cloth', 'bricks', 'fish', 'furniture', 'engines', 'appliances', ...(market ? ['access10', 'access30'] : [])), g = one(...Object.keys(X.CAN[k])); return { who: k, good: g, size: one(...X.SIZES[g]), offer, price: 5 + roll(700), give: R.AMOUNT[offer] ? offer : null, amount: R.AMOUNT[offer] || 0, cap: offer === 'access10' ? 10 : offer === 'access30' ? 30 : null, left: one(1, 9), ship: null }; }); T.promised = one(null, 30);
+  if (market) {
+    Object.assign(T.policy, { tax: 10 + roll(25), tariff: roll(101), duty: roll(31), dept: !!roll(2), upkeep: roll(131) }); T.strike = one(null, null, { at: one('mill', 'kiln'), left: 3 }); T.aid = one(0, 0, 9); T.bank.bust = one(0, 0, 0, 9); T.learn.adults.trade = roll(200);
+    T.world = 0.5 + F2(8) / 10; T.money.mill = roll(9000); Object.assign(T.mill, { price: 4 + F2(14), mood: roll(101), glad: roll(40), sour: one(roll(20), 23, 24), cap: 30 + roll(100) }); T.mill.jobs = Math.floor((T.mill.cap * (50 + roll(51))) / 100);
+    for (const g of T.groups) { g.moved = roll(Math.floor(g.n / 2)); g.out = one(0, roll(g.n - g.moved)); }
+    if (roll(3)) for (const l of T.lots.filter(l => l.kind === 'works')) if (!T.firms.some(f => f.lot === l.id) && roll(4)) { const k = Object.keys(R.FIRMS).find(k => !T.firms.some(f => f.k === k) && roll(2)); if (k) { l.on = Math.max(1, T.week - 60); T.firms.push({ k, lot: l.id, size: 1, want: 0, hands: 0, free: 0, low: 0, leaves: 0, grow: 0, rest: 0, stake: false, born: T.week, mood: 55, glad: 0, sour: 0, built: 0 }); } }
+    for (const f of T.firms) { const size = 1 + roll(4); Object.assign(f, { size, hands: roll(R.FIRMS[f.k].jobs * size + 1), mood: one(roll(30), roll(101)), glad: one(0, 8, 20), sour: one(0, 15, 19), grow: size === 4 ? 0 : one(0, 0, 0, 1, 9), leaves: one(0, 0, T.week, T.week + 12, T.week + 20), free: one(0, T.week, T.week + 9), low: one(0, 4, 16), born: T.week - one(96, roll(400)), built: T.week - roll(90), stake: !roll(4), sad: !!roll(2), cushion: roll(3000) }); T.money[f.k] = one(roll(300), roll(20000)); T.sell[MAKES[f.k]] = !!roll(2); T.lots.find(l => l.id === f.lot).up = f.size - 1; }
+  } else T.buildPace = 0.1 + F2(15) / 10;
+  if (roll(3)) for (const k of ['fish', 'furniture', 'engines', 'appliances']) { T.own[k] = roll(20); T.goods[k] += T.own[k]; T.made[k] += T.own[k]; }
+  const project = () => one(...T.projects.map(p => p.id), 99999), p = who(), g = one(...Object.keys(X.SIZES)), offer = () => one(...Object.keys(R.OFFERS));
+  const list = [
+    { t: 'doctors' }, { t: 'borrow', who: one('bank', 'bonds', 'fund'), size: one(15000, 6000, 36000) }, { t: 'repay', who: one('bank', 'bonds', 'fund') }, { t: 'pace', v: one('calm', 'stormy', 'normal', 'mad') }, { t: 'gate', v: one('open', 'shut', 'room', 'half') },
+    ...Array.from({ length: 5 }, () => ({ t: 'build', plan: one(...Object.keys(R.PLANS)), bid: market ? one('cheap', 'solid', 'foreign', 'own', 'own') : one('state', 'state', 'state', 'solid'), d: d() })), { t: 'build', plan: 'castle', bid: 'solid' }, { t: 'stop', id: project() },
+    { t: 'buy', g: one(...Object.keys(R.OPEN)), n: one(1, 10, 30, 1.5, 500) }, { t: 'buy', g: one('timber', 'machines', 'tea', good()), n: 1 + roll(20) }, { t: 'resell', g: one('timber', 'machines', 'bricks', good()), n: 1 + roll(12) }, { t: 'resell', g: one('timber', good()), n: 1 + roll(6) }, { t: 'renew', k: firm() }, { t: 'export', g: one('tea', good()), v: roll(2) }, { t: 'sellall', g: one('tea', good()) },
+    { t: 'invite', k: firm(), pull: one('none', 'grant', 'free', 'love') }, { t: 'invite', k: firm(), pull: 'free' }, { t: 'settle' }, { t: 'dance' }, { t: 'cancel', who: who() },
+    { t: 'deal', who: p, size: one(...X.SIZES[T.sells[p][0]]), offer: offer() }, { t: 'deal', who: who(), good: g, size: one(...X.SIZES[g]), offer: offer() }, { t: 'deal', who: who(), size: 7, offer: 'premium' },
+    ...(market ? [{ t: 'policy', k: one('tax', 'tariff', 'tarFood', 'tarGoods', 'duty', 'primary', 'wage'), v: one(0, 20, 45, 200, 1.5) }, { t: 'policy', k: 'tariff', v: roll(101) }, { t: 'policy', k: one('dept', 'stalls'), v: roll(2) }] : []),
+  ];
+  for (let i = list.length - 1; i; i--) { const j = roll(i + 1); [list[i], list[j]] = [list[j], list[i]]; }
+  for (const a of list.slice(0, 12)) go('do', { a, foe: T.foe.power || !roll(5) });
+  go('judge', { who: p, size: one(...X.SIZES[g]), offer: offer(), good: g }); { const s = one(...T.sells[p]); go('judge', { who: p, size: one(...X.SIZES[s]), offer: offer(), good: s }); } go('block', { plan: one(...Object.keys(R.PLANS)), d: d() });
+  if (market) { go('courts', { k: firm(), pull: one('none', 'free') }); go('millConfidence'); go('industry'); if (roll(2)) go('industry'); }
+  go('works'); go('ships'); go('works'); go('accidents', { keep: roll(11) / 10 });
+}
+const MAKES = { cannery: 'fish', furniture: 'furniture', engines: 'engines', appliances: 'appliances' };
 const F2 = n => roll(n) + roll(8) / 8;
 function moves(T, calls) {
   const F = T.foe, id = one(...T.groups).id, k = one(...NEED), act = a => calls.push({ fn: 'act', a });
@@ -62,7 +150,7 @@ function trouble(T) {
   for (const g of T.groups) { T.money[g.id] = roll(g.n * 1500); T.life.std[g.id] = 0.4 + F(110); }
   Object.assign(T.life, { ship: F(101), ware: F(101), own: F(101), leaf: F(101), drive: F(80) });
   T.heat.tea = 0.6 + F(100); P.pension = roll(151); P.tarGoods = roll(81);
-  T.deals = T.deals.filter(d => roll(2)); if (roll(2)) T.deals.push({ who: 'umbeya', good: 'tea', size: 40 + roll(120), offer: one('premium', 'bricks'), price: 10 + roll(12) });
+  T.deals = T.deals.filter(d => roll(2)); if (roll(2)) T.deals.push({ who: 'umbeya', good: 'tea', size: 40 + roll(120), offer: one('premium', 'bricks'), price: 10 + roll(12), give: null, amount: 0, cap: null, left: 9, ship: null });
   if (roll(4) === 0) T.shut.umbeya = 5;
   T.learn.known = F(101);
   for (const l of T.lots) if (['school', 'clinic', 'park'].includes(l.kind) && l.on && roll(2)) l.on = 0;
@@ -99,11 +187,14 @@ function sample(S) {
   calls.push({ fn: 'bills' }, { fn: 'learning' }); if (roll(2)) calls.push({ fn: 'birthdays' }, { fn: 'learning' });
   calls.push({ fn: 'needs' }, { fn: 'driving' }, { fn: 'measure' }); if (S.side !== 'plan') calls.push({ fn: 'gini' });
   if (fight) moves(T, calls);
+  if (roll(2)) money(T, calls);
+  if (roll(2)) { const own = []; business(T, own); calls.splice(roll(2) ? 0 : calls.length, 0, ...own); }
+  if (T.suit && roll(3) === 0) calls.unshift({ fn: 'gift', v: roll(3) });
   const request = JSON.stringify({ state: T, calls }), results = calls.map(c => CALLS[c.fn](T, c) ?? null);
   for (const c of calls) hits[c.fn] = (hits[c.fn] || 0) + 1;
   for (const g of results[calls.findIndex(c => c.fn === 'needs')]) for (const r of g.list) for (const x of r.parts) reasons[x.why] = (reasons[x.why] || 0) + 1;
-  calls.forEach((c, i) => { if (c.fn === 'act') { const k = `${c.a.t}: ${(results[i] ?? 'done').replace(/\d+/g, 'N').replace(/^(Corin Ashby|Edda Marlow|Bruno Tarn|Selma Idris)/, 'X')}`; told[k] = (told[k] || 0) + 1; } });
-  for (const n of T.news.slice(0, 6)) for (const w of ['opened a', 'has closed', 'come home', 'has died', 'stops working', 'lost a subject', 'spoke to', 'kept your promise', 'nothing came of it', 'back in office']) if (n.text.includes(w)) hits[w] = (hits[w] || 0) + 1;
+  calls.forEach((c, i) => { if (c.fn === 'act' || c.fn === 'court' || c.fn === 'mayBorrow' || c.fn === 'do' || c.fn === 'courts' || c.fn === 'judge' || c.fn === 'block') { const k = `${c.a?.t || c.t || c.fn}: ${(results[i]?.why ?? results[i] ?? 'done').replace(/\d+/g, 'N').replace(/^(Corin Ashby|Edda Marlow|Bruno Tarn|Selma Idris)/, 'X')}`; told[k] = (told[k] || 0) + 1; } });
+  for (const n of T.news.slice(0, 20)) for (const w of ['opened a', 'has closed', 'come home', 'has died', 'stops working', 'lost a subject', 'spoke to', 'kept your promise', 'nothing came of it', 'back in office', 'has arrived', 'has paid', 'lost patience', 'broke your promise to the fund', 'missed a loan', 'is paid back', 'buying less', 'Everyone wants', 'A ship has brought', 'answers your tariff', 'dropped its tariff', 'learned a new trade', 'felled', 'at home and sells no more', 'would rather buy', 'court has split', 'finds no proof', 'in force', 'calling in loans', 'sold three times', 'watch the prices', 'opened its', 'have copied', 'few orders', 'too little timber', 'sell part of its stock', 'tax break', 'stays. The town', 'closed its gates', 'with a suitcase', 'worried and hires', 'another hall with', 'closes one of its halls', 'plans to close', 'stays after all', 'ten more weavers', 'ten of its looms', 'owners of the mill are worried', 'left again', 'unloaded only', 'delivered too little', 'has ended', 'needs a', 'more for the next part', 'new floor', 'is larger now', 'finished in', 'The bridge is open again', 'has collapsed', 'broken harbour road', 'undefined', 'broke the deal']) if (n.text.includes(w)) hits[w] = (hits[w] || 0) + 1;
   jobs.push({ request, want: JSON.parse(JSON.stringify({ state: T, results })), where: `${S.side} seed ${S.seed} week ${S.week}` });
 }
 for (const side of ['market', 'plan']) for (const seed of SEEDS.slice(first, first + many)) {
@@ -136,11 +227,11 @@ if (how === 'wasm') {
 const ALL = ['crowded', 'list', 'tents', 'rent', 'land', 'pension', 'profit', 'idle', 'cheapfood', 'broke', 'strike', 'tax', 'wealthtax', 'suit', 'bust', 'squeeze', 'tight', 'worn', 'pace', 'flatpay', 'lowwage', 'moved', 'cloth', 'food', 'dear', 'bigshop', 'nothing', 'queuefood', 'queuecloth', 'rentup', 'noclinic', 'noclinicfar', 'fever', 'cold', 'noschool', 'noschoolfar', 'crowdedclass', 'untaught', 'nodegree', 'ferry', 'bridgeshut', 'far', 'roads', 'roadshut', 'nohall', 'unfair', 'perks', 'closed', 'nopark', 'fullpark', 'smoke', 'smell', 'noservice', 'noperks', 'notea', 'deartea', 'nopower', 'nostreets', 'nowares', 'dearwares'];
 const ms = performance.now() - t;
 if (answers.length !== jobs.length) throw new Error(`${jobs.length} requests, ${answers.length} answers`);
-const bad = jobs.map((j, i) => [j.where, differ(j.want, JSON.parse(answers[i]))]).filter(x => x[1]);
+const bad = jobs.map((j, i) => { const got = JSON.parse(answers[i]); return [j.where, got.error ? `the core stopped: ${got.error}` : differ(j.want, got)]; }).filter(x => x[1]);
 console.log(`${bad.length ? 'FAIL' : 'ok  '} ${how}: ${jobs.length} states, ${bad.length} differ, ${(ms / jobs.length).toFixed(2)} ms each`, JSON.stringify(hits));
 const never = ALL.filter(w => !reasons[w]), extra = Object.keys(reasons).filter(w => !ALL.includes(w));
 console.log(`     ${ALL.length - never.length} of ${ALL.length} reasons came up${never.length ? '. Never: ' + never.join(', ') : ''}${extra.length ? '. Not in the list: ' + extra.join(', ') : ''}`);
 if (process.argv[5]) console.log(told);
-else console.log(`     ${Object.keys(told).length} different answers to political decisions`);
+else console.log(`     ${Object.keys(told).length} different answers to decisions`);
 for (const [w, d] of bad.slice(0, 8)) console.log('    ', w, d.slice(0, 300));
 process.exit(bad.length ? 1 : 0);

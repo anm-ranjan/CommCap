@@ -9,6 +9,11 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/people.*`, `src/learning.*` | Ported rules, one file for each JavaScript module |
 | `src/needs.*`, `src/wants.*` | What people lack and why, on both sides, and their wishes for a better life |
 | `src/politics.*`, `src/foe.*` | The opponent's campaign, promises, debates, votes, and your work in opposition. How the opponent governs is not here yet |
+| `src/economy.*`, `src/ledger.*` | Money, goods, credit and prices as the state remembers them, and the only functions that move money and goods |
+| `src/bank.*`, `src/loans.*` | The town bank, small businesses, big firms and the court. Loans from abroad and from citizens |
+| `src/prices.*`, `src/deals.*` | World prices, the open market, partners and their tariffs. Trade deals and ships |
+| `src/works.*`, `src/firms.*` | Building sites, wear and accidents. Private firms: when they come, grow, shrink and leave |
+| `src/decisions.*` | `act()`: every decision both sides share, and those of the capitalist side. Still missing: the next term, answers to questions, and what only the communist side decides |
 | `src/facts.*` | What the needs ask about the town. Read only, except for the shifts of state workers |
 | `src/profile.*` | What each kind of household is like, as a table |
 | `src/json.hpp`, `src/num.hpp` | JSON, rounding and random numbers |

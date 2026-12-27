@@ -1,4 +1,5 @@
 #include "needs.hpp"
+#include "bank.hpp"
 #include "learning.hpp"
 #include "people.hpp"
 #include "wants.hpp"
@@ -19,17 +20,10 @@ double camps(const State &s, const std::string &d) {
 }
 double homes(const State &s, const std::string &d) { return count(s, "cottage", d) * PER_HOME + count(s, "flats", d) * PER_FLATS + camps(s, d); }
 double newcomers(const State &s) { return s.folk.arrived - s.facts.arrivedBefore; }
-/** How thin the ice under the bank is, 0 to 1 */
-double strain(const Bank &b) { return clamp((b.credit / 75000) * (b.land - 0.6) * (1.35 - b.held / 60) * (1 + 0.25 * b.saved), 0, 1); }
-/** How hard the brake bites when the bank must reach a stricter rule */
-double squeeze(const State &s) {
-  const Bank &b = s.facts.bank;
-  return b.bust != 0 ? 0 : clamp((s.facts.rule("reserve") - b.held) / 25, 0, 1.4) * clamp((strain(b) - 0.1) * 3, 0, 1);
-}
 /** Savings there is nothing to buy with, 0 to 1 */
 double idleCash(const State &s) {
   double t = 0;
-  for (const auto &g : s.groups) t += s.facts.money.at(g.id);
+  for (const auto &g : s.groups) t += s.eco.money.at(g.id);
   return clamp((t / population(s) - 450) / 1100, 0, 1);
 }
 /** How many had to leave the trade they knew. Newcomers never had one here. */
@@ -58,17 +52,17 @@ Json facts(std::initializer_list<std::pair<const char *, Json>> list) {
 
 /** Banks, big firms and dear land. Only the capitalist side knows these. */
 void capitalNeeds(const State &s, const Profile &p, Losses &L) {
-  const Facts &f = s.facts;
   if (p.owner()) {
-    if (f.suit) L(Work, "suit", 18);
+    if (s.eco.suit) L(Work, "suit", 18);
     return;
   }
+  const Bank &bank = *s.eco.bank;
   const bool credit = p.is("build") || p.is("shop"); // trades that live on credit
-  L(Cost, "bigshop", std::max(0.0, f.mono - 0.3) * 45, [&] { return facts({{"up", jsRound((markup(s) - 1) * 100)}}); });
-  if (f.bank.bust != 0) L(Work, "bust", (12 + (credit ? 12 : 0)) * (f.bank.hit != 0 ? f.bank.hit : 1));
+  L(Cost, "bigshop", std::max(0.0, s.eco.mono - 0.3) * 45, [&] { return facts({{"up", jsRound((markup(s) - 1) * 100)}}); });
+  if (bank.bust != 0) L(Work, "bust", (12 + (credit ? 12 : 0)) * (bank.hit != 0 ? bank.hit : 1));
   L(Work, "squeeze", squeeze(s) * (credit ? 22 : 12));
-  if (f.bank.bust == 0 && credit) L(Work, "tight", std::max(0.0, f.bank.held - 30) * 0.4, [&] { return facts({{"held", jsRound(f.bank.held)}}); });
-  L(Home, "land", std::max(0.0, f.bank.land - 1.2) * 42, [&] { return facts({{"up", jsRound((f.bank.land - 1) * 100)}}); });
+  if (bank.bust == 0 && credit) L(Work, "tight", std::max(0.0, bank.held - 30) * 0.4, [&] { return facts({{"held", jsRound(bank.held)}}); });
+  L(Home, "land", std::max(0.0, bank.land - 1.2) * 42, [&] { return facts({{"up", jsRound((bank.land - 1) * 100)}}); });
 }
 
 /** Queues, targets, flat pay and worn machines. Only the communist side knows these. */
@@ -76,7 +70,7 @@ void planNeeds(State &s, const Group &g, const Profile &p, Losses &L, double net
   const Facts &f = s.facts;
   const bool owner = p.owner(), pension = p.is("pension");
   L(Health, "cold", f.cold * 75);
-  if (!owner && !pension) L(Cost, "nothing", idleCash(s) * 38 * (1 - f.rule("treats") / 160), [&] { return facts({{"save", jsRound(f.money.at(g.id) / g.n)}}); });
+  if (!owner && !pension) L(Cost, "nothing", idleCash(s) * 38 * (1 - f.rule("treats") / 160), [&] { return facts({{"save", jsRound(s.eco.money.at(g.id) / g.n)}}); });
   if (const auto w = f.wear.find(p.work); w != f.wear.end()) L(Work, "worn", std::max(0.0, 65 - w->second) * 0.7, [&] { return facts({{"k", p.work}}); });
   if (pension) L(Work, "pension", clamp(18 + (100 - f.rule("pension")) * 0.5, 0, 60));
   else {
@@ -125,9 +119,9 @@ void wantNeeds(const State &s, const Group &g, Losses &L) {
   }
 }
 void learnNeeds(const State &s, Losses &L) {
-  L(Learning, "crowdedclass", std::max(0.0, 1 - care(s)) * 9, [&] { return facts({{"p", s.policy.primary}}); });
+  L(Learning, "crowdedclass", std::max(0.0, 1 - care(s)) * 9, [&] { return facts({{"p", s.facts.rule("primary")}}); });
   L(Learning, "untaught", std::max(0.0, 0.6 - s.learn.known) * 65 * clamp(1.25 * (1 - lessons(s)), 0, 1), [&] { return facts({{"v", jsRound(s.learn.known * 100)}}); });
-  L(Learning, "nodegree", clamp((s.week - 240) * 0.016, 0, 14) * (1 - clamp(s.policy.university / 60, 0, 1)));
+  L(Learning, "nodegree", clamp((s.week - 240) * 0.016, 0, 14) * (1 - clamp(s.facts.rule("university") / 60, 0, 1)));
 }
 } // namespace
 
@@ -161,7 +155,7 @@ std::vector<std::pair<std::string, double>> hands(State &s) {
 double gini(const State &s) {
   std::vector<std::pair<double, double>> own;
   for (const auto &g : s.groups)
-    own.emplace_back(g.n, 48 * income(s, g) * (1 - (static_cast<double>(g.out) / g.n) * (1 - s.facts.rule("dole") / 100)) + (2 * s.facts.money.at(g.id)) / g.n);
+    own.emplace_back(g.n, 48 * income(s, g) * (1 - (static_cast<double>(g.out) / g.n) * (1 - s.facts.rule("dole") / 100)) + (2 * s.eco.money.at(g.id)) / g.n);
   std::stable_sort(own.begin(), own.end(), [](const auto &a, const auto &b) { return a.second < b.second; });
   double n = 0, all = 0, below = 0, area = 0;
   for (const auto &o : own) n += o.first, all += o.first * o.second;
@@ -191,16 +185,16 @@ Feelings needs(State &s, const Group &g) {
   if (plan) planNeeds(s, g, p, L, net);
   else {
     if (pension) L(Work, "pension", clamp(18 + (100 - f.rule("pension")) * 0.5, 0, 60));
-    else if (owner) L(Work, "profit", f.money.at("mill") < 9000 ? 45 : s.millJobs < f.millCap * 0.6 ? 25 : 0);
+    else if (owner) L(Work, "profit", s.eco.money.at("mill") < 9000 ? 45 : s.mill.jobs < s.mill.cap * 0.6 ? 25 : 0);
     else {
-      L(Work, "idle", idle * 105 + (idle > 0.02 ? 8 : 0), [&] { return facts({{"out", g.out}, {"n", g.n}, {"at", p.work}, {"cut", cut}, {"share", f.millShare}, {"modern", f.millModern}}); });
+      L(Work, "idle", idle * 105 + (idle > 0.02 ? 8 : 0), [&] { return facts({{"out", g.out}, {"n", g.n}, {"at", p.work}, {"cut", cut}, {"share", s.mill.share}, {"modern", s.mill.modern}}); });
       if (p.is("farm")) L(Work, "cheapfood", (1 - f.priceOwnFood) * 90);
     }
     if (f.broke) L(Work, "broke", (pension || p.is("state") ? 90 : 44) * (1 - f.part));
     if (f.strike && p.is(f.strike->at.c_str())) L(Work, "strike", 40, [&] { return facts({{"left", f.strike->left}}); });
     L(Work, "tax", std::max(0.0, f.rule("tax") - 16) * 1.4, [&] { return facts({{"tax", f.rule("tax")}}); });
     const double meal = ((f.priceFood * eats(g)) / g.n) * (1 - f.rule("bread") / 100), pays = net * (1 - idle) + ((income(s, g) * f.rule("dole")) / 100) * idle;
-    L(Cost, "cloth", std::max(0.0, (f.priceCloth * 0.9) / pays - 0.14) * 210, [&] { return facts({{"price", f.priceCloth}, {"tariff", f.rule("tariff")}, {"jobs", s.millJobs}, {"modern", f.millModern}}); });
+    L(Cost, "cloth", std::max(0.0, (f.priceCloth * 0.9) / pays - 0.14) * 210, [&] { return facts({{"price", f.priceCloth}, {"tariff", f.rule("tariff")}, {"jobs", s.mill.jobs}, {"modern", s.mill.modern}}); });
     L(Cost, "food", std::max(0.0, meal / pays - 0.14) * 210, [&] { return facts({{"price", meal}}); });
     capitalNeeds(s, p, L);
     if (!owner) {

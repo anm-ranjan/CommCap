@@ -1,0 +1,52 @@
+#include "ledger.hpp"
+#include <algorithm>
+#include <cstring>
+
+namespace commcap {
+/** The part of a payment that has to be made in foreign money */
+static double foreign(const char *why) {
+  static const std::pair<const char *, double> PARTS[] = {{"Upkeep", 0.4}, {"Bricks sold abroad", 0.75}, {"Repairs", 0.5}, {"Clinics", 0.5}, {"Primary schools", 0.4}, {"State factories", 0.5}, {"Inspections", 0}, {"Harbour", 0.2}};
+  if (why) for (const auto &p : PARTS) if (!std::strcmp(p.first, why)) return p.second;
+  return 1;
+}
+double pay(State &s, const std::string &from, const std::string &to, double amount, const char *why) {
+  Economy &e = s.eco;
+  const double a = jsRound(amount);
+  if (!(a > 0)) return 0;
+  e.money.at(from) -= a;
+  e.money.at(to) += a;
+  if (e.fx) {
+    if (from == "abroad") *e.fx += jsRound(a * foreign(why));
+    else if (to == "abroad" && (from == "state" || from == "build")) *e.fx -= jsRound(a * (from == "build" ? 0.35 : foreign(why)));
+  }
+  if (why && (from == "state" || to == "state")) e.flows[why] += to == "state" ? a : -a;
+  return a;
+}
+void make(State &s, const std::string &g, double n) { s.eco.goods.at(g) += n; s.eco.made.at(g) += n; }
+double use(State &s, const std::string &g, double n) {
+  double &have = s.eco.goods.at(g);
+  const double k = std::min(n, have);
+  have -= k;
+  s.eco.used.at(g) += k;
+  return k;
+}
+void tell(State &s, const std::string &key, const std::string &text, const std::string &tone, std::optional<std::string> id, int gap) {
+  double &last = s.eco.told[key];
+  if (last != 0 && s.week - last < gap) return;
+  last = s.week;
+  say(s, text, tone, std::move(id));
+}
+void like(State &s, const std::vector<std::string> &ids, double v) {
+  for (auto &g : s.groups) if (ids.empty() || std::find(ids.begin(), ids.end(), g.id) != ids.end()) g.trust = clamp(g.trust + v, 0, 100);
+}
+std::string thousands(double v) {
+  std::string t = std::to_string(static_cast<long long>(v));
+  for (int i = static_cast<int>(t.size()) - 3; i > (v < 0 ? 1 : 0); i -= 3) t.insert(i, ",");
+  return t;
+}
+const char *goodName(const std::string &g) {
+  static const std::pair<const char *, const char *> NAMES[] = {{"food", "food"}, {"timber", "timber"}, {"bricks", "bricks"}, {"cloth", "cloth"}, {"machines", "machines"}, {"fish", "tinned fish"}, {"furniture", "furniture"}, {"engines", "engines"}, {"appliances", "household machines"}, {"tea", "tea"}};
+  for (const auto &x : NAMES) if (g == x.first) return x.second;
+  throw std::runtime_error("unknown good: " + g);
+}
+} // namespace commcap

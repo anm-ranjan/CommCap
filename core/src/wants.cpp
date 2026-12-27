@@ -10,25 +10,25 @@ constexpr double CHEST = 0.08, TEA = 22; // chests a household drinks in a week,
 constexpr double POWER = 260;            // households one power station can serve
 double ramp(double x, double a, double b) { return clamp((x - a) / (b - a), 0, 1); }
 double net(const State &s, const Group &g) { return income(s, g) * (1 - (s.plan() ? 0 : s.facts.rule("tax") / 100)); }
-double saved(const State &s, const Group &g) { return s.facts.money.at(g.id); }
+double saved(const State &s, const Group &g) { return s.eco.money.at(g.id); }
 /** The standard of living a group is heading for */
 double goal(const State &s, const Group &g) {
   const Profile &p = profile(g.id);
   return 0.3 * clamp(net(s, g) / 40, 0, 1.3) + 0.35 * basic(s) + 0.6 * clamp(s.learn.adults.high / population(s), 0, 0.3) +
          0.15 * clamp(saved(s, g) / g.n / 300, 0, 1) + ((s.plan() ? 0.018 : 0.025) * s.week) / YEAR + p.born;
 }
-double standing(const State &s, const Group &g) {
-  const auto i = s.facts.standing.find(g.id);
-  return i == s.facts.standing.end() ? goal(s, g) : i->second;
-}
 bool works(const State &s, const char *k) {
   for (const auto &f : s.firms) if (f.k == k && f.hands > 0) return true;
   return false;
 }
 double teaPrice(const State &s, const Wishes &all) {
-  const auto &d = s.facts.tea;
+  const Deal *d = nullptr; // the first tea deal with a partner whose harbour is open
+  for (const auto &x : s.eco.deals) {
+    const auto shut = s.eco.shut.find(x.who);
+    if (x.good == "tea" && (shut == s.eco.shut.end() || shut->second == 0)) { d = &x; break; }
+  }
   const double need = std::max(1.0, all[Tea] * CHEST * 4), cover = d ? std::min(1.0, d->size / need) : 0, paid = d ? d->price * (d->offer == "premium" ? 1.25 : 1) : 0;
-  return (cover * paid + (1 - cover) * TEA * s.facts.heatTea) * (s.plan() ? 1 : markup(s));
+  return (cover * paid + (1 - cover) * TEA * s.eco.heat.at("tea")) * (s.plan() ? 1 : markup(s));
 }
 /** Your tariff makes foreign goods dearer, and a factory at home softens that */
 double goodsPrice(const State &s, Want k) {
@@ -54,7 +54,11 @@ const std::array<WantRow, WANTS> LADDER = {{
     {"appliances", "nopower", "nowares", "dearwares", 0.76, 1, 0.4, 2.6},
     {"cars", "nostreets", "nowares", "dearwares", 1, 1.3, 0.4, 4.4},
 }};
-double markup(const State &s) { return 1 + std::max(0.0, s.facts.mono - 0.2) * 0.43; }
+double standing(const State &s, const Group &g) {
+  const auto i = s.facts.standing.find(g.id);
+  return i == s.facts.standing.end() ? goal(s, g) : i->second;
+}
+double markup(const State &s) { return 1 + std::max(0.0, s.eco.mono - 0.2) * 0.43; }
 
 Wishes wishes(const State &s, const Group &g) {
   const double x = standing(s, g);

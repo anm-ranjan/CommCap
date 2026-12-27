@@ -1,5 +1,6 @@
 // The state of one game. Fields move here from `rest` as their module is ported.
 #pragma once
+#include "economy.hpp"
 #include "facts.hpp"
 #include "foe.hpp"
 #include "json.hpp"
@@ -24,12 +25,48 @@ struct Group {
   int n = 0;             // households
   std::vector<int> kids; // children by age
   int out = 0;           // households without work
+  int moved = 0;         // households who left their old trade
+  std::optional<int> firm; // those of them who work in a factory now. Missing until the first week
   double trust = 50, was = 50;
+  double serv = 0;       // households in small businesses
   std::optional<double> mood; // set once it has been measured here
   Json rest;
 };
-struct Lot { std::string kind, d; int on = 0, up = 0; };
-struct Firm { std::string k; int hands = 0; };
+struct Lot {
+  int id = 0;
+  std::string kind, d;
+  int on = 0;                  // the week it was finished. 0: free land
+  std::optional<int> up, rise; // floors added, and weeks until private builders finish
+  Json raw;
+  int floors() const { return up.value_or(0); }
+};
+/** A factory. The part from mood on belongs to private firms only. */
+struct Firm {
+  std::string k;
+  int lot = -1, size = 1, want = 0, hands = 0, low = 0, leaves = 0, grow = 0, free = 0;
+  double rest = 0;             // a part of a piece that is not finished yet
+  bool stake = false, gone = false;
+  std::optional<double> born, mood, goal, cushion;
+  std::optional<int> glad, sour, built;
+  std::optional<bool> sad;     // it leaves because it lost hope
+  Json raw;
+};
+struct Mill {
+  double jobs = 0, cap = 0, level = 0, price = 0, share = 0;
+  bool modern = false;
+  std::optional<double> mood, goal;
+  std::optional<int> glad, sour;
+};
+/** Public works. Paid in four parts; done counts the finished parts. */
+struct Project {
+  int id = -1;
+  std::string plan, d, bid;
+  int lot = -1, paid = 0;
+  double done = 0;
+  std::vector<double> parts;
+  std::optional<std::string> wait; // what the site waits for
+  Json raw;
+};
 struct News { int w = 0; std::string text, tone; std::optional<std::string> id; };
 struct Schooling { double basic = 0, trade = 0, high = 0; };
 struct Learn {
@@ -38,7 +75,6 @@ struct Learn {
   int shops = 0, n = 0, young0 = 0, formed = 0;
   double known = 0;
 };
-struct Policy { double primary = 0, trades = 0, university = 0; };
 
 struct State {
   Json rest; // the whole document as it was read. Typed fields below replace theirs when it is written.
@@ -48,22 +84,30 @@ struct State {
   Folk folk, folkWas;
   std::optional<Folk> vital;
   std::vector<Group> groups;
-  std::vector<Lot> lots;   // read only so far
-  std::vector<Firm> firms; // read only so far
-  double millLevel = 0, millJobs = 0;
-  Policy policy;
+  std::vector<Lot> lots;
+  std::vector<Firm> firms;
+  Mill mill;
+  std::vector<Project> projects;
   Learn learn;
   Facts facts; // what the needs ask for
+  Economy eco;
   Foe foe;
   int term = 1;
   double party = 0;                  // communist side only
   std::optional<double> over2;       // weeks of crowds at the town hall, communist side only
-  std::vector<std::string> building; // plans under way. Read only so far
+  bool over = false;                 // the vote is counted
+  std::string pace;                  // how often crises come
+  int seq = 1, nextAsk = 0;
+  std::vector<std::pair<std::string, int>> fate; // the crises of this term, and their weeks
+  Json wave;                         // families on the way, or null
+  std::vector<Json> logged;          // decisions made here, added to the log when the state is written
   std::vector<std::pair<std::string, std::string>> castNow; // who speaks for each group today
   std::vector<std::string> castRetired;
   std::vector<News> news;
 
   bool plan() const { return side == "plan"; }
+  Lot *lot(int id) { for (auto &l : lots) if (l.id == id) return &l; return nullptr; }
+  const Lot *lot(int id) const { return const_cast<State *>(this)->lot(id); }
   static State read(Json);
   Json write() const;
 };

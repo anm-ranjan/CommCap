@@ -50,6 +50,9 @@ public:
     members.emplace_back(key, Json());
     return members.back().second;
   }
+  void erase(const std::string &key) {
+    for (auto m = members.begin(); m != members.end(); ++m) if (m->first == key) { members.erase(m); return; }
+  }
   double number() const { if (type != Type::Number) throw std::runtime_error("not a number"); return num; }
   int integer() const {
     const double v = number();

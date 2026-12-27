@@ -1,9 +1,16 @@
 // The only door into the core: JSON in, JSON out. The browser, the tests and later Unreal use the same calls.
+#include "bank.hpp"
+#include "deals.hpp"
+#include "decisions.hpp"
+#include "firms.hpp"
 #include "learning.hpp"
+#include "loans.hpp"
 #include "needs.hpp"
 #include "people.hpp"
 #include "politics.hpp"
+#include "prices.hpp"
 #include "wants.hpp"
+#include "works.hpp"
 
 namespace commcap {
 /** Runs a list of calls, one after the other, on one state */
@@ -46,7 +53,46 @@ static Json run(const Json &request) {
         x["id"] = f.id; x["k"] = NEED_NAMES[f.k]; x["was"] = f.was; x["now"] = f.now; x["vow"] = f.vow; x["w"] = f.w;
         r.items.push_back(std::move(x));
       }
-    } else if (fn == "act") {
+    } else if (fn == "do") { if (const auto no = act(s, c.at("a"), c.at("foe").flag)) r = *no; }
+    else if (fn == "works") works(s);
+    else if (fn == "accidents") accidents(s, c.at("keep").number());
+    else if (fn == "industry") r = industry(s);
+    else if (fn == "millConfidence") millConfidence(s);
+    else if (fn == "ships") r = ships(s);
+    else if (fn == "block") {
+      const Plan &p = *findPlan(c.at("plan").text());
+      if (const auto no = block(s, p, c.at("d").text())) r = *no;
+    } else if (fn == "judge") {
+      const Reply x = judge(s, c.at("who").text(), c.at("size").number(), c.at("offer").text(), c.at("good").text());
+      r["ok"] = x.ok; r["score"] = x.score; r["why"] = x.why; r["amount"] = x.amount;
+    } else if (fn == "courts") {
+      const Verdict x = courts(s, c.at("k").text(), c.at("pull").text());
+      r["ok"] = x.ok; r["why"] = x.why;
+      if (x.score) r["score"] = *x.score;
+    } else if (fn == "services") services(s);
+    else if (fn == "bank") bank(s);
+    else if (fn == "bigFirms") bigFirms(s);
+    else if (fn == "bankrun") answerBankRun(s, c.at("v").integer());
+    else if (fn == "gift") answerGift(s, c.at("v").integer());
+    else if (fn == "court") {
+      const Answer x = actCapital(s, c.at("t").text());
+      if (!x.mine) r = "not mine";
+      else if (x.no) r = *x.no;
+    } else if (fn == "risk") r = risk(s);
+    else if (fn == "loans") loans(s);
+    else if (fn == "terms") r = terms(s);
+    else if (fn == "debt") r = debt(s);
+    else if (fn == "mayBorrow") { if (const auto no = mayBorrow(s, c.at("who").text(), c.at("size").number())) r = *no; }
+    else if (fn == "worldPrices") worldPrices(s);
+    else if (fn == "worldPrice") r = worldPrice(s, c.at("g").text());
+    else if (fn == "openPrice") r = openPrice(s, c.at("g").text(), c.at("n").number());
+    else if (fn == "exportSale") r = exportSale(s, c.at("g").text(), c.at("n").number());
+    else if (fn == "market") market(s);
+    else if (fn == "quote") r = quote(s, c.at("who").text(), c.at("g").text());
+    else if (fn == "develop") develop(s);
+    else if (fn == "homeMarket") r = homeMarket(s);
+    else if (fn == "sellHome") r = sellHome(s, c.at("g").text(), c.at("cash").number());
+    else if (fn == "act") {
       const Json &a = c.at("a"), *id = a.find("id"), *k = a.find("k");
       const Answer x = actFoe(s, {a.at("t").text(), id ? id->text() : "", k ? k->text() : ""});
       if (!x.mine) r = "not mine";

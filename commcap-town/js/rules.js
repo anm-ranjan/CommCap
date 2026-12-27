@@ -1895,7 +1895,7 @@ export const makes = k => MAKES[k];
 /** Stock that is not promised to a partner */
 export const spare = (S, g) =>
   Math.max(0, S.goods[g] - (S.own[g] || 0) - (g === 'cloth' ? 300 : sum(S.deals, d => (d.give === g ? d.amount : 0))));
-function industry(S, wages) {
+export function industry(S, wages) {
   let t = 0;
   for (const g of S.groups) g.firm = 0;
   for (const f of S.firms) {

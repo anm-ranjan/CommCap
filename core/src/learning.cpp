@@ -11,25 +11,30 @@ const std::array<std::string, 8> SHOPS = {"a workshop for ship instruments", "a 
 
 /** What a budget buys. Above 100% it still helps, but less. */
 double buys(double p) { return p <= 100 ? p / 100 : 1 + (p - 100) * 0.002; }
-double training(const State &s) { return count(s, "vocational") ? buys(s.policy.trades) : 0; }
 double needsTrained(const std::string &firm) {
   return firm == "engines" ? 0.6 : firm == "furniture" ? 0.25 : firm == "cannery" ? 0.1 : firm == "appliances" ? 0.35 : throw std::runtime_error("unknown firm: " + firm);
 }
 constexpr double Schooling::*KINDS[] = {&Schooling::basic, &Schooling::trade, &Schooling::high};
 } // namespace
 
-double care(const State &s) { return buys(s.policy.primary); }
+double training(const State &s) { return count(s, "vocational") ? buys(s.facts.rule("trades")) : 0; }
+double trained(const State &s) { return s.learn.adults.trade; }
+double skillFit(const State &s) { return clamp(trained(s) / wanted(s), 0, 1); }
+double engineFit(const State &s) { return 0.4 + 0.6 * skillFit(s); }
+double reading(const State &s) { return clamp(0.8 + 0.285 * basic(s), 0.8, 1.06); }
+double ideas(const State &s) { return 0.1 * std::min(1.0, s.learn.adults.high / 40); }
+double care(const State &s) { return buys(s.facts.rule("primary")); }
 double lessons(const State &s) { return std::min(1.0, (count(s, "school") * SERVES_SCHOOL) / std::max(1, pupils(s))) * care(s); }
 double basic(const State &s) { return clamp(s.learn.adults.basic / population(s), 0, 1); }
 
 Bills bills(const State &s) {
   const double p = s.plan() ? 150 : 400, t = s.plan() ? 180 : 460, u = s.plan() ? 170 : 420;
-  return {(count(s, "school") * p * s.policy.primary) / 100, count(s, "vocational") ? (t * s.policy.trades) / 100 : 0, (u * s.policy.university) / 100};
+  return {(count(s, "school") * p * s.facts.rule("primary")) / 100, count(s, "vocational") ? (t * s.facts.rule("trades")) / 100 : 0, (u * s.facts.rule("university")) / 100};
 }
 double wanted(const State &s) {
   double hands = 0;
   for (const auto &f : s.firms) hands += f.hands * needsTrained(f.k);
-  return 10 + (s.millLevel * 11 * s.millJobs) / 82 + hands;
+  return 10 + (s.mill.level * 11 * s.mill.jobs) / 82 + hands;
 }
 int shopRoom(const State &s) {
   const Schooling &a = s.learn.adults;
@@ -78,7 +83,7 @@ void learning(State &s) {
 void schoolYear(State &s, int up) {
   Learn &l = s.learn;
   constexpr int top = GROWN - 1;
-  const double go = up * 0.3 * std::min(1.0, s.policy.university / 100) * l.taught[top];
+  const double go = up * 0.3 * std::min(1.0, s.facts.rule("university") / 100) * l.taught[top];
   l.known += (l.taught[top] - l.known) * 0.25;
   l.young.basic += up * l.taught[top];
   l.young.trade += up * l.skilled[top];

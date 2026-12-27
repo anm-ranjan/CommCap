@@ -244,7 +244,7 @@ std::vector<Fact> debateFacts(State &s) {
   const Focus &c = *f.focus;
   const int k = needOf(c.k);
   const auto &help = HELPS[k];
-  if (std::any_of(s.building.begin(), s.building.end(), [&](const std::string &p) { return std::find(help.begin(), help.end(), p) != help.end(); })) out.push_back({"building", 2, {}, {}});
+  if (std::any_of(s.projects.begin(), s.projects.end(), [&](const Project &p) { return std::find(help.begin(), help.end(), p.plan) != help.end(); })) out.push_back({"building", 2, {}, {}});
   const double v = value(s, c.id, k);
   if (v >= c.v + 4) out.push_back({"better", 2, c.v, jsRound(v)});
   const auto was = f.then.trust.find(c.id);

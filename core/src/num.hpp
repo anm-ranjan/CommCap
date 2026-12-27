@@ -2,12 +2,15 @@
 #pragma once
 #include <cmath>
 #include <cstdint>
+#include <string>
 
 namespace commcap {
 inline double clamp(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
 /** Halves go up, also below zero, as Math.round does */
 inline double jsRound(double v) { const double f = std::floor(v); return v - f >= 0.5 ? f + 1 : f; }
 inline int roundInt(double v) { return static_cast<int>(jsRound(v)); }
+/** A whole number as text */
+inline std::string whole(double v) { return std::to_string(static_cast<long long>(v)); }
 inline int floorInt(double v) { return static_cast<int>(std::floor(v)); }
 
 /** The next random number from 0 to 1. The state is a 32-bit number that belongs to the game. */

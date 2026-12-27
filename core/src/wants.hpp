@@ -7,6 +7,8 @@ namespace commcap {
 enum Want { Tea, Appliances, Cars, WANTS };
 using Wishes = std::array<double, WANTS>; // the share of a group that wants each thing
 struct Supply { double want, pays, got, works, has, price; };
+/** How far a group has come. It gets used to better pay only slowly. */
+double standing(const State &, const Group &);
 Wishes wishes(const State &, const Group &);
 Wishes wanting(const State &); // households in the whole town
 std::array<Supply, WANTS> supply(const State &, const Group &, const Wishes &all);

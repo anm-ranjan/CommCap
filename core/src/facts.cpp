@@ -27,7 +27,6 @@ Numbers table(const Json &j, const char *k) {
 
 Facts Facts::read(const Json &j) {
   Facts f;
-  f.money = table(j, "money");
   f.rent = table(j, "rent");
   f.camp = table(j, "camp");
   f.wage = table(j, "wage");
@@ -37,17 +36,14 @@ Facts Facts::read(const Json &j) {
   f.target = table(j, "target");
   if (const Json *s = j.find("shift")) for (const auto &m : s->members) f.shift.emplace_back(m.first, m.second.number());
   if (yes(j, "strike")) f.strike = Strike{j.at("strike").at("at").text(), num(j.at("strike"), "left")};
-  const Json &shut = j.at("shut");
-  for (const auto &d : j.at("deals").items) {
-    const Json *g = d.find("good");
-    if (!g || g->type != Json::Type::String || g->str != "tea" || yes(shut, d.at("who").text().c_str())) continue;
-    const Json *o = d.find("offer");
-    f.tea = TeaDeal{d.at("who").text(), o && o->type == Json::Type::String ? o->str : "", num(d, "size"), num(d, "price")};
-    break;
-  }
-  const Json &bridge = j.at("bridge"), &mill = j.at("mill"), &price = j.at("price"), &life = j.at("life");
+  const Json &bridge = j.at("bridge"), &price = j.at("price"), &life = j.at("life");
   f.open = yes(bridge, "open");
   f.bridgeShut = num(bridge, "shut");
+  f.bridgeCond = num(bridge, "cond");
+  f.bridgeQuality = num(bridge, "quality", 1);
+  f.dredged = yes(j, "dredged");
+  f.thin = num(j, "thin");
+  f.doctors = num(j, "doctors");
   f.ferry2 = yes(j, "ferry2");
   f.tram = yes(j, "tram");
   f.clean = yes(j, "clean");
@@ -62,7 +58,6 @@ Facts Facts::read(const Json &j) {
   f.power = num(j, "power");
   const Json &h = j.at("flow").at("h");
   f.arrivedBefore = h.items.empty() ? 0 : h.items.front().number();
-  f.heatTea = num(j.at("heat"), "tea", 1);
   f.ship = num(life, "ship", 1);
   f.ware = num(life, "ware", 1);
   f.own = num(life, "own");
@@ -72,18 +67,40 @@ Facts Facts::read(const Json &j) {
   f.priceCloth = num(price, "cloth");
   f.priceFood = num(price, "food");
   f.priceOwnFood = num(price, "ownFood");
-  f.millCap = num(mill, "cap");
-  f.millShare = num(mill, "share");
-  f.millModern = yes(mill, "modern");
-  if (const Json *b = j.find("bank"); b && !b->isNull())
-    f.bank = {num(*b, "credit"), num(*b, "land", 1), num(*b, "held"), num(*b, "saved"), num(*b, "bust"), num(*b, "hit")};
-  f.mono = num(j, "mono");
-  f.suit = yes(j, "suit");
   f.cold = num(j, "cold");
   f.tired = num(j, "tired");
   f.closed = yes(j, "closed");
   if (const Json *q = j.find("queue")) f.queueFood = num(*q, "food"), f.queueCloth = num(*q, "cloth");
   if (const Json *r = j.find("reforms")) f.press = yes(*r, "press"), f.reforms = static_cast<int>(r->members.size());
   return f;
+}
+void Facts::write(Json &j) const {
+  const auto put = [&](const char *k, const Numbers &t) { for (const auto &x : t) j[k][x.first] = x.second; };
+  // Written only when it changed, so that a field an old save lacks stays missing
+  const auto flag = [](Json &at, const char *k, bool v) { if (yes(at, k) != v) at[k] = v; };
+  const auto number = [](Json &at, const char *k, double v, double or_ = 0) { if (num(at, k, or_) != v) at[k] = v; };
+  put("camp", camp);
+  put("wage", wage);
+  put("policy", policy);
+  put("wear", wear);
+  for (const auto &x : shift) j["shift"][x.first] = x.second;
+  if (!strike) j["strike"] = Json();
+  Json &b = j["bridge"];
+  flag(b, "open", open);
+  number(b, "shut", bridgeShut);
+  number(b, "cond", bridgeCond);
+  number(b, "quality", bridgeQuality, 1);
+  flag(j, "ferry2", ferry2);
+  flag(j, "tram", tram);
+  flag(j, "clean", clean);
+  flag(j, "paved", paved);
+  flag(j, "dredged", dredged);
+  number(j, "fever", fever);
+  number(j, "doctors", doctors);
+  number(j, "ward", ward);
+  number(j, "roads", roads);
+  number(j, "roadShut", roadShut);
+  number(j, "power", power);
+  number(j, "thin", thin);
 }
 } // namespace commcap
