@@ -42,7 +42,7 @@ export function homeMarket(S) {
   let purse = 0; for (const g of S.groups) purse += R.pay(S, g.id, 'shop', Math.min(Math.max(0, S.money[g.id] - g.n * 150) * 0.012, g.n * 3.2)); const t = S.policy.tarGoods / 100, H = S.home; H.own = H.foreign = 0; let ships = 0;
   for (const [g, part] of [['fish', 0.45], ['furniture', 0.35], ['engines', 0.2]]) {
     const base = R.PRODUCTS[g].base, f = S.firms.find(f => R.makes(f.k) === g), here = f && f.hands > 0, sea = base * 0.82 * (1 + t), ours = base * 0.98, q = (ours / sea) ** 4, share = here ? q / (1 + q) : 1, cash = purse * part;
-    const w = here ? H[g] + cash * (1 - share) / ours : 0, k = R.use(S, g, Math.min(Math.floor(w), S.goods[g])); H[g] = here ? Math.min(3, w - k) : 0; const v = round(k * ours); if (v) { R.pay(S, 'shop', R.PRODUCTS[g].by, Math.min(S.money.shop, v)); H.own += v; }
+    const w = here ? H[g] + cash * (1 - share) / ours : 0, k = R.use(S, g, Math.min(Math.floor(w), S.goods[g] - (S.own[g] || 0))); H[g] = here ? Math.min(3, w - k) : 0; const v = round(k * ours); if (v) { R.pay(S, 'shop', R.PRODUCTS[g].by, Math.min(S.money.shop, v)); H.own += v; }
     const from = cash * share * 0.85; R.pay(S, 'shop', 'abroad', Math.min(S.money.shop, from / (1 + t))); R.pay(S, 'shop', 'state', Math.min(S.money.shop, from - from / (1 + t)), 'Tariff on factory goods'); H.foreign += round(from); ships += from / base;
   }
   return ships;

@@ -12,6 +12,7 @@ This file holds the lasting rules for working in this repository. For the curren
 | `commcap/` | The first prototype: a turn-based 3D globe. Kept for its map and territories, which stage 4 needs. Do not extend it. |
 | `concept-plan/` | Small models behind design decisions. Their numbers are made up. |
 | `docs/` | The concept plan and a review of its weak points. |
+| `README.md` | The public introduction to the game. Update it when a stage is finished or the way to play changes. |
 
 `commcap-town/README.md` says what each file holds.
 
@@ -29,10 +30,20 @@ node tools/bank.mjs late        # ways of handling the bank
 node tools/money.mjs            # sudden jumps in ordinary payments
 node tools/foe.mjs market         # the opponent in office and your return: market or plan
 node tools/schools.mjs market 0 cut # cutting schools against investing (invest): one line per run
+node tools/firms.mjs            # one firm in a slump and a boom, with and without a trade deal
 node tools/towns.mjs 100 1      # faults in generated towns: run after changes to town.js or check.js
 ```
 
 `test.mjs`, `ways.mjs`, `recipes.mjs` and `planner.mjs` play whole games and can take minutes. Run the parts of a script side by side.
+
+## Heavy work runs on Jarvis
+
+Tommie's Mac gets too hot from long test runs. Run test campaigns and other heavy computations on Jarvis, not on the Mac.
+
+- This covers whole campaigns, comparisons over many towns, and the full runs of `ways.mjs`, `recipes.mjs`, `planner.mjs`, `schools.mjs` and `foe.mjs`. Short checks of a few seconds can stay on the Mac.
+- Sync the code first, as described below, then run the scripts over `ssh Jarvis.local`. Check the free processors with `nproc` and `uptime` before choosing how many to run side by side.
+- Write results outside `/archive/CommCap`, so that they do not mix with the code.
+- If Jarvis cannot be reached, tell Tommie and ask before running heavy work on the Mac.
 
 ## Copy on Jarvis
 
@@ -46,9 +57,22 @@ rsync -av --exclude .git --exclude commcap.zip --exclude .DS_Store ./ Jarvis.loc
 - Do not add `--delete`. Files made on Jarvis, such as models, may exist only there.
 - This folder is the master for code. Before syncing, add `-n` to preview, and do not overwrite code that was edited on Jarvis without asking.
 
+## Domain
+
+Tommie owns `slopgames.stream`, bought through Cloudflare Registrar. Nothing is published there yet. Ask before publishing or changing DNS.
+
+## Progress reports
+
+After each finished step of a stage, and whenever Tommie asks, write a progress report for the current stage:
+
+- Save it as `Progress_Report/Progress_DDMMYY_HHMM.md`, with the local date and time (`date +%d%m%y_%H%M`). Write a new file each time and leave the older ones unchanged.
+- Say what is done, what is left, the test results with numbers, the open problems, what was not checked, and what Tommie has to decide.
+- **When a new session starts, glance through the reports in `Progress_Report/`.** Read the newest one fully and skim the older ones, so that you know what was tried, what Tommie found and what is still open.
+- The folder is in `.gitignore`. Do not commit it. Lasting facts still belong in `HANDOVER.md`.
+
 ## Code rules
 
-- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `people.js`, `politics.js`, `learning.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They will be translated for Unreal.
+- **Rules know nothing about graphics.** `rules.js`, `capital.js`, `planned.js`, `people.js`, `politics.js`, `learning.js`, `firms.js`, `trade.js`, `town.js` and `rng.js` must not touch the page, the clock or `Math.random`. They will be translated for Unreal.
 - **The same start number and the same decisions give the same game.** Use `next(S)` from `rng.js` for chance. Use only `+ - * /` on fractions.
 - **Money moves only through `pay()`**, in whole numbers, with a payer and a receiver. Goods change only through `make()` and `use()`. Households come and go through `arrive()` and `leave()`, and children are counted too. `audit(S)` must return an empty list after every step.
 - **Every player decision goes through `act(S, action)`.** It returns `null` when it worked and a sentence with the reason when it did not. The interface never changes the state itself. The opponent governs through `act(S, action, true)`, which leaves the decision out of the log, because a replay repeats it by itself.

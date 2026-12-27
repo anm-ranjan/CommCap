@@ -43,3 +43,4 @@ svg.line{width:100%;height:120px;display:block}
 #card .two{display:grid;grid-template-columns:52px 1fr;gap:10px 12px;align-items:center;font-size:15px}#card .two svg{border-radius:10px;display:block}
 @media(max-width:860px){body{grid-template:auto minmax(0,1fr) minmax(0,46%)/minmax(0,1fr)}body.low{grid-template-rows:auto minmax(0,1fr) auto}body.low #panel{display:none}#side{grid-row:3}#top{flex-wrap:wrap;padding:6px 12px;gap:4px 14px}#stats{gap:14px;justify-content:flex-end}#stats dd,#when{font-size:17px}#speed{flex:1 0 100%}#speed button{flex:1;min-height:40px}#panel{padding:14px}#cam{right:8px;top:8px}#toast{left:8px;bottom:8px}#toast p{font-size:14px}#marks button{width:38px;height:38px}#card h2{font-size:27px}#card{padding:18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.flow .minus{color:#b8432f}

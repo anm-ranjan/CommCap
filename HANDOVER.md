@@ -62,16 +62,32 @@ The rules are in `js/learning.js`.
 - **Repairing the schools ends the complaints at once**, but the missing skills take years to come back.
 - **Little schooling makes people easier to win with promises**, whoever makes them. The opponents set school budgets too: Corin Ashby cuts them, Edda Marlow raises them.
 
+The comparison of investing and cutting is under step 3b, because the rules changed there.
+
+## Stage 3, step 3b: one market, and firms with confidence
+
+Tommie played the capitalist side after step 3. There was always enough money, so cutting schools never tempted. Universities did not seem to help. The market treated goods differently for no reason, and firms did not react to prices or deals. The rules are in `js/firms.js`.
+
+- **One market:** one row for each good, with price, stock, buying and selling. The town can buy fish, furniture and engines to fill a deal its factory cannot meet, or to wait for a better price. Goods the town has bought are counted in `S.own` and never mix with the factory's.
+- **Confidence:** each private firm and the mill weighs prices, deals, machines, skill, taxes, roads and cash. The screen shows the points. A hopeful firm hires and builds halls with its own money, up to four. A worried one warns, sends people home, closes halls and finally leaves.
+- **A deal pays the usual price.** In a slump it can save a firm. In a boom it costs the firm confidence.
+- **Work draws people:** when a firm has many open places, families move in faster if there are homes.
+- **Universities:** graduates open named workshops that pay well, sell abroad and pay taxes. Their return is announced. From the fourth year on, families expect a way to university.
+- **Schools cost more** on the capitalist side: 400 a week for a primary school, 460 for the vocational school and 420 for full university places.
+- State factories still follow orders and have no confidence. They can grow to four halls, too.
+
 Two careful computer players were compared in 20 towns on each side, over four terms. One invests in schools. The other cuts primary schools to 20% and closes the other two. The table shows the average vote, and how often the cutter had more votes.
 
 | Term | Capitalist: invest / cut | Cutter ahead | Communist: invest / cut | Cutter ahead |
 | --- | --- | --- | --- | --- |
-| 1 | 84 / 88 | 14 of 20 | 84 / 85 | 11 of 20 |
-| 2 | 76 / 52 | 1 of 20 | 81 / 57 | 0 of 20 |
-| 3 | 77 / 44 | 0 of 20 | 73 / 44 | 0 of 19 |
-| 4 | 77 / 55 | 2 of 20 | 66 / 46 | 0 of 19 |
+| 1 | 77 / 87 | 16 of 20 | 84 / 84 | 11 of 20 |
+| 2 | 73 / 58 | 3 of 20 | 78 / 58 | 0 of 20 |
+| 3 | 77 / 38 | 0 of 20 | 72 / 43 | 1 of 20 |
+| 4 | 75 / 47 | 1 of 20 | 68 / 41 | 0 of 20 |
 
-The investor lost 1 of 160 votes and the cutter 58 of 159. One communist cutter was overthrown in term 3.
+The investor lost 3 of 160 votes and the cutter 68. Most cutters lose office in term 3.
+
+Universities, full funding against none, 10 capitalist towns: 80% against 78% in term 1 and 81% against 63% in term 4, ahead in 7 of 10.
 
 ## Earlier changes
 
@@ -88,18 +104,18 @@ Measured on 27 December with computer players on the Normal level. The samples a
 | Check | Result |
 | --- | --- |
 | `test.mjs` | All checks pass, including whole campaigns and two games saved in stage 2 |
-| Adapting capitalist player | Wins 10 of 10 towns, 70% to 96% of the vote |
+| Adapting capitalist player | Wins 10 of 10 towns, 52% to 89% of the vote |
 | Adapting communist player | Wins 8 of 8 towns, 59% to 91% |
-| Best fixed recipe, capitalist | Wins 2 of 10 towns |
-| Four terms, capitalist, adapting player | Wins all four votes in 3 of 3 towns, the last with 71%, 88% and 68% |
-| Four terms, communist, adapting player | Wins all four votes in 7 of 7 towns, 60% to 74% in the last and 58% at the lowest |
+| Best fixed recipe, capitalist | Wins 0 of 10 towns |
+| Four terms, capitalist, adapting player | Wins 77 of 80 votes in 20 towns |
+| Four terms, communist, adapting player | Wins 80 of 80 votes in 20 towns |
 | Best fixed recipe, communist | Wins 0 of 8 towns |
-| Return from opposition, capitalist | An active player returns early in 2 of 6 cases and wins the next vote in the other 4. A passive one loses all 6 |
+| Return from opposition, capitalist | An active player returns early in 4 of 6 cases and wins the next vote in the other 2. A passive one loses all 6 |
 | Return from opposition, communist | An active player returns after 3 years in 6 of 6 cases, the earliest moment allowed. A passive one also returns every time, by the next vote at the latest |
 
 ## Open problems
 
-1. **Careful play is still easy.** An adapting player wins every town tested, and the opponent costs such a player only a few points. The opponent punishes neglect, not good government. Schooling did not change that: a careful player who invests in schools lost 1 of 160 votes. Only a player who cuts schools gets into trouble.
+1. **Careful play is still safe over a campaign**, although single terms are closer than before. A careful player lost 3 of 160 votes. Some capitalist towns also get rich late in the campaign, mostly through profit taxes.
 2. **The bridge is still the best opening** in the town that starts with a river in the way. In the other three starts it has no real advantage.
 3. **Cutting schools hardly tempts the communist player.** In term 1 the cutter is about level, probably because money is seldom scarce there. Charging schools in foreign money and sending pupils to the harvest were both tried, and neither helped.
 4. **Some files are still dense.** `rules.js` and `ui.js` were split into short lines on 26 December without changing behaviour. The other files in `commcap-town/js/` still have very long lines.
@@ -130,7 +146,7 @@ Design sections to read in `docs/concept-plan.md`: "Winning and holding power", 
 
 1. Families: ages, births, deaths, and children who later become workers and voters. Done.
 2. An opponent, then opposition and return. Done.
-3. Schooling levels, with trained people required for new machines. Done.
+3. Schooling levels, with trained people required for new machines. Done, with one market and confident firms (3b).
 4. Press freedom and polls.
 5. Favours and scandals.
 

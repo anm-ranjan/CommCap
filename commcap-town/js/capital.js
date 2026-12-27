@@ -1,6 +1,6 @@
 // What only the capitalist side has: small businesses, a bank whose credit can run too hot, and big firms that a court can break up.
 // You never order a private firm. You set the rules it plays by, and sometimes you go to court.
-import { workshops } from './learning.js';
+import { workshops, SHOP } from './learning.js';
 import { next } from './rng.js';
 import * as R from './rules.js';
 
@@ -18,7 +18,9 @@ export function setupCapital(S) {
 export function services(S) {
   const loose = S.policy.stalls ? 1.35 : 1; let got = 0;
   for (const g of S.groups) got += R.pay(S, g.id, 'service', Math.min(Math.max(0, S.money[g.id] - g.n * 110) * 0.012, g.n * 3) * loose * (1 - S.mono * 0.5));
-  got += R.pay(S, 'abroad', 'service', workshops(S) * SERVICE.wage * 1.08);
+  // Workshops of graduates sell abroad. They pay more than other small firms, and part of what they earn goes to the town.
+  const shops = Math.min(workshops(S), S.serv.hands); R.pay(S, 'abroad', 'service', shops * SHOP.earns); R.pay(S, 'service', 'state', shops * SHOP.earns * 0.2, 'Tax on workshops'); if (shops) for (const g of S.groups) if (g.serv) R.pay(S, 'service', g.id, (shops * SHOP.extra * g.serv) / S.serv.hands);
+  got += workshops(S) * SERVICE.wage * 1.08;
   S.serv.jobs += clamp((got + (S.bank.lend || 0) * 0.5 + Math.max(0, S.money.service - 1500) * 0.05) / (SERVICE.wage * 1.08) - S.serv.jobs, -2, 0.5); S.serv.jobs = Math.max(0, S.serv.jobs);
   if (S.money.service > 5000) { const x = S.money.service - 5000; R.pay(S, 'service', 'shop', x * 0.6); R.pay(S, 'service', 'state', x * 0.2, 'Tax on profits'); R.pay(S, 'service', 'yara', x * 0.2); }
 }

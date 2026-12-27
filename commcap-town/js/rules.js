@@ -30,6 +30,7 @@ import {
 } from './capital.js';
 import {
   kidsOf,
+  room as roomFor,
   setupPeople,
   countPeople,
   families,
@@ -57,6 +58,7 @@ import {
   TARIFFS,
 } from './trade.js';
 import * as E from './learning.js';
+import * as Firm from './firms.js';
 import { setupFoe, politics, govern, share, actFoe, handOver, foe } from './politics.js';
 export { foe };
 export { CAN, SIZES, FEELS, sellers, wantText, offerText, STARTS, TARIFFS };
@@ -343,6 +345,11 @@ export const OPEN = {
   timber: { price: 126, heat: 0.007, sizes: [10, 20, 40], label: 'Open market timber' },
   machines: { price: 980, heat: 0.04, sizes: [1, 2, 4], label: 'Open market machines' },
   bricks: { price: 140, heat: 0.005, sizes: [15, 30, 60], label: 'Open market bricks' },
+  // Finished goods follow the world price of the day. A town buys them for its deals, or to wait for a better price.
+  fish: { price: 78, heat: 0.004, sizes: [20, 40], label: 'Open market goods', world: true },
+  furniture: { price: 185, heat: 0.008, sizes: [10, 20], label: 'Open market goods', world: true },
+  engines: { price: 460, heat: 0.02, sizes: [4, 8], label: 'Open market goods', world: true },
+  cloth: { price: 9, heat: 0.0008, sizes: [100, 200, 400], label: 'Open market cloth', world: true, plan: true },
 };
 const SHIP = 4; // weeks until an open market order arrives
 const AMOUNT = { cloth: 60, bricks: 28, fish: 40, furniture: 20, engines: 8 };
@@ -509,6 +516,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
   S.used = zero();
   measure(S);
   for (const g of S.groups) g.trust = g.was = R(g.mood * 0.9 - 7);
+  Firm.setupFirms(S);
   setupFoe(S);
   say(
     S,
@@ -557,6 +565,7 @@ export function migrate(S) {
     f.rest ??= 0;
   }
   for (const g in GOODS) for (const k of ['goods', 'stock', 'made', 'used']) S[k][g] ??= 0;
+  Firm.setupFirms(S);
   setupFoe(S);
   return S;
 }
@@ -871,6 +880,8 @@ export function remedies(S, g, only) {
                 T.groups.find(q => q.id === g.id).out = 0;
               });
             if (p.work === 'port') add('deal', 'Sign a trade deal, so more ships come', ['trade'], null, true);
+            if (S.firms.some(f => f.mood < 48))
+              add('orders', 'Sign a trade deal for factory goods, so the firms dare to hire', ['trade'], null, true);
             if (p.work !== 'build')
               add('industry', 'Invite a new industry that hires them', ['build', 'industry'], null, true);
             if (p.work !== 'build' && !count(S, 'vocational'))
@@ -903,6 +914,7 @@ export function remedies(S, g, only) {
             break;
           case 'crowdedclass':
           case 'untaught':
+          case 'nodegree':
             E.learnRemedies(S, x, add, d, plus('school', d));
             break;
           case 'fever':
@@ -1145,6 +1157,7 @@ export function step(S) {
   );
   M.jobs =
     M.jobs > wantJobs ? Math.max(wantJobs, M.jobs - Math.max(1, R(M.jobs * 0.045))) : Math.min(wantJobs, M.jobs + 1);
+  if (S.side !== 'plan') Firm.millConfidence(S);
   if (S.aid) pay(S, 'state', 'mill', 260, 'Help for the mill');
   if (S.sell.cloth) traffic += exportSale(S, 'cloth', clamp(S.goods.cloth - 300, 0, PRODUCTS.cloth.norm));
   // How skilled the crew can become depends on training and on new ideas
@@ -1674,7 +1687,7 @@ function finish(S, p) {
 
 // ---------- Industry from elsewhere. You make the town worth settling in; the firm decides, builds and hires. ----------
 /** What a firm thinks of the town itself, without any gift. The largest complaint is the reason it names. */
-function place(S, k) {
+export function place(S, k) {
   const F = FIRMS[k],
     bad = [];
   let v = -18;
@@ -1701,6 +1714,7 @@ function place(S, k) {
   if (S.part < 0.8) no(30, 'A town that cannot pay its nurses? Call us when you can.');
   return {
     v,
+    bad: bad.slice(),
     why: (bad.sort((a, b) => b[0] - a[0])[0] || [
       0,
       'Your town is pleasant, but others offer us more. A tram or a vocational school would count for a lot.',
@@ -1711,7 +1725,7 @@ export const jobless = S => sum(S.groups, g => g.out);
 /** Where a firm would settle: a free works site, or a second hall beside its own */
 export function plot(S, k) {
   const own = S.firms.find(f => f.k === k);
-  if (own) return own.size < 2 && !own.grow && S.lots.find(l => l.id === own.lot).on ? own.lot : null;
+  if (own) return own.size < Firm.HALLS && !own.grow && S.lots.find(l => l.id === own.lot).on ? own.lot : null;
   for (const d of FIRMS[k].at) {
     const l = S.lots.find(l => l.kind === 'works' && l.d === d && !S.firms.some(f => f.lot === l.id));
     if (l) return l.id;
@@ -1734,12 +1748,15 @@ export function courts(S, k, pull) {
     why = t.why;
   if (own) {
     v += 6;
-    if (S.px[MAKES[k]].d < 0.85) {
-      v -= 20;
-      why = 'Orders are thin at the moment. Ask again when they pick up.';
+    if (own.mood < 68) {
+      v -= (68 - own.mood) * 1.2;
+      why = `We are not sure enough of our future here. ${(Firm.weighs(S, own).find(x => x[0] < 0) || ['', 'Orders could be better'])[1]}.`;
     }
   }
-  if (jobless(S) < 8) {
+  if (own && own.hands < F.jobs * own.size * 0.85) {
+    v -= 60;
+    why = `We still have empty places: ${own.hands} of ${F.jobs * own.size} are filled. Another hall would only stand there.`;
+  } else if (jobless(S) < 8) {
     v -= 24;
     why = 'Everybody here has work already. Whom would we hire?';
   }
@@ -1791,7 +1808,7 @@ export function exportSale(S, g, n) {
     v = R(k * worldPrice(S, g));
   pay(S, 'abroad', P.by, v);
   duty(S, P.by, v);
-  S.px[g].d = Math.max(0.4, S.px[g].d - 0.004 * w - 0.012 * Math.max(0, w - 2));
+  S.px[g].d = Math.max(0.4, S.px[g].d - 0.004 * w - 0.005 * Math.max(0, w - 2));
   return k * (g === 'cloth' ? 0.4 : 1);
 }
 /** What the makers of a product can deliver in a month */
@@ -1804,7 +1821,7 @@ export const canMake = (S, g) => {
 export const makes = k => MAKES[k];
 /** Stock that is not promised to a partner */
 export const spare = (S, g) =>
-  Math.max(0, S.goods[g] - (g === 'cloth' ? 300 : sum(S.deals, d => (d.give === g ? d.amount : 0))));
+  Math.max(0, S.goods[g] - (S.own[g] || 0) - (g === 'cloth' ? 300 : sum(S.deals, d => (d.give === g ? d.amount : 0))));
 function industry(S, wages) {
   let t = 0;
   for (const g of S.groups) g.firm = 0;
@@ -1812,12 +1829,13 @@ function industry(S, wages) {
     const F = FIRMS[f.k],
       l = S.lots.find(l => l.id === f.lot),
       n = F.name.toLowerCase();
+    if (l.on) Firm.confidence(S, f); // before the week's hiring, while last week's people are still counted
     f.want = f.hands = 0;
     if (!l.on) continue;
     if (f.grow && --f.grow === 0) {
-      f.size = 2;
-      l.up = 1;
-      say(S, `The ${n} has opened its second hall.`, 'good');
+      f.size++;
+      l.up = f.size - 1;
+      say(S, `The ${n} has opened its ${['', 'second', 'third', 'fourth'][f.size - 1]} hall.`, 'good');
     }
     const g0 = MAKES[f.k],
       P = PRODUCTS[g0],
@@ -1843,6 +1861,7 @@ function industry(S, wages) {
       full,
       Math.max(Math.ceil(due / P.rate), Math.floor(full * (S.sell[g0] ? Math.min(1, x.d * edge(S, g0) * 1.05) : 1))),
     );
+    f.want = Math.max(Math.min(full, Math.ceil(due / P.rate)), Math.floor(f.want * Firm.dares(f)));
     if (S.bank.bust) f.want = Math.floor(f.want * (1 - 0.25 * (S.bank.hit || 1)));
     const use1 = F.timber ? Math.ceil(f.want * F.timber) : 0;
     if (use1 && S.goods.timber < use1 + 36) {
@@ -1871,7 +1890,9 @@ function industry(S, wages) {
     if (whole) make(S, g0, whole);
     const room = full * P.rate * 16,
       poor = S.money[f.k] < f.hands * F.wage * 2;
-    let out = S.sell[g0] ? Math.min(spare(S, g0), full * P.rate * 1.5) : Math.max(0, S.goods[g0] - room);
+    let out = S.sell[g0]
+      ? Math.min(spare(S, g0), full * P.rate * 1.5)
+      : Math.max(0, S.goods[g0] - (S.own[g0] || 0) - room);
     if (!S.sell[g0] && poor) {
       out = Math.max(out, Math.min(spare(S, g0), full * P.rate * 2));
       if (out) tell(S, 'must' + f.k, `The ${n} had to sell part of its stock to pay wages.`, 'note', null, 30);
@@ -1911,12 +1932,13 @@ function industry(S, wages) {
       say(S, `The tax break for the ${n} is over, and it plans to leave in seven months. ${place(S, f.k).why}`, 'bad');
     }
     f.low = S.money[f.k] < 200 && f.hands ? f.low + 1 : 0;
-    if (!S.ask && (f.low === 5 || (f.leaves && f.leaves - S.week === 12 && place(S, f.k).v < 0))) {
+    if (!S.ask && (f.low === 5 || (f.leaves && f.leaves - S.week === 12 && (f.sad || place(S, f.k).v < 0)))) {
       S.asks.firm = f.k;
       S.ask = { id: 'closing', w: S.week };
       S.lastAsk = S.week;
     }
-    const gone = f.leaves && S.week >= f.leaves && place(S, f.k).v < 0;
+    const stays = f.leaves && !f.sad && place(S, f.k).v >= 0,
+      gone = f.leaves && S.week >= f.leaves && !stays;
     if (f.leaves && S.week >= f.leaves && !gone) {
       f.leaves = 0;
       say(S, `The ${n} stays. The town has become a good place to work.`, 'good');
@@ -1926,15 +1948,18 @@ function industry(S, wages) {
       delete l.up;
       pay(S, f.k, 'abroad', S.money[f.k]);
       f.gone = true;
-      if (S.goods[g0]) use(S, g0, S.goods[g0]);
+      use(S, g0, S.goods[g0] - (S.own[g0] || 0));
       S.burnt[f.k] = S.week + 96;
       for (const g of S.groups) g.firm = 0;
       say(S, `The ${n} has closed its gates. ${f.hands} households lose their work.`, 'bad');
     }
   }
   // Work draws people, once the town's own grown children have found some. They come from the countryside, and they need homes, doctors and schools too.
-  if (S.week % 12 === 0 && sum(S.firms, f => f.hands) > 14 && next(S) >= S.young / 24) {
-    const g = G1(S, ['palesa', 'karel', 'jonah', 'davi'][(S.week / 12) % 4]);
+  // Many open places and free homes bring them faster.
+  const places = sum(S.firms, f => Math.max(0, f.want - f.hands)),
+    often = places > 5 && jobless(S) < 12 && roomFor(S) > 0.5 ? 3 : 12;
+  if (S.week % often === 0 && sum(S.firms, f => f.hands) > 7 && next(S) >= S.young / 24) {
+    const g = G1(S, ['palesa', 'karel', 'jonah', 'davi'][(S.week / often) % 4]);
     arrive(S, g, 1, false);
     g.out++;
     tell(
@@ -1951,12 +1976,17 @@ function industry(S, wages) {
 }
 
 // ---------- Open market ----------
-export const openPrice = (S, g, n) => R(OPEN[g].price * S.heat[g] * (1 + (OPEN[g].heat * n) / 2));
+export const openPrice = (S, g, n) => {
+  const p = OPEN[g].price * (OPEN[g].world ? S.px[g].d : 1) * S.heat[g] * (1 + (OPEN[g].heat * n) / 2);
+  return p < 20 ? R(p * 10) / 10 : R(p);
+};
+/** What open building sites still have to take from the yard */
+export const needed = (S, g) => sum(S.projects, q => PLANS[q.plan][g] - Math.floor((PLANS[q.plan][g] * q.paid) / 4));
 export const ordered = (S, g) => sum(S.orders, o => (o.g === g ? o.n : 0));
 /** What the building sites still need and neither the yard nor a ship at sea can cover. With a project, only that one counts. */
 export function shortfall(S, p) {
   const o = {};
-  for (const g in OPEN) {
+  for (const g of Firm.YARD) {
     const n =
       sum(p ? [p] : S.projects, q => PLANS[q.plan][g] - Math.floor((PLANS[q.plan][g] * q.paid) / 4)) -
       S.goods[g] -
@@ -1971,9 +2001,10 @@ export function market(S) {
   for (const o of S.orders)
     if (S.week >= o.w) {
       make(S, o.g, o.n);
+      if (o.g in Firm.STORE && S.side !== 'plan') S.own[o.g] += o.n;
       say(
         S,
-        `A ship has brought ${o.n} ${o.n === 1 && o.g === 'machines' ? 'machine' : o.g} from the open market.`,
+        `A ship has brought ${o.n} ${o.n === 1 && o.g === 'machines' ? 'machine' : GOODS[o.g]} from the open market.`,
         'good',
       );
     }
@@ -2108,17 +2139,23 @@ export function ships(S) {
     if (d.give) {
       const n = Math.min(d.amount, Math.max(0, S.goods[d.give] - (d.give === 'bricks' ? 20 : 0)));
       if (n) {
+        // The factory delivers first. What it lacks comes out of the goods the town has bought.
+        const ours = Math.max(0, n - (S.goods[d.give] - (S.own[d.give] || 0)));
         use(S, d.give, n);
+        if (ours) {
+          S.own[d.give] -= ours;
+          pay(S, 'abroad', 'state', ours * passes(S, d.who) * PRODUCTS[d.give].base * edge(S, d.give), 'Goods sold');
+        }
         pay(
           S,
           'abroad',
           PRODUCTS[d.give] ? PRODUCTS[d.give].by : 'kiln',
-          n *
+          (n - ours) *
             passes(S, d.who) *
             (d.give === 'cloth' ? 11.5 * S.world : d.give === 'bricks' ? 100 : PRODUCTS[d.give].base * edge(S, d.give)),
         );
         if (MAKES[(PRODUCTS[d.give] || {}).by])
-          duty(S, PRODUCTS[d.give].by, n * PRODUCTS[d.give].base * edge(S, d.give));
+          duty(S, PRODUCTS[d.give].by, (n - ours) * PRODUCTS[d.give].base * edge(S, d.give));
         t += n;
       }
       if (n < d.amount * 0.6) {
@@ -2420,6 +2457,8 @@ export const ASKS = {
         f.low = 0;
         f.leaves = 0;
         f.free = S.week + 96;
+        f.mood = Math.max(f.mood, 40);
+        f.sad = false;
         like(S, ['karel', 'palesa'], 2);
       },
       S => {
@@ -2430,6 +2469,8 @@ export const ASKS = {
         f.cushion = cost;
         f.low = 0;
         f.leaves = 0;
+        f.mood = Math.max(f.mood, 45);
+        f.sad = false;
         f.stake = true;
         like(S, ['yara'], -4);
         like(S, ['karel', 'palesa', 'jonah'], 3);
@@ -2826,13 +2867,36 @@ export function act(S, a, byFoe = false) {
     case 'buy': {
       const g = a.g,
         n = a.n;
-      if (!OPEN[g] || !Number.isInteger(n) || n < 1 || n > 100) return 'Unknown order.';
-      const c = openPrice(S, g, n) * n;
+      if (!OPEN[g] || !Number.isInteger(n) || n < 1 || n > Math.max(100, ...OPEN[g].sizes)) return 'Unknown order.';
+      if (OPEN[g].plan && S.side !== 'plan') return 'The shops bring in foreign cloth by themselves.';
+      if (S.side === 'plan' && g in Firm.STORE && !S.firms.some(f => MAKES[f.k] === g))
+        return `Without a factory of your own, nobody here can sell ${GOODS[g]} on.`;
+      if (S.side !== 'plan' && g in Firm.STORE && S.own[g] + ordered(S, g) + n > Firm.STORE[g])
+        return `Your warehouse holds ${Firm.STORE[g]} ${GOODS[g]} at most.`;
+      const c = R(openPrice(S, g, n) * n);
       if (c > S.money.state) return 'The town does not have that much money. A loan could help.';
       if (S.fx < c) return `This needs ${c.toLocaleString('en')} in foreign money. Sell something abroad first.`;
       pay(S, 'state', 'abroad', c, OPEN[g].label);
       S.heat[g] = Math.min(2.5, S.heat[g] * (1 + OPEN[g].heat * n));
+      if (OPEN[g].world) S.px[g].d = Math.min(1.7, S.px[g].d + (0.01 * n) / PRODUCTS[g].norm); // a buyer lifts a weak price a little
       S.orders.push({ g, n, w: S.week + SHIP });
+      return done();
+    }
+    case 'resell': {
+      const g = a.g,
+        n = a.n;
+      if (!(g in Firm.BACK) || !Number.isInteger(n) || n < 1) return 'The town cannot sell this.';
+      if (S.side === 'plan' && g in Firm.STORE) return 'State factories sell their goods themselves.';
+      if (S.quarantine) return 'The harbour is closed.';
+      if (n > Firm.mine(S, g))
+        return g in Firm.STORE ? 'The town does not own that many.' : 'Your building sites need the rest.';
+      const v = Firm.sellPrice(S, g, n) * n;
+      use(S, g, n);
+      if (g in Firm.STORE) {
+        S.own[g] -= n;
+        S.px[g].d = Math.max(0.4, S.px[g].d - (0.01 * n) / PRODUCTS[g].norm);
+      } else S.heat[g] = Math.max(0.5, S.heat[g] * (1 - Math.min(0.4, OPEN[g].heat * n)));
+      pay(S, 'abroad', 'state', v, 'Goods sold');
       return done();
     }
     case 'renew': {
@@ -2843,6 +2907,7 @@ export function act(S, a, byFoe = false) {
       use(S, 'machines', n);
       pay(S, f.k, 'state', Math.min(S.money[f.k], n * 400), 'Machines sold');
       f.born = S.week - 24;
+      if (f.mood != null) f.mood = Math.min(100, f.mood + 6);
       say(S, `The ${FIRMS[f.k].name.toLowerCase()} runs on new machines and is ahead of the others again.`, 'good');
       return done();
     }
@@ -2876,9 +2941,14 @@ export function act(S, a, byFoe = false) {
       if (own) {
         own.grow = 16;
         if (a.pull === 'free') own.free = Math.max(own.free, S.week) + 192;
-        say(S, `The ${F.name.toLowerCase()} is adding a second hall.`, 'good');
+        own.built = S.week;
+        say(S, `The ${F.name.toLowerCase()} is adding another hall.`, 'good');
       } else {
         S.firms.push({
+          mood: Firm.MOOD.start,
+          glad: 0,
+          sour: 0,
+          built: S.week + 20,
           k: a.k,
           lot,
           size: 1,

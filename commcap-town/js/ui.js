@@ -8,6 +8,7 @@ import * as K from './capital.js';
 import * as F from './people.js';
 import * as O from './politics.js';
 import * as E from './learning.js';
+import * as Firm from './firms.js';
 import { ASK, WHY, voice, feeling, portrait } from './stories.js';
 const $ = id => document.getElementById(id),
   num = v => Math.round(v).toLocaleString('en'),
@@ -487,7 +488,7 @@ const PANEL = {
                   : ['fish', 'furniture', 'engines'].includes(k)
                     ? `<small>${{ fish: 40, furniture: 20, engines: 8 }[k]} a month at the usual price of ${num(R.PRODUCTS[k].base * R.edge(S, k))}, whatever the world pays.${
                         S.likes[ui.partner].includes(k) ? ' They are glad to get it.' : ''
-                      }</small>`
+                      }${(x => (x ? ` It would make the factory ${Math.abs(x)} points ${x > 0 ? 'surer' : 'less sure'} of its future.` : ''))(planned() ? 0 : Firm.dealHelp(S, k, { fish: 40, furniture: 20, engines: 8 }[k]))}</small>`
                     : k === 'bricks'
                       ? `<small>28 a month. The hill must be able to ship them.</small>`
                       : ''
@@ -499,7 +500,7 @@ const PANEL = {
       ${
         ui.reply
           ? `<p class="reply ${ui.reply.ok ? 'yes' : 'no'}"><b>${p.name}:</b> “${esc(ui.reply.why)}”</p>${
-              !ui.reply.ok && R.OPEN[good] ? btn('toopen', '', `Buy ${good} on the open market instead`) : ''
+              !ui.reply.ok && R.OPEN[good] ? btn('toopen', good, `Buy ${good} on the market instead`) : ''
             }`
           : ''
       }${btn(
@@ -530,11 +531,11 @@ const PANEL = {
         );
       })
       .join('')}</div>
-    ${sellMarket()}${openMarket()}<h3>Your rival, ${R.RIVAL}</h3><div class="bars"><span>Life in Port Selwa</span><div><i style="width:${R.approval(S)}%;--c:#b8432f"></i></div><b>${Math.round(R.approval(S))}</b><span>Life in ${R.RIVAL}</span><div><i style="width:${S.rival.life}%;--c:#1d6e7c"></i></div><b>${Math.round(S.rival.life)}</b></div><p class="soft">When life is clearly better there, families move. It also signs the partners you leave alone.</p>
+    ${market()}<h3>Your rival, ${R.RIVAL}</h3><div class="bars"><span>Life in Port Selwa</span><div><i style="width:${R.approval(S)}%;--c:#b8432f"></i></div><b>${Math.round(R.approval(S))}</b><span>Life in ${R.RIVAL}</span><div><i style="width:${S.rival.life}%;--c:#1d6e7c"></i></div><b>${Math.round(S.rival.life)}</b></div><p class="soft">When life is clearly better there, families move. It also signs the partners you leave alone.</p>
     ${
       planned()
         ? ''
-        : `<h3>Cloth: your mill against the ships</h3>${chart()}<p class="soft">Mill jobs now ${S.mill.jobs} of ${S.mill.cap}. Foreign mills get about 6% better every year. Imports hold ${Math.round(S.mill.share * 100)}% of the market. Cloth costs ${S.price.cloth.toFixed(1)}.</p>`
+        : `<h3>Cloth: your mill against the ships</h3>${chart()}${mood(S.mill.mood, Firm.millWeighs(S))}<p class="soft">Mill jobs now ${S.mill.jobs} of ${S.mill.cap}. Foreign mills get about 6% better every year. Imports hold ${Math.round(S.mill.share * 100)}% of the market. Cloth costs ${S.price.cloth.toFixed(1)}.</p>`
     }`;
   },
   budget() {
@@ -733,7 +734,7 @@ const PANEL = {
       })
       .join(
         '',
-      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 3 of 7, with families, a campaign of 32 years, an opponent and three levels of schooling. Still to come: the press and favours (3), the world map with exchange rates (4), diplomacy and war (5), 150 years (6), and Unreal (7).</p>${btn(
+      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 3 of 7, with families, a campaign of 32 years, an opponent, three levels of schooling, and private firms with a mind of their own. Still to come: the press and favours (3), the world map with exchange rates (4), diplomacy and war (5), 150 years (6), and Unreal (7).</p>${btn(
       'new',
       '',
       ui.stop === 'new' ? 'Really start a new town?' : 'Start a new town',
@@ -916,82 +917,120 @@ const spark = h => {
     .map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`)
     .join('')}" fill="none" stroke="#1d6e7c" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
 };
-/** Everything the town makes for others: sell week by week, wait for a better price, or promise it to a partner */
-function sellMarket() {
-  const mine = Object.keys(R.PRODUCTS).filter(g => g === 'cloth' || S.firms.some(f => R.makes(f.k) === g));
-  return `<h3 id="sell">Sell on the open market</h3><p class="soft">World prices rise and fall. ${
-    planned()
-      ? 'All the money goes to the state.'
-      : `The maker gets the money, and the town takes ${S.policy.duty}% export duty.`
-  } Selling a lot at once pushes the price down.</p>${mine
-    .map(g => {
-      const P = R.PRODUCTS[g],
-        d = S.px[g].d,
-        w = R.worldPrice(S, g),
-        n = g === 'cloth' && planned() ? Math.max(0, S.goods.cloth - 60) : R.spare(S, g),
-        cl = g === 'cloth',
-        cost = S.mill.price;
-      return `<div class="job"><div class="row"><h3>${P.name}</h3><span class="soft">${n ? num(n) + ' to spare' : 'none to spare'}</span></div><p><b>${w < 20 ? w.toFixed(1) : num(w)}</b> each, ${
-        d > 1.25
-          ? '<b style="color:#3f7a2c">very high</b>'
-          : d > 1.08
-            ? 'above normal'
-            : d < 0.7
-              ? '<b style="color:#b8432f">very low</b>'
-              : d < 0.92
-                ? 'below normal'
-                : 'about normal'
-      }.${
-        cl && planned()
-          ? ' Every piece you export is missing in your own shops.'
-          : cl
-            ? ` Your mill needs ${cost.toFixed(1)} to weave one${
-                cost > w ? ', so every export is a loss for it. New looms change that' : ', so exports pay off'
-              }.`
-            : ''
-      }</p>${spark(S.px[g].h)}<div class="pick">${btn(
-        'export',
-        g + ':1',
-        cl ? 'Export 40 a week' : 'Sell every week',
-        on(S.sell[g]),
-      )}${btn('export', g + ':0', cl ? 'Do not export' : 'Keep in the warehouse', on(!S.sell[g]))}${btn(
-        'sellall',
-        g,
-        `Sell all now<br><small>${n ? num(n * w) : 0}</small>`,
-        n ? '' : 'disabled',
-      )}</div>${
-        cl
-          ? ''
-          : `<p class="soft">Dashed line: the usual price, which a trade deal pays, ${num(P.base * R.edge(S, g))} today. ${
-              S.sell[g]
-                ? ''
-                : 'People keep working while the warehouse fills. It holds about four months, if the firm can pay its wages that long.'
-            }</p>`
-      }</div>`;
-    })
-    .join('')}<p class="soft">The kiln sells its spare bricks by itself.</p>`;
+/** Confidence of a private firm, with the points it is made of */
+function mood(v, list, note) {
+  return `<div class="bars"><span>Confidence</span><div><i style="width:${Math.round(v)}%;--c:${tone(v)}"></i></div><b>${Math.round(v)}</b></div><p class="soft">It ${
+    v > Firm.MOOD.build
+      ? 'wants to grow'
+      : v > 48
+        ? 'is content'
+        : v > Firm.MOOD.warn
+          ? 'is careful with hiring'
+          : v > Firm.MOOD.shrink
+            ? 'is worried and sends people home'
+            : 'thinks of closing'
+  }.${note ? ' ' + note : ''}</p>${
+    list.length
+      ? `<div class="flow">${list
+          .slice(0, 5)
+          .map(
+            ([x, why]) =>
+              `<span>${esc(why.replace(/\.$/, ''))}</span><b class="${x < 0 ? 'minus' : ''}">${x > 0 ? '+' : '−'}${Math.abs(x)}</b>`,
+          )
+          .join('')}</div>`
+      : ''
+  }`;
 }
-const openMarket = () =>
-  `<h3 id="open">Buy on the open market</h3><p class="soft">Buy at once, without a deal. It costs more than any partner asks, and large orders drive the price up. Ships need a month.</p>${Object.entries(
-    R.OPEN,
-  )
-    .map(
-      ([g, o]) =>
-        `<div class="job"><div class="row"><h3>${g[0].toUpperCase() + g.slice(1)}</h3><span class="soft">${num(S.goods[g])} in the yard${
-          R.ordered(S, g) ? `, ${R.ordered(S, g)} at sea` : ''
-        }</span></div><div class="pick">${o.sizes
-          .map(n => {
-            const c = R.openPrice(S, g, n) * n;
+const priceWord = d =>
+  d > 1.25
+    ? '<b style="color:#3f7a2c">very high</b>'
+    : d > 1.08
+      ? 'above normal'
+      : d < 0.7
+        ? '<b style="color:#b8432f">very low</b>'
+        : d < 0.92
+          ? 'below normal'
+          : 'about normal';
+/** One market for every good. Each row says what it costs today, what there is, and what can be bought and sold. */
+function market() {
+  const makes = g => g === 'cloth' || S.firms.some(f => R.makes(f.k) === g),
+    all = ['cloth', 'fish', 'furniture', 'engines', 'timber', 'machines', 'bricks'];
+  return `<h3 id="market">The market</h3><p class="soft">Prices rise and fall. ${
+    planned()
+      ? 'Everything you sell brings foreign money, and everything you buy costs it.'
+      : `What a factory sells belongs to the factory, and the town takes ${S.policy.duty}% export duty. What the town buys belongs to the town.`
+  } Large orders move the price against you. A ship needs a month.</p>${all.map(g => row1(g, makes(g))).join('')}`;
+}
+function row1(g, made) {
+  const P = R.PRODUCTS[g],
+    o = R.OPEN[g],
+    d = P ? S.px[g].d : S.heat[g],
+    w = P ? R.worldPrice(S, g) : R.openPrice(S, g, 1),
+    cl = g === 'cloth',
+    town = !planned() && g in Firm.STORE,
+    n = !P ? 0 : cl && planned() ? Math.max(0, S.goods.cloth - 60) : R.spare(S, g),
+    own = !planned() || !P ? (g in Firm.BACK ? Firm.mine(S, g) : 0) : 0,
+    lot = own && !(g in Firm.STORE) ? Math.min(own, o.sizes[1]) : own, // a whole yard should not go with one tap
+    buys = o && (!o.plan || planned()) && !(planned() && g in Firm.STORE && !made) ? o.sizes : [],
+    sea = R.ordered(S, g),
+    stock = P
+      ? `${made ? (n ? num(n) + ' to spare' : 'none to spare') : 'not made here'}${town && (S.own[g] || sea) ? `, the town owns ${num(S.own[g])}` : ''}`
+      : `${num(S.goods[g])} in the yard`;
+  return `<div class="job" id="market-${g}"><div class="row"><h3>${P ? P.name : cap1(g)}</h3><span class="soft">${stock}${sea ? `, ${sea} at sea` : ''}</span></div><p><b>${
+    w < 20 ? w.toFixed(1) : num(w)
+  }</b> each, ${priceWord(d)}.${
+    cl && planned()
+      ? ' Every piece you export is missing in your own shops.'
+      : cl
+        ? ` Your mill needs ${S.mill.price.toFixed(1)} to weave one${S.mill.price > w ? ', so every export is a loss for it. New looms change that' : ', so exports pay off'}.`
+        : ''
+  }</p>${P ? spark(S.px[g].h) : ''}${
+    made && P
+      ? `<div class="pick">${btn('export', g + ':1', cl ? 'Export 40 a week' : 'Sell every week', on(S.sell[g]))}${btn(
+          'export',
+          g + ':0',
+          cl ? 'Do not export' : 'Keep in the warehouse',
+          on(!S.sell[g]),
+        )}${btn('sellall', g, `Sell all now<br><small>${n ? num(n * w) : 0}</small>`, n ? '' : 'disabled')}</div>${
+          cl
+            ? ''
+            : `<p class="soft">Dashed line: the usual price, which a trade deal pays, ${num(P.base * R.edge(S, g))} today.</p>`
+        }`
+      : ''
+  }${
+    buys.length || own
+      ? `<div class="pick">${buys
+          .map(k => {
+            const c = Math.round(R.openPrice(S, g, k) * k);
             return btn(
               'buy',
-              g + ':' + n,
-              `${unitOf(g, n)}<br><small>${num(c)}</small>`,
+              g + ':' + k,
+              `Buy ${g === 'machines' && k === 1 ? '1' : num(k)}<br><small>${num(c)}</small>`,
               c > S.money.state ? 'disabled' : '',
             );
           })
-          .join('')}</div></div>`,
-    )
-    .join('')}`;
+          .join('')}${
+          own
+            ? btn(
+                'resell',
+                g + ':' + lot,
+                `Sell ${town ? 'the town’s ' : ''}${num(lot)}<br><small>${num(Firm.sellPrice(S, g, lot) * lot)}</small>`,
+              )
+            : ''
+        }</div>`
+      : ''
+  }${
+    town
+      ? `<p class="soft">The town can buy these ${made ? 'to fill a trade deal its factory cannot meet, or ' : 'and hold them '}to wait for a better price.</p>`
+      : g === 'bricks'
+        ? `<p class="soft">The kiln sells its spare bricks by itself.</p>`
+        : g === 'timber' || g === 'machines'
+          ? own
+            ? '<p class="soft">Selling pays far less than buying costs. Building sites keep what they need.</p>'
+            : ''
+          : ''
+  }</div>`;
+}
 /** One tap for everything a site still lacks */
 function buyMissing(id, need) {
   const l = Object.entries(need);
@@ -1012,7 +1051,7 @@ function invite() {
     '',
     'All projects',
     'class="back"',
-  )}<div><h2>Invite a new industry</h2><p class="soft">Firms are private. You cannot order them here, but you can make the town worth it. ${R.jobless(S)} households have no work. There are two sites, and each firm can add a second hall.</p></div>${Object.entries(
+  )}<div><h2>Invite a new industry</h2><p class="soft">Firms are private. You cannot order them here, but you can make the town worth it. ${R.jobless(S)} households have no work. There are two sites, and each firm can grow to four halls. A firm that trusts its future builds by itself.</p></div>${Object.entries(
     R.FIRMS,
   )
     .map(([k, F]) => {
@@ -1035,7 +1074,7 @@ function invite() {
                 : f.free > S.week
                   ? ` No profit tax for ${Math.ceil((f.free - S.week) / 4)} more months.`
                   : ''
-            }</p>${
+            }</p>${l.on ? mood(f.mood, Firm.weighs(S, f), f.mood > Firm.MOOD.build || f.grow ? Firm.waits(S, f) || 'It will build another hall with its own money soon.' : '') : ''}${
               l.on && S.week >= f.born + 48
                 ? `<p class="${
                     R.edge(S, R.makes(k)) < 0.85 ? 'hold' : 'soft'
@@ -1067,7 +1106,7 @@ function invite() {
                 btn(
                   'invite',
                   k + ':' + p,
-                  `<b>${f ? 'Second hall: ' + t[0].toLowerCase() + t.slice(1) : t}</b>${
+                  `<b>${f ? 'Another hall: ' + t[0].toLowerCase() + t.slice(1) : t}</b>${
                     p === 'free' ? '<small>A firm that came only for this may leave when it ends.</small>' : ''
                   }`,
                 ),
@@ -1178,7 +1217,7 @@ function schools() {
       L.away.reduce((t, x) => t + x, 0) >= 1
         ? plural(Math.round(L.away.reduce((t, x) => t + x, 0)), 'student is', 'students are')
         : 'nobody is'
-    } abroad. Graduates improve the machines${planned() ? ' and make better managers' : ', attract firms and open workshops'}.`,
+    } abroad. Graduates improve the machines${planned() ? ' and make better managers' : ', give firms confidence and open workshops'}.${!planned() && L.shops ? ` They run ${L.shops === 1 ? 'one workshop' : L.shops + ' workshops'} so far: ${E.SHOPS.slice(0, L.shops).join(', ')}.` : ''}${!planned() && L.shops < E.SHOPS.length && L.adults.high > E.SHOP.from ? ` ${E.trained(S) - 0.7 * E.wanted(S) < (L.shops + 1) * 6 ? 'More workshops need more trained people.' : 'More workshops need more graduates.'}` : ''}`,
     10,
   )}<p class="soft">People with little schooling are easier to win with promises, for you and for ${O.foe(S).name}.</p>`;
 }
@@ -1706,7 +1745,7 @@ const GO = {
   },
   tosell: () => {
     open({ tab: 'trade', partner: null, who: null });
-    $('sell')?.scrollIntoView({ block: 'start' });
+    $('market')?.scrollIntoView({ block: 'start' });
   },
   export: v => {
     const [g, x] = v.split(':');
@@ -1719,9 +1758,15 @@ const GO = {
     news();
     draw(true);
   },
-  toopen: () => {
+  toopen: v => {
     open({ tab: 'trade', partner: null, who: null });
-    $('open')?.scrollIntoView({ block: 'start' });
+    $('market-' + (v || 'timber'))?.scrollIntoView({ block: 'start' });
+  },
+  resell: v => {
+    const [g, n] = v.split(':'),
+      e = R.act(S, { t: 'resell', g, n: +n });
+    toast(e || 'Sold.', e ? 'bad' : 'good');
+    draw(true);
   },
   buy: v => {
     const [g, n] = v.split(':'),
