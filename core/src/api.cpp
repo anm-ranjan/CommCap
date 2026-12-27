@@ -10,6 +10,7 @@
 #include "politics.hpp"
 #include "govern.hpp"
 #include "prices.hpp"
+#include "places.hpp"
 #include "remedies.hpp"
 #include "wants.hpp"
 #include "week.hpp"
@@ -59,7 +60,11 @@ static Json run(const Json &request) {
     } else if (fn == "do") { if (const auto no = act(s, c.at("a"), c.at("foe").flag)) r = *no; }
     else if (fn == "step") step(s);
     else if (fn == "split") split(s);
-    else if (fn == "mismatches") r = Json::list(mismatches(s));
+    else if (fn == "ways") { // the way to work of every household, and the plain way between two lots
+      r = Json::array();
+      if (const Json *a = c.find("from")) { const Way w = wayBetween(*s.map, a->integer(), c.at("to").integer()); r.items = {w.steps, w.main, w.water, minutes(s, a->integer(), c.at("to").integer())}; }
+      else for (const auto &h : s.houses->list) { const auto m = commute(s, h); r.items.push_back(m ? Json(*m) : Json()); }
+    } else if (fn == "mismatches") r = Json::list(mismatches(s));
     else if (fn == "govern") govern(s);
     else if (fn == "remedies") {
       r = Json::array();

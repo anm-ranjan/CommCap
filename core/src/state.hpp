@@ -6,6 +6,7 @@
 #include "households.hpp"
 #include "json.hpp"
 #include "num.hpp"
+#include "roads.hpp"
 #include <array>
 #include <optional>
 
@@ -134,6 +135,7 @@ struct State {
   std::vector<std::string> castRetired;
   std::vector<News> news;
   std::optional<Households> houses;  // missing until the groups have been split
+  std::optional<Map> map;            // the streets. Without them nobody has an address.
 
   bool plan() const { return side == "plan"; }
   Group &group(const std::string &id) { for (auto &g : groups) if (g.id == id) return g; throw std::runtime_error("unknown group: " + id); }

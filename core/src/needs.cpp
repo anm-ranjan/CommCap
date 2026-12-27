@@ -131,8 +131,8 @@ double income(const State &s, const Group &g) {
   return p.is("pension") ? 29 * (0.4 + (0.6 * s.facts.rule("pension")) / 100) : p.owner() ? 90 : s.facts.wage.at(p.work);
 }
 
-std::vector<std::pair<std::string, double>> hands(State &s) {
-  auto &shift = s.facts.shift;
+std::vector<std::pair<std::string, double>> hands(State &s) { return hands(s, s.facts.shift); }
+std::vector<std::pair<std::string, double>> hands(const State &s, std::vector<std::pair<std::string, double>> &shift) {
   auto h = shift;
   for (size_t i = 0; i < h.size(); i++) {
     h[i].second = 0;

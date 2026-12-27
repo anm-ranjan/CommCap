@@ -1,6 +1,6 @@
 # Households and goods as data
 
-The design for stage 4, approved by Tommie on 27 December 2026. Nothing here is built yet. Numbers marked "today" come from the game. All others are first guesses.
+The design for stage 4, approved by Tommie on 27 December 2026. Steps 1 to 3 of the order of work are built in C++, and step 4 is next. Numbers marked "today" come from the game. All others are first guesses.
 
 ## What changes for the player
 
@@ -71,9 +71,9 @@ This only holds if totals for the whole town are counted once a week. Today ever
 
 ## Order of work
 
-1. Move the rest of what stays to C++: politics and the opponent, the bank, prices, decisions.
-2. Split the groups into households. Test: all totals match the groups they came from.
-3. Give each household a home, a job and a way to work.
+1. Move the rest of what stays to C++: politics and the opponent, the bank, prices, decisions. **Done.**
+2. Split the groups into households. Test: all totals match the groups they came from. **Done.**
+3. Give each household a home, a job and a way to work. **Done.**
 4. Calculate needs for each household, and let the vote follow.
 5. Move goods and firms into tables, with stocks in real places.
 6. Connect the screens. **This is the next version you can play.**
@@ -83,3 +83,4 @@ This only holds if totals for the whole town are counted once a week. Today ever
 1. **C++ at once,** with no trial in JavaScript. The next playable version comes after step 6.
 2. **One job for each household.**
 3. **A family can lose its home** on the capitalist side when it cannot pay the rent, after a warning the player can see. On the communist side it waits on the list instead.
+4. **All daily ways count,** not only the way to work: also the ways to the clinic, the school and the park. Measured in 12 towns, the way to work alone takes only 2.5 to 3 minutes once the bridge stands, so the tram would be worth almost nothing.

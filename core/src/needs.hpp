@@ -29,6 +29,7 @@ void measure(State &);
 double gini(const State &);
 /** People at each state firm, with everybody you have moved. Tidies up shifts that no longer add up. */
 std::vector<std::pair<std::string, double>> hands(State &);
+std::vector<std::pair<std::string, double>> hands(const State &, std::vector<std::pair<std::string, double>> &shift);
 double income(const State &, const Group &);
 /** Savings there is nothing to buy with, 0 to 1 */
 double idleCash(const State &);

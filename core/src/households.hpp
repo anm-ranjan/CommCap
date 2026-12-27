@@ -22,6 +22,10 @@ struct Household {
   double savings = 0;    // whole crowns
   bool speaks = false;   // one of the twelve characters lives here. This household never leaves.
   std::vector<int> kids; // their ages
+  int home = -1;         // the lot it lives on. -1: none, or an emergency home
+  std::string camp;      // the district of its emergency home
+  std::string work;      // the firm or trade it works in now. Empty: none
+  int at = -1;           // the lot where it works. -1: no fixed place
 };
 struct Households {
   int32_t rng = 0;       // their own dice, so that the rest of the game stays the same

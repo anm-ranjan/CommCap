@@ -1,4 +1,5 @@
 #include "households.hpp"
+#include "places.hpp"
 #include "profile.hpp"
 #include "state.hpp"
 #include <algorithm>
@@ -75,6 +76,18 @@ void children(State &s, const Group &g, const Members &list) {
     }
   }
 }
+/** Of those who look for work, the one with the shortest way to a factory */
+Household *nearest(const State &s, const Members &free, Household *any) {
+  if (!s.map) return any;
+  double least = 0;
+  Household *best = nullptr;
+  for (Household *h : free) {
+    const int home = homeLot(s, *h);
+    if (home < 0) continue;
+    for (const auto &f : s.firms) if (s.lot(f.lot)->on) if (const double x = minutes(s, home, f.lot); !best || x < least) best = h, least = x;
+  }
+  return best ? best : any;
+}
 void jobs(State &s, const Group &g, const Members &list) {
   auto more = work(g);
   for (const auto *h : list) more[static_cast<int>(h->job)]--;
@@ -84,6 +97,7 @@ void jobs(State &s, const Group &g, const Members &list) {
       for (auto *h : list) if (more[static_cast<int>(h->job)] < 0) free.push_back(h);
       if (free.empty()) break;
       Household *h = free[pick(s, free.size())];
+      if (to == static_cast<int>(Job::Factory)) h = nearest(s, free, h);
       more[static_cast<int>(h->job)]++;
       h->job = static_cast<Job>(to);
       more[to]--;
@@ -157,6 +171,7 @@ void follow(State &s) {
     purses(s, g, list);
   }
   schools(s);
+  findPlaces(s);
 }
 void olderKids(State &s) {
   if (!s.houses) return;
@@ -166,7 +181,7 @@ void olderKids(State &s) {
   }
 }
 std::vector<std::string> mismatches(const State &s) {
-  std::vector<std::string> out;
+  std::vector<std::string> out = misplaced(s);
   if (!s.houses) return out;
   const auto same = [&](const std::string &what, double have, double want) { if (have != want) out.push_back(what + ": " + whole(have) + " instead of " + whole(want)); };
   int basic = 0, trade = 0, degree = 0;
@@ -202,7 +217,7 @@ Households Households::read(const Json &j) {
   for (const auto &h : j.at("list").items) {
     const auto job = std::find(JOB_NAMES.begin(), JOB_NAMES.end(), h.at("job").text());
     if (job == JOB_NAMES.end()) throw std::runtime_error("unknown job: " + h.at("job").text());
-    x.list.push_back({h.at("id").integer(), h.at("group").text(), static_cast<Job>(job - JOB_NAMES.begin()), h.at("school").integer(), h.at("savings").number(), h.truth("speaks"), h.at("kids").integers()});
+    x.list.push_back({h.at("id").integer(), h.at("group").text(), static_cast<Job>(job - JOB_NAMES.begin()), h.at("school").integer(), h.at("savings").number(), h.truth("speaks"), h.at("kids").integers(), h.find("home") ? h.at("home").integer() : -1, h.word("camp"), h.word("work"), h.find("at") ? h.at("at").integer() : -1});
   }
   return x;
 }
@@ -213,6 +228,10 @@ Json Households::write() const {
     x["id"] = h.id, x["group"] = h.group, x["job"] = JOB_NAMES[static_cast<int>(h.job)], x["school"] = h.school, x["savings"] = h.savings;
     if (h.speaks) x["speaks"] = true;
     x["kids"] = Json::list(h.kids);
+    if (h.home >= 0) x["home"] = h.home;
+    if (!h.camp.empty()) x["camp"] = h.camp;
+    if (!h.work.empty()) x["work"] = h.work;
+    if (h.at >= 0) x["at"] = h.at;
     rows.items.push_back(std::move(x));
   }
   j["rng"] = static_cast<int>(rng), j["last"] = last, j["list"] = std::move(rows);

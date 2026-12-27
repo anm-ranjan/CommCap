@@ -126,6 +126,7 @@ State State::read(Json j) {
     s.wave = Wave{w.at("k").text(), w.at("n").integer(), w.at("left").integer(), w.at("came").integer(), w.at("at").integer(), {}, w.truth("asked")};
     if (!w.word("gate").empty()) s.wave->gate = w.word("gate");
   }
+  if (const Json *m = j.find("map")) s.map = Map::read(*m);
   if (const Json *h = j.find("households")) s.houses = Households::read(*h);
   s.rest = std::move(j);
   return s;

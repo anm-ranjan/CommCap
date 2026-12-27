@@ -211,3 +211,18 @@ export function makeTown(seed, log) {
   for (let i = 0; i < 400; i++) { const t = attempt((seed + i * 7919) | 0); if (typeof t !== 'string') return { ...t, start: seed, draws: i + 1 }; log?.(t); }
   throw new Error('No valid town found for ' + seed);
 }
+/** The streets for the rules in C++, which know no coordinates: whole steps of half a unit, about three metres.
+ * roads: [road it leaves, at which step, length]. lots: [road, step]. river: the steps of road 1 on both banks. */
+export function roadMap(town) {
+  const { roads, lots, link } = town;
+  return {
+    roads: roads.map(r => {
+      if (!r.id) return [0, 0, r.pts.length - 1];
+      const from = roads[r.parent].pts.map(p => Math.abs(p[0] - r.pts[0][0]) + Math.abs(p[1] - r.pts[0][1])), least = Math.min(...from);
+      if (least > 0.05) throw new Error(`Street ${r.id} does not begin on another road`);
+      return [r.parent, from.indexOf(least), r.pts.length - 1];
+    }),
+    lots: lots.map(b => [b.road, b.at]),
+    river: [link.from, link.to],
+  };
+}

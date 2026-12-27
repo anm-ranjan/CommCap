@@ -10,6 +10,8 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/needs.*`, `src/wants.*` | What people lack and why, on both sides, and their wishes for a better life |
 | `src/politics.*`, `src/foe.*` | The opponent's campaign, promises, debates, votes, and your work in opposition. |
 | `src/households.*` | Single households. For now they follow the twelve groups, and all totals stay the same |
+| `src/roads.*` | The streets as whole steps, and the minutes between two lots on foot, by ferry or by tram |
+| `src/places.*` | Where each household lives and works. People look for a free home near their work |
 | `src/remedies.*` | What the player can do about each need. Each remedy is tried on a copy of the town, and the gain is measured |
 | `src/govern.*` | The opponent in office: the first orders, and two remedies a month |
 | `src/economy.*`, `src/ledger.*` | Money, goods, credit and prices as the state remembers them, and the only functions that move money and goods |
@@ -25,7 +27,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/profile.*` | What each kind of household is like, as a table |
 | `src/json.hpp`, `src/num.hpp` | JSON, rounding and random numbers |
 | `tests/compare.mjs` | Gives the same states to both versions and compares every field |
-| `tests/households.mjs` | Splits the groups into households, plays whole campaigns, and compares all totals every week |
+| `tests/households.mjs` | Splits the groups into households, plays whole campaigns, and compares all totals, homes, places of work and ways |
 | `tests/speed.mjs` | How long the needs take in C++ and in JavaScript |
 
 ## Commands
