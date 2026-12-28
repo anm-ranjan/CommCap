@@ -2,7 +2,7 @@
 // The reasons on the screen are the parts of the sum below, never written separately.
 import * as R from './rules.js';
 import * as E from './learning.js';
-import { gridShare } from './electric.js';
+import { workShare } from './electric.js';
 
 const { round } = Math,
   clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -54,7 +54,7 @@ export function weighs(S, f) {
   for (const [x, why] of R.place(S, f.k).bad) add(-x * 0.45, why);
   if (S.roads >= 75) add(3, 'Good roads');
   if (S.tram) add(4, 'The tram brings its people to work');
-  add(9 * gridShare(S), 'Electric power runs its machines');
+  add(9 * workShare(S), 'Electric power runs its machines');
   add(E.ideas(S) * 130, 'Graduates improve its products');
   add((E.skillFit(S) - 1) * 14, 'Too few people here have a trade');
   const cash = S.money[f.k],
@@ -83,7 +83,7 @@ export function millWeighs(S) {
   add(c * 9, c > 1 ? 'Partners have ordered cloth' : 'A partner has ordered cloth');
   add((E.skillFit(S) - 1) * 14, 'Too few people here can look after the looms');
   if (M.level) {
-    const grid = gridShare(S);
+    const grid = workShare(S);
     add(7 * grid, 'Electric power runs its looms');
     add(-6 * (1 - grid), 'Its looms get too little electric power');
   }
@@ -182,7 +182,7 @@ export function millConfidence(S) {
 // ---------- One market for every good ----------
 /** Goods the town can buy and sell on its own account */
 export const YARD = ['timber', 'machines', 'bricks'];
-export const BACK = { timber: 0.4, machines: 0.4, fish: 0.9, furniture: 0.9, engines: 0.9, appliances: 0.9 }; // what a seller in a hurry gets, as part of the price
+export const BACK = { timber: 0.4, machines: 0.4, coal: 0.4, fish: 0.9, furniture: 0.9, engines: 0.9, appliances: 0.9 }; // what a seller in a hurry gets, as part of the price
 /** What the town may sell: goods nobody waits for */
 export function mine(S, g) {
   if (g in STORE) return S.own[g];

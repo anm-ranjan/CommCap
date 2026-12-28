@@ -1,4 +1,5 @@
 #include "remedies.hpp"
+#include "electric.hpp"
 #include "bank.hpp"
 #include "decisions.hpp"
 #include "learning.hpp"
@@ -245,7 +246,7 @@ void Search::market(const std::string &why) {
     for (const auto &h : t.groups) if (h.id != "yara") t.eco.money.at(h.id) += jsRound((y * 0.6 * h.n) / all);
   });
   else if (why == "wealthtax") add("wealthless", "Lower the tax on fortunes", {"budget", "wealth"}, rule("wealth", 0));
-  else if (why == "smoke" || why == "smell") add("clean", "Fund tall chimneys and drains", {"build", "clean"}, preview("clean"));
+  else if (why == "smoke" || why == "coalsmoke" || why == "smell") add("clean", "Fund tall chimneys and drains", {"build", "clean"}, preview("clean"));
   else if (why == "roads" || why == "roadshut" || why == "bridgeshut") roads(why);
   else if (why == "nohall") add("hall", "Fund a second festival hall", {"build", "hall"}, preview("hall"));
   else if (why == "nopark") add("park", here("Fund a park"), {"build", "park", d}, preview("park", d));
@@ -318,7 +319,7 @@ void Search::planned(const std::string &why) {
   }, true);
   else if (why == "nohall") add("hall", "Order a larger festival hall", {"build", "hall"}, preview("hall"));
   else if (why == "nopark") add("park", here("Order a park"), {"build", "park", d}, preview("park", d));
-  else if (why == "smoke" || why == "smell") add("clean", "Order tall chimneys and drains", {"build", "clean"}, preview("clean"));
+  else if (why == "smoke" || why == "coalsmoke" || why == "smell") add("clean", "Order tall chimneys and drains", {"build", "clean"}, preview("clean"));
 }
 /** Wishes for a better life */
 void Search::wish(const Reason &x) {
@@ -327,6 +328,17 @@ void Search::wish(const Reason &x) {
   const auto rule = [&](const char *key) { return f.rule(key); };
   // Settings are tried without their effect on wages, as in the JavaScript rules
   const auto put = [&](const char *id, const char *text, const char *key, double v, Slow slow) { set(id, text, key, v, slow, [key, v](State &t) { t.facts.policy[key] = v; }); };
+  const auto lightsFirst = [&] { if (rule("first") != 1) put("first", "Give homes their power first, and factories the rest", "first", 1, {}); };
+  if (why == "nocoal") {
+    const double n = std::max(20.0, std::min(200.0, std::ceil(coalNeed(s) * 4)));
+    add("coalbuy", "Buy coal on the open market", {"trade", "sell"}, [n](State &t) { t.eco.goods["coal"] += n; }, "A ship needs a month");
+    lightsFirst();
+    if (rule("coal") < 12) put("coal", "Keep a larger store of coal", "coal", std::min(12.0, rule("coal") + 3), true);
+    const auto from = sellers(s, "coal");
+    if (!dealFor(s, "coal") && !from.empty()) add("coaldeal", "Buy coal from " + partnerName(from[0]) + ", for less than on the market", {"trade", from[0]}, {}, true);
+    return;
+  }
+  if (why == "nopower" && f.power != 0) lightsFirst();
   if (why == "nopower") return add("power", build() + (f.power != 0 ? "a larger" : "a") + " power station", {"build", "power"}, preview("power"), "Every home can use it from the first day");
   if (why == "nostreets") {
     if (!f.paved) add("streets", build() + "paved streets", {"build", "streets"}, preview("streets"), "Cars and carts stop sinking into the mud");
@@ -415,7 +427,12 @@ void Search::shared(int need, const Reason &x) {
   else if (why == "nohome" || why == "evicted") {
     add("camp", here("Put up emergency homes"), {"build", "camp", d}, preview("camp", d), "Ready in weeks, and gone in two years");
     if (why == "nohome") add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
-    else if (f.rule("dole") < 80) add("dole", "Raise jobless pay", {"budget", "dole"}, rule("dole", 80), true);
+    else { // so that the rent can be paid once a landlord takes them again
+      if (p.is("pension") && f.rule("pension") < 150) add("pension", "Raise the pensions", {"budget", "pension"}, rule("pension", std::min(150.0, f.rule("pension") + 30)), true);
+      if (!p.is("pension") && f.rule("dole") < 80) add("dole", "Raise jobless pay", {"budget", "dole"}, rule("dole", 80), true);
+      if (f.rule("bread") < 50) add("bread", "Pay part of everyone’s bread", {"budget", "bread"}, rule("bread", std::min(50.0, f.rule("bread") + 20)), true);
+      add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
+    }
   } else if (why == "arrears") {
     if (f.rule("dole") < 80) add("dole", "Raise jobless pay", {"budget", "dole"}, rule("dole", 80));
     if (f.rule("bread") < 50) add("bread", "Pay part of everyone’s bread", {"budget", "bread"}, rule("bread", std::min(50.0, f.rule("bread") + 20)));

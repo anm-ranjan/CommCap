@@ -10,8 +10,8 @@ namespace {
 struct Partner { const char *id, *name, *feels; std::vector<std::pair<std::string, double>> can; };
 const Partner PARTNERS[] = {
     {"maluwa", "Maluwa", "tariff", {{"timber", 62}, {"food", 7.6}, {"tea", 16}, {"bricks", 104}}},
-    {"norrhaven", "Norrhaven", "tarGoods", {{"timber", 84}, {"machines", 700}, {"bricks", 98}}},
-    {"haelin", "Haelin", "tarGoods", {{"machines", 620}, {"timber", 92}, {"bricks", 110}}},
+    {"norrhaven", "Norrhaven", "tarGoods", {{"timber", 84}, {"coal", 2.2}, {"machines", 700}, {"bricks", 98}}},
+    {"haelin", "Haelin", "tarGoods", {{"machines", 620}, {"timber", 92}, {"coal", 2}, {"bricks", 110}}},
     {"umbeya", "Umbeya", "tarFood", {{"food", 7}, {"tea", 14}, {"timber", 78}, {"machines", 760}}},
 };
 /** The row of a good the world buys here */
@@ -120,7 +120,7 @@ void market(State &s) {
     if (s.week < o.w) continue;
     make(s, o.g, o.n);
     if (goodOf(o.g).store != 0 && !s.plan()) e.own.at(o.g) += o.n; // the town's own goods never mix with the factory's
-    say(s, "A ship has brought " + std::to_string(o.n) + " " + (o.n == 1 && o.g == "machines" ? "machine" : goodName(o.g)) + " from the open market.", "good");
+    if (o.g != "coal") say(s, "A ship has brought " + std::to_string(o.n) + " " + (o.n == 1 && o.g == "machines" ? "machine" : goodName(o.g)) + " from the open market.", "good");
   }
   e.orders.erase(std::remove_if(e.orders.begin(), e.orders.end(), [&](const Order &o) { return s.week >= o.w; }), e.orders.end());
 }

@@ -1,7 +1,7 @@
 // Who walks where, worked out from the real numbers. This file reads the state and never changes it.
 // It knows no graphics, so Node can test it: tools/life.mjs. view.js draws what it says.
 import { ROAD, SIZE, heightAt } from './town.js';
-import { linked, person } from './rules.js';
+import { linked, person, siteOf } from './rules.js';
 import { hands } from './planned.js';
 import { SCHOOL, kidsOf } from './people.js';
 import { places } from './learning.js';
@@ -98,7 +98,7 @@ export function shares(parts, total) {
   return Object.fromEntries(list.map(x => [x.k, x.n]));
 }
 
-const CARGO = { food: 100, tea: 100, cloth: 200, timber: 6, bricks: 9, machines: 2, fish: 13, furniture: 6, engines: 3, appliances: 10 }; // what one cart holds, as in core/src/goods.cpp
+const CARGO = { food: 100, tea: 100, coal: 30, cloth: 200, timber: 6, bricks: 9, machines: 2, fish: 13, furniture: 6, engines: 3, appliances: 10 }; // what one cart holds, as in core/src/goods.cpp
 /** Carts on the road, as in core/src/stores.cpp */
 const wagons = S => (S.side === 'plan' ? Math.max(3, hands({ groups: S.groups, shift: { ...S.shift } }).port / 3) : S.stores.carts) * (S.strike?.at === 'port' ? 0.5 : 1);
 /** What the firms send out in a week, and where it goes: [name, good, from, to, carts]. from and to: a building, or its kind */
@@ -265,7 +265,7 @@ export function makeLife(town) {
         return here.length ? here : all;
       };
     const sites = [
-      ...S.projects.map(p => ({ lot: typeof p.lot === 'number' ? town.lots[p.lot] : p.plan === 'looms' ? of(['mill'])[0]?.b : p.plan === 'clean' ? of(['kiln'])[0]?.b : p.plan === 'ward' ? of(['hall'])[0]?.b : null, act: p.wait ? 'idle' : 'build' })),
+      ...S.projects.map(p => ({ lot: siteOf(S, p) != null ? town.lots[siteOf(S, p)] : p.plan === 'looms' ? of(['mill'])[0]?.b : p.plan === 'clean' ? of(['kiln'])[0]?.b : p.plan === 'ward' ? of(['hall'])[0]?.b : null, act: p.wait ? 'idle' : 'build' })),
       ...S.lots.filter(l => l.rise).map(l => ({ lot: town.lots[l.id], act: 'build' })),
     ];
     const cottages = of(['cottage']);

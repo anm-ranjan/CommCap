@@ -6,9 +6,9 @@ import { standing } from './wants.js';
 const { round } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, pick = (S, a) => a[Math.floor(next(S) * a.length)];
 /** What each partner can make, in the order it learns to. price: for one unit, before the mood of the day. */
 export const CAN = {
-  maluwa: { timber: 62, food: 7.6, tea: 16, bricks: 104 }, norrhaven: { timber: 84, machines: 700, bricks: 98 }, haelin: { machines: 620, timber: 92, bricks: 110 }, umbeya: { food: 7, tea: 14, timber: 78, machines: 760 },
+  maluwa: { timber: 62, food: 7.6, tea: 16, bricks: 104 }, norrhaven: { timber: 84, coal: 2.2, machines: 700, bricks: 98 }, haelin: { machines: 620, timber: 92, coal: 2, bricks: 110 }, umbeya: { food: 7, tea: 14, timber: 78, machines: 760 },
 };
-export const SIZES = { timber: [6, 12, 20], machines: [1, 2, 3], food: [120, 240, 400], bricks: [15, 30, 50], tea: [60, 120, 240] };
+export const SIZES = { timber: [6, 12, 20], machines: [1, 2, 3], food: [120, 240, 400], bricks: [15, 30, 50], tea: [60, 120, 240], coal: [60, 120, 240] };
 /** Which of your tariffs each partner feels */
 export const FEELS = { maluwa: 'tariff', norrhaven: 'tarGoods', haelin: 'tarGoods', umbeya: 'tarFood' };
 export const TARIFFS = { tariff: 'foreign cloth', tarFood: 'foreign grain', tarGoods: 'foreign factory goods' };
@@ -19,11 +19,13 @@ export const offerText = (who, offer) => offer.startsWith('access') ? `Lower the
 export const sellers = (S, good) => Object.keys(S.sells).filter(k => S.sells[k].includes(good));
 
 export function setupTrade(S) {
-  S.sells ??= { maluwa: ['timber'], norrhaven: ['timber'], haelin: ['machines'], umbeya: ['food', 'tea'] }; S.likes ??= { maluwa: ['fish'], norrhaven: ['engines'], haelin: ['furniture'], umbeya: ['engines', 'fish'] };
+  S.sells ??= { maluwa: ['timber'], norrhaven: ['timber', 'coal'], haelin: ['machines'], umbeya: ['food', 'tea'] }; S.likes ??= { maluwa: ['fish'], norrhaven: ['engines'], haelin: ['furniture'], umbeya: ['engines', 'fish'] };
+  if (!sellers(S, 'coal').length) S.sells.norrhaven.push('coal'); // older games know no coal
+  S.policy.coal ??= 6; S.policy.first ??= 0; S.pits ??= 0; // weeks of coal to keep, who gets power first, and weeks of a miners' strike
   S.walls ??= { maluwa: 0, norrhaven: 0, haelin: 0, umbeya: 0 }; S.policy.tarFood ??= 10; S.policy.tarGoods ??= 20; S.home ??= { fish: 0, furniture: 0, engines: 0, own: 0, foreign: 0 }; S.start ??= 'river';
 }
 
-const NOTE = { timber: 'timber', machines: 'machines', food: 'grain', bricks: 'bricks', tea: 'tea' };
+const NOTE = { timber: 'timber', machines: 'machines', food: 'grain', bricks: 'bricks', tea: 'tea', coal: 'coal' };
 /** Once a year or so somebody learns a new trade, runs out of the old one, or wants something else from you */
 export function develop(S) {
   if (S.week % 12 === 0) for (const k in S.walls) {

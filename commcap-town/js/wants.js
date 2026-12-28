@@ -11,7 +11,7 @@ const { round } = Math,
   sum = (a, f) => a.reduce((t, x) => t + f(x), 0),
   ramp = (x, a, b) => clamp((x - a) / (b - a), 0, 1);
 /** from, to: the standard of living at which the first and the last households want it. w: how much it matters. cost: a week. */
-import { gridShare } from './electric.js';
+import { gridShare, coalShort, coalNeed, coalWeek } from './electric.js';
 export const LADDER = {
   tea: { name: 'Tea and coffee', from: 0.64, to: 0.8, w: 0.35 },
   appliances: { name: 'Household machines', from: 0.76, to: 1, w: 0.4, cost: 2.6 },
@@ -132,7 +132,7 @@ export function wantNeeds(S, g, L) {
     const q = s[k],
       lack = 1 - q.has;
     if (lack <= 0) continue;
-    const why = q.works <= q.pays && q.works <= q.got ? { appliances: 'nopower', cars: 'nostreets' }[k] : q.got < q.pays ? (k === 'tea' ? 'notea' : 'nowares') : k === 'tea' ? 'deartea' : 'dearwares';
+    const why = q.works <= q.pays && q.works <= q.got ? { appliances: coalShort(S, wanting(S).appliances) ? 'nocoal' : 'nopower', cars: 'nostreets' }[k] : q.got < q.pays ? (k === 'tea' ? 'notea' : 'nowares') : k === 'tea' ? 'deartea' : 'dearwares';
     L('more', why, miss(k, lack), { k, plan, want: round(q.want * 100), has: round(q.has * 100), power: S.power, tar: S.policy.tarGoods });
   }
 }
@@ -158,11 +158,11 @@ export function wantsWeek(S) {
   S.life.have = have;
   S.life.all = all;
   let t = 0;
-  // Electric power: coal from abroad, and a small fee from every household that uses it
+  // Electric power: a small fee from every household that uses it, and the coal it takes
   if (S.power) {
-    R.pay(S, 'state', 'abroad', S.power * 90, 'Coal for electric power');
     for (const [g, s] of list) R.pay(S, g.id, 'state', Math.min(S.money[g.id], g.n * s.appliances.want * s.appliances.has * 0.4), 'Electric power sold');
   }
+  coalWeek(S);
   if (plan) return wares(S, all, list);
   // Tea: what a deal has brought first, and the shops order the rest themselves
   const chests = round(have.tea * CHEST),
@@ -212,6 +212,16 @@ export function wantRemedies(S, g, x, add, plus) {
     P = S.policy,
     k = x.v.k,
     set = (id, text, key, v, slow) => P[key] !== v && add(id, text, ['budget', key], T => { T.policy[key] = v; }, slow);
+  const lightsFirst = () => { if (P.first !== 1) set('first', 'Give homes their power first, and factories the rest', 'first', 1); };
+  if (x.why === 'nocoal') {
+    const n = Math.max(20, Math.min(200, Math.ceil(coalNeed(S) * 4))), from = R.sellers(S, 'coal');
+    add('coalbuy', 'Buy coal on the open market', ['trade', 'sell'], T => { T.goods.coal += n; }, 'A ship needs a month');
+    lightsFirst();
+    if (P.coal < 12) set('coal', 'Keep a larger store of coal', 'coal', Math.min(12, P.coal + 3), true);
+    if (!S.deals.some(d => d.good === 'coal') && from.length) add('coaldeal', `Buy coal from ${R.PARTNERS[from[0]].name}, for less than on the market`, ['trade', from[0]], null, true);
+    return;
+  }
+  if (x.why === 'nopower' && S.power) lightsFirst();
   if (x.why === 'nopower') return add('power', `${plan ? 'Order' : 'Fund'} ${S.power ? 'a larger' : 'a'} power station`, ['build', 'power'], plus('power'), 'Every home can use it from the first day');
   if (x.why === 'nostreets') {
     if (!S.paved) add('streets', `${plan ? 'Order' : 'Fund'} paved streets`, ['build', 'streets'], plus('streets'), 'Cars and carts stop sinking into the mud');

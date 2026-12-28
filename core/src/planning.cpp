@@ -285,7 +285,7 @@ void drain(State &s) {
 
 No setting(State &s, const Json &a) {
   struct Limit { const char *k; double from, to; };
-  static const Limit LIMITS[] = {{"wage", 20, 50}, {"spread", 0, 60}, {"foodPrice", 3, 16}, {"clothPrice", 3, 20}, {"rentPrice", 1, 10}, {"grain", 0, 300}, {"perks", 0, 100}, {"treats", 0, 100}, {"wares", 0, 100}, {"home", 0, 100}, {"upkeep", 0, 130}, {"pension", 50, 150}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}};
+  static const Limit LIMITS[] = {{"wage", 20, 50}, {"spread", 0, 60}, {"foodPrice", 3, 16}, {"clothPrice", 3, 20}, {"rentPrice", 1, 10}, {"grain", 0, 300}, {"perks", 0, 100}, {"treats", 0, 100}, {"wares", 0, 100}, {"home", 0, 100}, {"upkeep", 0, 130}, {"pension", 50, 150}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"coal", 0, 12}, {"first", 0, 2}};
   const std::string k = a.word("k");
   const auto x = a.whole("v");
   const auto l = std::find_if(std::begin(LIMITS), std::end(LIMITS), [&](const Limit &y) { return k == y.k; });

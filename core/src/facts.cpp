@@ -48,7 +48,7 @@ Facts Facts::read(const Json &j) {
   f.tram = yes(j, "tram");
   f.clean = yes(j, "clean");
   f.paved = yes(j, "paved");
-  for (const auto &[k, x] : {std::pair{"quarantine", &f.quarantine}, {"dump", &f.dump}, {"drought", &f.drought}, {"water", &f.water}, {"raid", &f.raid}}) *x = num(j, k);
+  for (const auto &[k, x] : {std::pair{"quarantine", &f.quarantine}, {"dump", &f.dump}, {"drought", &f.drought}, {"water", &f.water}, {"raid", &f.raid}, {"pits", &f.pits}}) *x = num(j, k);
   f.rivalLife = num(j.at("rival"), "life");
   f.broke = yes(j, "broke");
   f.counted = j.find("broke");
@@ -63,6 +63,7 @@ Facts Facts::read(const Json &j) {
   f.own = num(life, "own");
   f.leaf = num(life, "leaf");
   f.drive = num(life, "drive");
+  if (const Json *all = life.find("all")) f.lamps = num(*all, "appliances");
   f.sold = num(life, "sold");
   f.driven = life.find("drive");
   f.standing = table(life, "std");
@@ -111,7 +112,7 @@ void Facts::write(Json &j) const {
   number(l, "leaf", leaf);
   if (driven) l["drive"] = drive;
   number(l, "sold", sold);
-  for (const auto &[k, v] : {std::pair{"quarantine", quarantine}, {"dump", dump}, {"drought", drought}, {"water", water}, {"raid", raid}, {"cold", cold}, {"tired", tired}}) number(j, k, v);
+  for (const auto &[k, v] : {std::pair{"quarantine", quarantine}, {"dump", dump}, {"drought", drought}, {"water", water}, {"raid", raid}, {"pits", pits}, {"cold", cold}, {"tired", tired}}) number(j, k, v);
   number(j["rival"], "life", rivalLife);
   number(j, "part", part, 1);
   if (counted) j["broke"] = broke;

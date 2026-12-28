@@ -2,7 +2,7 @@
 import * as Core from './core.js';
 import * as Rules from './rules.js';
 import * as Plan from './planned.js';
-import { watts, millWatts, factoryWatts, gridShare } from './electric.js';
+import { watts, millWatts, factoryWatts, gridShare, workShare, coalNeed, output } from './electric.js';
 const R = { ...Rules, ...Core },
   num = v => Math.round(v).toLocaleString('en');
 export const LENSES = { homes: 'Homes', goods: 'Goods', power: 'Power', work: 'Work', mood: 'Mood' };
@@ -21,7 +21,7 @@ export function lens(S, k, good) {
     ways = [], // { from, to, n }
     H = S.households.list,
     home = new Map(),
-    name = l => (l.kind === 'works' ? R.FIRMS[S.firms.find(f => f.lot === l.id)?.k]?.name || 'Empty works' : { mill: 'Cloth mill', kiln: 'Brickworks', farm: 'Farm', shop: 'Shop', harbour: 'Harbour' }[l.kind] || '');
+    name = l => (l.kind === 'works' ? R.FIRMS[S.firms.find(f => f.lot === l.id)?.k]?.name || 'Empty works' : { mill: 'Cloth mill', kiln: 'Brickworks', farm: 'Farm', shop: 'Shop', harbour: 'Harbour', station: 'Power station' }[l.kind] || '');
   for (const h of H) if (h.home != null) home.set(h.home, [...(home.get(h.home) || []), h]);
   const share = (list, f) => (list.filter(f).length / list.length) * 100;
   if (k === 'homes') {
@@ -48,11 +48,20 @@ export function lens(S, k, good) {
   if (k === 'power') {
     const asks = R.wanting(S).appliances,
       got = gridShare(S, asks) * 100,
+      busy = workShare(S) * 100,
       at = (l, w) => {
-        paint[l.id] = shade(got);
-        labels.push({ lot: l.id, head: name(l), small: `asks for ${num(w)}, gets ${num((w * got) / 100)}`, bad: got < 50 });
+        paint[l.id] = shade(busy);
+        labels.push({ lot: l.id, head: name(l), small: `asks for ${num(w)}, gets ${num((w * busy) / 100)}`, bad: busy < 50 });
       };
     if (asks > H.length / 2) for (const l of S.lots) if (l.on && home.has(l.id)) paint[l.id] = shade(got);
+    const plant = S.lots.find(l => l.kind === 'station' && l.on);
+    if (plant) {
+      const need = coalNeed(S),
+        weeks = need > 0 ? S.goods.coal / need : 99;
+      paint[plant.id] = shade(weeks * 25);
+      labels.push({ lot: plant.id, head: name(plant), small: `gives up to ${num(output(S))}, ${weeks < 52 ? `coal for ${Math.floor(weeks)} weeks` : 'coal for a year'}`, bad: weeks < 4 });
+      for (const [g, from, to, n] of S.stores.loads) if (g === 'coal') ways.push({ from, to, n });
+    }
     const mill = S.lots.find(l => l.kind === 'mill' && l.on);
     if (mill && millWatts(S) >= 1) at(mill, millWatts(S));
     for (const f of S.firms) if (watts(S, f)) at(S.lots.find(l => l.id === f.lot), watts(S, f));

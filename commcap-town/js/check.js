@@ -3,6 +3,7 @@ import { SIZE, ROAD, heightAt } from './town.js';
 export function inspect(t) {
   const bad = [], C = 0.25, W = SIZE / C, cell = new Map(), say = (k, d) => bad.push({ k, d });
   for (const b of t.lots) {
+    if (b.taken) continue; // the power station stands on this ground
     let floor = 0, ground = 0;
     for (let i = -b.w / 2 + 0.05; i <= b.w / 2 - 0.05; i += 0.12) for (let j = -b.d / 2 + 0.05; j <= b.d / 2 - 0.05; j += 0.12) {
       const x = b.x + b.ux * i - b.uz * j, z = b.z + b.uz * i + b.ux * j, k = Math.floor(z / C) * W + Math.floor(x / C), y = heightAt(t.h, x, z);

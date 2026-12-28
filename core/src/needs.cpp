@@ -1,4 +1,5 @@
 #include "needs.hpp"
+#include "electric.hpp"
 #include "works.hpp"
 #include "bank.hpp"
 #include "learning.hpp"
@@ -16,6 +17,8 @@ struct Town {
   double clinicsEast = 0, clinicsAll = 0, schoolsEast = 0, schoolsAll = 0, halls = 0, smallClasses = 0, taught = 0;
   double sick[2] = {0, 0}, pupils[2] = {0, 0}; // whom clinics and schools serve, west and east of the river
   Wishes want{};
+  std::string sootAt;                   // where the smoke of the power station comes down
+  double soot = 0;
   std::map<std::string, double> elsewhere; // by trade: households who learned it and work in another firm
   std::vector<int> clinics, schools, parks;
   struct Ways { std::optional<double> clinic, school, park; };
@@ -47,7 +50,8 @@ struct Losses {
   bool words = true; // false: only the sums, because nobody reads the reasons
   std::array<double, NEEDS> sum{};
   template <class F> void operator()(Need k, const char *why, double loss, F facts) {
-    if (loss <= 0.5) return;
+    if (!(loss > 0.5)) return;
+    loss = std::min(loss, 1000.0); // without any income a price is infinitely dear, and JSON knows no such number
     if (words) out.list[k].parts.push_back({why, loss, facts()});
     else sum[k] += loss;
   }
@@ -64,7 +68,7 @@ Json facts(std::initializer_list<std::pair<const char *, Json>> list) {
 /** Counts everything once that is the same for everybody */
 Town survey(State &s) {
   Town t;
-  t.all = population(s), t.fresh = newcomers(s), t.want = wanting(s);
+  t.all = population(s), t.fresh = newcomers(s), t.want = wanting(s), t.sootAt = smokeAt(s), t.soot = smoke(s);
   if (!s.plan()) t.gap = gini(s);
   for (const std::string d : {"harbour", "old", "quarry"}) t.at[d] = {0, homes(s, d), camps(s, d), static_cast<double>(count(s, "park", d))};
   t.clinicsEast = count(s, "clinic", "quarry"), t.clinicsAll = count(s, "clinic"), t.schoolsEast = count(s, "school", "quarry"), t.schoolsAll = count(s, "school"), t.halls = count(s, "hall");
@@ -164,7 +168,7 @@ void wantNeeds(const State &s, const Town &town, const Who &g, Losses &L) {
     const WantRow &row = LADDER[k];
     const double lack = 1 - q.has;
     if (lack <= 0) continue;
-    const char *why = q.works <= q.pays && q.works <= q.got ? row.noWorks : q.got < q.pays ? row.noGoods : row.dear;
+    const char *why = q.works <= q.pays && q.works <= q.got ? (k == Appliances && coalShort(s, town.want[Appliances]) ? "nocoal" : row.noWorks) : q.got < q.pays ? row.noGoods : row.dear;
     L(More, why, (100 * row.weight * q.want * lack) / tot, [&] {
       return facts({{"k", row.name}, {"plan", s.plan()}, {"want", jsRound(q.want * 100)}, {"has", jsRound(q.has * 100)}, {"power", s.facts.power}, {"tar", s.facts.rule("tarGoods")}});
     });
@@ -336,6 +340,7 @@ Feelings feel(State &s, Town &town, const Who &g, bool words = true) {
   L(Rest, green != 0 ? "fullpark" : "nopark", std::max(0.0, 1 - (green * PARK) / living) * 36, [&] { return facts({{"d", d}, {"living", living}, {"room", green * PARK}, {"fresh", fresh}}); });
   wantNeeds(s, town, g, L);
   if (east && !f.clean) L(Rest, "smoke", 14);
+  if (f.power != 0 && !f.clean && d == town.sootAt) L(Rest, "coalsmoke", town.soot);
   if (d == "harbour" && !f.clean && std::any_of(s.firms.begin(), s.firms.end(), [](const Firm &x) { return x.k == "cannery" && x.hands; })) L(Rest, "smell", 16);
 
   double pains = 0, cares = 0, most = -1e300;

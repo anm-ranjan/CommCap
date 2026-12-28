@@ -7,7 +7,7 @@ export const SIZE = 128, ROAD = 0.75; // ROAD is half the width
 export const LIMIT = { slope: 0.09, street: 0.12, fill: 2.2, lot: 1.5 };
 export const FOOT = { // width along the street, depth
   cottage: [1.9, 1.9], shop: [2.6, 2.4], flats: [4.4, 2.8], clinic: [4, 3], school: [5, 3.4], vocational: [5, 3.6], hall: [3.6, 4.6],
-  park: [5, 4.4], mill: [8, 5], kiln: [7, 5.4], farm: [7, 7.5], harbour: [6, 3.4], works: [5.6, 4],
+  park: [5, 4.4], mill: [8, 5], kiln: [7, 5.4], farm: [7, 7.5], harbour: [6, 3.4], works: [5.6, 4], station: [5, 3.8],
 };
 // What each district must have room for
 export const NEED = {
@@ -165,7 +165,7 @@ function attempt(seed) {
 
   // Lots. Public buildings choose first, cottages fill the rest.
   const lots = [], all = []; for (const r of roads) r.pts.forEach((p, i) => all.push(p[0], p[1]));
-  const place = (r, i, side, kind) => {
+  const place = (r, i, side, kind, others = lots) => {
     const [w, d] = FOOT[kind], p = r.pts[i], q = r.pts[Math.min(i + 2, r.pts.length - 1)], v = r.pts[Math.max(0, i - 2)], l = dist(...q, ...v), ux = (q[0] - v[0]) / l, uz = (q[1] - v[1]) / l, off = ROAD + 0.55 + d / 2;
     const b = { kind, x: p[0] - uz * off * side, z: p[1] + ux * off * side, ux, uz, w, d, side, district: r === m1 ? (i < third ? 'harbour' : 'old') : r === m2 ? (i < b0 ? 'old' : 'quarry') : r.district, road: r.id, at: i };
     const cs = corners(b, 0.3); if (cs.some(([x, z]) => x < 3 || z < 3 || x > SIZE - 3 || z > SIZE - 3)) return null;
@@ -175,7 +175,7 @@ function attempt(seed) {
     if (lo < 0.55 || (hi - lo > LIMIT.lot && kind !== 'farm') || hi - lo > 2.6 || Math.abs(hi - r.y[i]) > 1.7) return null;
     if (r.bridge[i] || (r === m2 && i > link.from - 4 && i < link.to + 4)) return null;
     if (boxesMeet(b, wharf, 0.3)) return null;
-    for (const c of lots) if (boxesMeet(b, c, 0.3)) return null;
+    for (const c of others) if (boxesMeet(b, c, 0.3)) return null;
     for (let k = 0; k < all.length; k += 2) { const dx = all[k] - b.x, dz = all[k + 1] - b.z; if (dx * dx + dz * dz < 64 && boxToPoint(b, all[k], all[k + 1]) < ROAD + 0.4) return null; }
     b.lo = lo; b.y = hi + 0.04; return b; // the floor lies on the highest point, the foundation reaches below the lowest
   };
@@ -191,6 +191,20 @@ function attempt(seed) {
     if (n < COTTAGES[d]) return `only ${n} homes fit in ${d}`;
   }
   lots.forEach((b, i) => (b.id = i));
+  // The power station comes last, so that towns from before it keep their numbers. Streets are full by now, so it takes
+  // the ground of a few spare cottages, never of those that stand at the start. Near the harbour, where its coal lands.
+  const count = {}, spare = lots.filter(b => b.kind === 'cottage' && (count[b.district] = (count[b.district] || 0) + 1) > COTTAGES[b.district]), firm = lots.filter(b => !spare.includes(b)), quayside = lots.find(b => b.kind === 'harbour');
+  let station = null, least = 1e9;
+  for (const d of ['harbour', 'old', 'quarry']) {
+    for (const s of spots(d)) {
+      const b = place(s[0], s[1], s[2], 'station', firm); if (!b) continue;
+      const over = spare.filter(c => boxesMeet(b, c, 0.3)), cost = over.length * 40 + dist(b.x, b.z, quayside.x, quayside.z);
+      if (cost < least) { least = cost; station = b; station.over = over.map(c => c.id); }
+    }
+    if (station) break;
+  }
+  if (!station) return 'no room for the power station';
+  for (const id of station.over) lots[id].taken = true;
 
   if (lots.some(b => boxesMeet(b, { x: px, z: (pier.z0 + pier.z1) / 2, ux: 1, uz: 0, w: pier.w, d: pier.z1 - pier.z0 }, 0.2))) return 'pier blocked';
   pier.y = Math.max(1, quay.y[quay.y.length - 1] + 0.05);
@@ -203,6 +217,8 @@ function attempt(seed) {
     if (near[Math.round(z) * N + Math.round(x)] < 2.9 || lots.some(b => boxToPoint(b, x, z) < 0.35 + size * 0.95)) continue;
     trees.push([x, y, z, size, next(o)]);
   }
+  station.id = lots.length; lots.push(station);
+  for (let i = trees.length - 1; i >= 0; i--) if (boxToPoint(station, trees[i][0], trees[i][2]) < 0.35 + trees[i][3] * 0.95) trees.splice(i, 1);
   const rz = v => river(v);
   return { seed, h, roads, link, lots, pier, trees, river: Array.from({ length: N }, (_, z) => rz(z)), heart };
 }

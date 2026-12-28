@@ -147,6 +147,7 @@ export const GOODS = {
   engines: 'engines',
   appliances: 'household machines',
   tea: 'tea',
+  coal: 'coal',
 };
 // What the town can sell abroad. rate: units one worker makes in a week. base: the usual world price. norm: a normal week's output.
 export const PRODUCTS = {
@@ -375,6 +376,7 @@ export const OPEN = {
   engines: { price: 460, heat: 0.02, sizes: [4, 8], label: 'Open market goods', world: true },
   appliances: { price: 120, heat: 0.006, sizes: [10, 30], label: 'Open market goods', world: true },
   tea: { price: 22, heat: 0.0015, sizes: [40, 80], label: 'Open market tea', plan: true },
+  coal: { price: 2.8, heat: 0.00002, sizes: [100, 200], label: 'Open market coal' },
   cloth: { price: 9, heat: 0.0008, sizes: [100, 200, 400], label: 'Open market cloth', world: true, plan: true },
 };
 const SHIP = 4; // weeks until an open market order arrives
@@ -453,7 +455,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
       engines: 0,
       appliances: 0,
     },
-    goods: { food: 900, timber: 24, bricks: 120, cloth: 500, machines: 0, fish: 0, furniture: 0, engines: 0, appliances: 0, tea: 0 },
+    goods: { food: 900, timber: 24, bricks: 120, cloth: 500, machines: 0, fish: 0, furniture: 0, engines: 0, appliances: 0, tea: 0, coal: 0 },
     folk: { arrived: 0, left: 0, dead: 0, start: 0 },
     groups: PEOPLE.map(p => ({ id: p.id, n: p.n, out: 0, moved: 0, trust: 50, was: 50 })),
     policy: { tax: 20, tariff: 60, upkeep: 100, dole: 50, pension: 100, bread: 0, duty: 10, wealth: 0, dept: false },
@@ -503,7 +505,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
     firms: [],
     burnt: {},
     orders: [],
-    heat: { timber: 1, machines: 1, bricks: 1, tea: 1 },
+    heat: { timber: 1, machines: 1, bricks: 1, tea: 1, coal: 1 },
     ...markets(),
     lots: [],
     projects: [],
@@ -522,7 +524,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
   };
   for (const g of S.groups) S.money[g.id] = g.n * 40;
   // Buildings stand on lots that the town generator reserved
-  S.lots = town.lots.map(b => ({ id: b.id, kind: b.kind, d: b.district, on: 0, low: b.y < 2.3 }));
+  S.lots = town.lots.map(b => ({ id: b.id, kind: b.taken ? 'taken' : b.kind, d: b.district, on: 0, low: b.y < 2.3 }));
   for (const [k, d] of PUBLIC_START) S.lots.find(l => l.kind === k && l.d === d && !l.on).on = 1;
   for (const d of Object.keys(COTTAGES))
     S.lots
@@ -590,6 +592,7 @@ export function migrate(S) {
   S.orders ??= [];
   S.heat ??= { timber: 1, machines: 1, bricks: 1 };
   S.heat.tea ??= 1;
+  S.heat.coal ??= 1;
   if (!S.px) Object.assign(S, markets());
   S.px.appliances ??= markets().px.appliances;
   S.sell.appliances ??= true;
@@ -602,12 +605,13 @@ export function migrate(S) {
     f.born ??= S.week;
     f.rest ??= 0;
   }
+  if (S.goods.coal == null) S.goods.coal = S.stock.coal = Grid.FIRST * S.power; // stations of older games find a full store
   for (const g in GOODS) for (const k of ['goods', 'stock', 'made', 'used']) S[k][g] ??= 0;
   Firm.setupFirms(S);
   setupFoe(S);
   return S;
 }
-const zero = () => ({ food: 0, timber: 0, bricks: 0, cloth: 0, machines: 0, fish: 0, furniture: 0, engines: 0, appliances: 0, tea: 0 });
+const zero = () => ({ food: 0, timber: 0, bricks: 0, cloth: 0, machines: 0, fish: 0, furniture: 0, engines: 0, appliances: 0, tea: 0, coal: 0 });
 const total = S => sum(Object.values(S.money), x => x);
 export const person = id => PEOPLE.find(p => p.id === id);
 export const date = w => ({
@@ -684,7 +688,7 @@ export function needs(S, g) {
     cut = !linked(S),
     out = {},
     L = (k, why, loss, v) => {
-      if (loss > 0.5) (out[k] ??= []).push({ why, loss, v });
+      if (loss > 0.5) (out[k] ??= []).push({ why, loss: Math.min(loss, 1000), v }); // without any income a price is infinitely dear
     };
   const planned = S.side === 'plan',
     // grown children who wait for a home of their own count as well, two to a household
@@ -774,6 +778,7 @@ export function needs(S, g) {
   L('rest', green ? 'fullpark' : 'nopark', Math.max(0, 1 - (green * PARK) / living) * 36, { d, living, room: green * PARK, fresh: newcomers(S) });
   wantNeeds(S, g, L);
   if (d === 'quarry' && !S.clean) L('rest', 'smoke', 14, {});
+  if (S.power && !S.clean && d === Grid.smokeAt(S)) L('rest', 'coalsmoke', Grid.smoke(S), {});
   if (d === 'harbour' && !S.clean && S.firms.some(f => f.k === 'cannery' && f.hands)) L('rest', 'smell', 16, {});
   const res = Object.keys(NEEDS).map(k => {
     const parts = (out[k] || []).sort((a, b) => b.loss - a.loss),
@@ -840,6 +845,8 @@ export const noDoctors = S =>
       : S.money.state < DOCTORS.cost
         ? `This costs ${DOCTORS.cost.toLocaleString('en')}, and the town does not have it.`
         : null;
+/** The building a project works on, by the number of its lot. The power station has only one place. */
+export const siteOf = (S, p) => (typeof p.lot === 'number' ? p.lot : p.plan === 'power' ? (S.lots.find(l => l.kind === 'station')?.id ?? null) : null);
 /** What a finished project changes. The builders, the previews and the test players all use this one place. */
 export function finished(T, plan, d, lot) {
   if (plan === 'bridge') Object.assign(T.bridge, { open: true, shut: 0 });
@@ -856,7 +863,15 @@ export function finished(T, plan, d, lot) {
   else if (plan === 'clean') T.clean = true;
   else if (plan === 'ward') T.ward = 48;
   else if (plan === 'camp') T.camp[d] = CAMP.weeks;
-  else if (plan === 'power') T.power++;
+  else if (plan === 'power') {
+    T.power++;
+    make(T, 'coal', Grid.FIRST); // the first coal is part of the price
+    const l = T.lots.find(l => l.kind === 'station');
+    if (l) {
+      if (l.on) l.up = (l.up || 0) + 1;
+      else l.on = Math.max(1, T.week);
+    }
+  }
   else if (plan === 'streets') {
     T.paved = true;
     T.roads = Math.max(T.roads, 90);
@@ -1087,6 +1102,7 @@ export function remedies(S, g, only) {
             });
             break;
           case 'smoke':
+          case 'coalsmoke':
           case 'smell':
             add('clean', 'Fund tall chimneys and drains', ['build', 'clean'], plus('clean'));
             break;
@@ -1226,7 +1242,7 @@ export function step(S) {
     M.jobs > wantJobs ? Math.max(wantJobs, M.jobs - Math.max(1, R(M.jobs * 0.045))) : Math.min(wantJobs, M.jobs + 1);
   if (S.side !== 'plan') Firm.millConfidence(S);
   if (S.aid) pay(S, 'state', 'mill', 260, 'Help for the mill');
-  pay(S, 'mill', 'state', Math.min(S.money.mill, R(Grid.millWatts(S) * Grid.gridShare(S) * Grid.PRICE)), 'Electric power sold');
+  pay(S, 'mill', 'state', Math.min(S.money.mill, R(Grid.millWatts(S) * Grid.workShare(S) * Grid.PRICE)), 'Electric power sold');
   if (S.sell.cloth) traffic += exportSale(S, 'cloth', clamp(S.goods.cloth - 300, 0, PRODUCTS.cloth.norm));
   // How skilled the crew can become depends on training and on new ideas
   const top = 1 + (count(S, 'vocational') ? 0.12 * E.skillFit(S) : 0) + E.ideas(S);
@@ -1780,7 +1796,7 @@ export function place(S, k) {
   if (S.roads >= 75) v += 6;
   else if (S.roads < 60) no(10, 'Our wagons would break on your roads.');
   if (S.tram) v += 8;
-  const grid = Grid.gridShare(S);
+  const grid = Grid.workShare(S);
   v += 4 * grid;
   if (grid < 1) no(12 * (1 - grid), 'Your town has too little electric power for our machines.');
   v += 8 * Math.min(1, Math.max(0, E.trained(S) - E.wanted(S)) / 30) + 60 * E.ideas(S);
@@ -1983,7 +1999,7 @@ export function industry(S, wages) {
       if (out) tell(S, 'must' + f.k, `The ${n} had to sell part of its stock to pay wages.`, 'note', null, 30);
     }
     exportSale(S, g0, Math.floor(out));
-    pay(S, f.k, 'state', Math.min(S.money[f.k], R(Grid.watts(S, f) * Grid.gridShare(S) * Grid.PRICE)), 'Electric power sold');
+    pay(S, f.k, 'state', Math.min(S.money[f.k], R(Grid.watts(S, f) * Grid.workShare(S) * Grid.PRICE)), 'Electric power sold');
     if (use1 && f.hands) {
       const u = use(S, 'timber', Math.max(0, Math.min(S.goods.timber - 36, Math.ceil(f.hands * F.timber))));
       pay(S, f.k, 'state', Math.min(S.money[f.k], u * 70), 'Timber sold');
@@ -2088,7 +2104,7 @@ export function market(S) {
     if (S.week >= o.w) {
       make(S, o.g, o.n);
       if (o.g in Firm.STORE && S.side !== 'plan') S.own[o.g] += o.n;
-      say(
+      if (o.g !== 'coal') say(
         S,
         `A ship has brought ${o.n} ${o.n === 1 && o.g === 'machines' ? 'machine' : GOODS[o.g]} from the open market.`,
         'good',
@@ -2202,6 +2218,7 @@ export function ships(S) {
   let t = 0;
   for (const d of S.deals) {
     if (S.shut[d.who]) continue;
+    if (d.good === 'coal' && S.pits > 0) continue; // the miners are on strike, and the deal waits
     const p = PARTNERS[d.who],
       buyer = (d.good === 'food' || d.good === 'tea') && S.side !== 'plan' ? 'shop' : 'state',
       // Too little foreign money for the whole load: the ship unloads what you can pay for
@@ -2609,6 +2626,30 @@ export const ASKS = {
       },
     ],
   },
+  // The miners abroad stop work. Ships at sea still arrive, and a full store helps over the rest.
+  pits: {
+    side: 'both',
+    can: S => S.week > 100 && S.power > 0 && !S.pits,
+    weight: () => 2,
+    gap: 336,
+    opts: [
+      S => {
+        S.pits = Grid.PITS;
+        const n = Math.max(20, Math.ceil(Grid.coalNeed(S) * 8));
+        pay(S, 'state', 'abroad', n * 5, 'Coal for electric power');
+        S.orders.push({ g: 'coal', n, w: S.week + SHIP });
+      },
+      S => {
+        S.pits = Grid.PITS;
+        S.policy.first = 1;
+        like(S, ['yara', 'davi'], -4);
+        like(S, ['tomas', 'rosa'], 2);
+      },
+      S => {
+        S.pits = Grid.PITS;
+      },
+    ],
+  },
 };
 export function events(S) {
   develop(S);
@@ -2685,7 +2726,7 @@ export function events(S) {
   if (S.week >= S.nextAsk && !S.plan.some(e => e.w - S.week < pc.quiet)) {
     const list = Object.entries(ASKS).filter(
         ([k, a]) =>
-          a.can && (a.side === S.side || (!a.side && (S.side !== 'plan' || k === 'boats'))) && free(S, k) && a.can(S),
+          a.can && (a.side === S.side || a.side === 'both' || (!a.side && (S.side !== 'plan' || k === 'boats'))) && free(S, k) && a.can(S),
       ),
       tot = sum(list, ([, a]) => a.weight(S));
     S.nextAsk = S.week + pc.gap + Math.floor(next(S) * 10);
@@ -3147,6 +3188,8 @@ export function act(S, a, byFoe = false) {
         university: [0, 150],
         tarFood: [0, 60],
         tarGoods: [0, 60],
+        coal: [0, 12],
+        first: [0, 2],
       };
       if (a.k === 'dept' || a.k === 'stalls') {
         if (a.k === 'stalls' && a.v && !S.policy.stalls)

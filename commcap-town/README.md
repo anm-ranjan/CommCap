@@ -17,7 +17,7 @@ Real-time town and trade game in the browser. The player funds and signs; the to
 | `js/trade.js` | What partners make and how that changes, tariffs on both sides, the home market for factory goods, and the four starting towns. | Port this |
 | `js/planned.js` | The communist side: its weekly step, needs, events and orders. Shares the rest with `rules.js`. | Port this |
 | `js/town.js`, `js/rng.js` | Town generator. Reserves the ground for everything first, including future buildings. | Port this |
-| `js/electric.js` | Electric power: what homes and factories ask for, and what a shortage does. | Port, done as `core/src/electric.*` |
+| `js/electric.js` | Electric power: what homes and factories ask for, the coal it takes, and what a shortage does. | Port, done as `core/src/electric.*` |
 | `js/core.js` | The way to the C++ rules: every week, every decision and every question of the screens goes through it. | Replace |
 | `core/` | The built rules and `source.txt`, which names the sources they came from. Made by `core/build.sh wasm` on Jarvis. Copy it back and commit it. | Not needed |
 | `js/check.js` | Independent inspector: overlaps, floating parts, slopes, access, crossings. | Port for tests |

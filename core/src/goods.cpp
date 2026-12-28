@@ -16,6 +16,7 @@ const std::vector<Good> GOODS = {
     {"engines", "engines", "engines", 368, 5, 460, 0.02, true, 16, 8, {0, 0, 0}, 0.2, 0.15, 0, 0, 3, false},
     {"appliances", "household machines", "appliances", 96, 17, 120, 0.006, true, 60, 30, {0, 0, 0}, 0, 0, 0, 0, 10, false},
     {"tea", "tea", "", 0, 0, 22, 0.0015, false, 0, 0, {60, 120, 240}, 0, 0, 0, 0, 100, true},
+    {"coal", "coal", "", 0, 0, 2.8, 0.00002, false, 0, 0, {60, 120, 240}, 0, 0, 0, 0, 30, false},
 };
 const std::vector<Industry> INDUSTRIES = {
     {"cannery", "Cannery", "Reefline Foods", "fish", 26, 43, 1, "", 0, 0.1, false, {"harbour", "quarry"}},

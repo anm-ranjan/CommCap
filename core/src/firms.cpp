@@ -137,7 +137,7 @@ double workWeek(State &s, Firm &f) {
     if (out != 0) tell(s, "must" + f.k, "The " + n + " had to sell part of its stock to pay wages.", "note", {}, 30);
   }
   exportSale(s, good, std::floor(out));
-  pay(s, f.k, "state", std::min(cash, jsRound(watts(s, f) * gridShare(s) * WATT_PRICE)), "Electric power sold");
+  pay(s, f.k, "state", std::min(cash, jsRound(watts(s, f) * workShare(s) * WATT_PRICE)), "Electric power sold");
   if (part != 0 && f.hands) {
     const double u = use(s, uses, std::max(0.0, std::min(e.goods.at(uses) - kept, std::ceil(f.hands * x.each))), f.lot);
     const std::string sold = sentence(goodName(uses)) + " sold";
@@ -201,7 +201,7 @@ Place place(const State &s, const Industry &x) {
   if (f.roads >= 75) p.v += 6;
   else if (f.roads < 60) no(10, "Our wagons would break on your roads.");
   if (f.tram) p.v += 8;
-  const double grid = gridShare(s);
+  const double grid = workShare(s);
   p.v += 4 * grid;
   if (grid < 1) no(12 * (1 - grid), "Your town has too little electric power for our machines.");
   const double free = trained(s) - wanted(s), lack = FITTERS - free;
@@ -233,7 +233,7 @@ std::vector<Weight> weighs(const State &s, const Firm &f) {
   for (const auto &b : place(s, x).bad) w.add(-b.points * 0.45, b.why);
   if (s.facts.roads >= 75) w.add(3, "Good roads");
   if (s.facts.tram) w.add(4, "The tram brings its people to work");
-  w.add(9 * gridShare(s), "Electric power runs its machines");
+  w.add(9 * workShare(s), "Electric power runs its machines");
   w.add(ideas(s) * 130, "Graduates improve its products");
   w.add((skillFit(s) - 1) * 14, "Too few people here have a trade");
   const double cash = s.eco.money.at(f.k), bill = std::max(1, f.hands) * x.wage;
@@ -266,7 +266,7 @@ std::vector<Weight> millWeighs(const State &s) {
   w.add(c * 9, c > 1 ? "Partners have ordered cloth" : "A partner has ordered cloth");
   w.add((skillFit(s) - 1) * 14, "Too few people here can look after the looms");
   if (s.mill.level) {
-    const double grid = gridShare(s);
+    const double grid = workShare(s);
     w.add(7 * grid, "Electric power runs its looms");
     w.add(-6 * (1 - grid), "Its looms get too little electric power");
   }

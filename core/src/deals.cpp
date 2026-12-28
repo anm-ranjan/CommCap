@@ -147,6 +147,7 @@ double ships(State &s) {
   double t = 0;
   for (auto &d : e.deals) {
     if (const auto shut = e.shut.find(d.who); shut != e.shut.end() && shut->second != 0) continue;
+    if (d.good == "coal" && s.facts.pits > 0) continue; // the miners are on strike, and the deal waits
     const std::string name = partnerName(d.who), buyer = (d.good == "food" || d.good == "tea") && !s.plan() ? "shop" : "state";
     // Too little foreign money for the whole load: the ship unloads what you can pay for
     const double asks = shipCost(d, d.size), size = e.fx && *e.fx < asks ? std::floor((d.size * std::max(0.0, *e.fx)) / asks) : d.size, cost = shipCost(d, size);

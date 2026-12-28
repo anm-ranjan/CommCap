@@ -51,6 +51,18 @@ Tommie's Mac gets too hot from long test runs. Run test campaigns and other heav
 - Write results outside `/archive/CommCap`, so that they do not mix with the code.
 - If Jarvis cannot be reached, tell Tommie and ask before running heavy work on the Mac.
 
+## Tests go to a subagent
+
+Tommie's rule of 28 December: a subagent on Sonnet 5.6 with high effort runs the tests and collects the data. The main session plans the test and draws the conclusions.
+
+- Start it with the Agent tool: `model: "sonnet"`, `effort: "high"`, in the background. This rule is the standing permission to do so.
+- Use it for test campaigns, comparisons, the long test scripts, and playing on Jarvis. A check of a few seconds needs no subagent.
+- Give it everything it needs, because it does not know the conversation: the question, the folder and version to test, the exact commands, towns and terms, where results go, how many runs side by side, and which table to bring back.
+- It returns numbers, the paths of the raw results, and every crash, missing run or oddity. It does not explain causes, change the game's code, commit, or delete results.
+- The main session checks that the number of runs is complete and looks at some raw results itself before it concludes anything.
+- Tests on Jarvis run detached (`setsid -f nohup`), so that a sleeping Mac does not stop them. Wait with short `ssh` checks in a loop, never with one long connection: it hangs when Tommie closes the lid.
+- One subagent at a time uses Jarvis for heavy work, so that two campaigns do not compete for the processors.
+
 ## Playing the game to test it
 
 When a test needs somebody to play the game, let Claude play it on Jarvis, and then gather what it did. No need to ask first.

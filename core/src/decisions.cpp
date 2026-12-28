@@ -96,7 +96,7 @@ No stop(State &s, const Json &a) {
 }
 No buy(State &s, const std::string &g, std::optional<double> n) {
   Economy &e = s.eco;
-  const double most = g == "cloth" ? 400 : 100, store = shelf(g);
+  const double most = g == "cloth" ? 400 : g == "coal" ? 200 : 100, store = shelf(g);
   if (!isOpen(g) || !n || *n < 1 || *n > most) return "Unknown order.";
   if ((g == "tea" || g == "cloth") && !s.plan()) return std::string("The shops bring in foreign ") + goodName(g) + " by themselves.";
   if (s.plan() && store != 0 && !firm(s, makerOf(g))) return std::string("Without a factory of your own, nobody here can sell ") + goodName(g) + " on.";
@@ -115,7 +115,7 @@ No buy(State &s, const std::string &g, std::optional<double> n) {
 No resell(State &s, const std::string &g, std::optional<double> n) {
   Economy &e = s.eco;
   const bool store = shelf(g) != 0;
-  if ((!store && g != "timber" && g != "machines") || !n || *n < 1) return "The town cannot sell this.";
+  if ((!store && g != "timber" && g != "machines" && g != "coal") || !n || *n < 1) return "The town cannot sell this.";
   if (s.plan() && store) return "State factories sell their goods themselves.";
   if (s.facts.quarantine) return "The harbour is closed.";
   if (*n > (store ? e.own.at(g) : std::max(0.0, e.goods.at(g) - needed(s, g)))) return store ? "The town does not own that many." : "Your building sites need the rest.";
@@ -193,7 +193,7 @@ No settle(State &s) {
 }
 No policy(State &s, const Json &a) {
   struct Limit { const char *k; double from, to; };
-  static const Limit LIMITS[] = {{"tax", 10, 34}, {"tariff", 0, 100}, {"upkeep", 0, 130}, {"dole", 0, 80}, {"pension", 50, 150}, {"bread", 0, 50}, {"duty", 0, 30}, {"wealth", 0, 50}, {"reserve", 10, 60}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"tarFood", 0, 60}, {"tarGoods", 0, 60}};
+  static const Limit LIMITS[] = {{"tax", 10, 34}, {"tariff", 0, 100}, {"upkeep", 0, 130}, {"dole", 0, 80}, {"pension", 50, 150}, {"bread", 0, 50}, {"duty", 0, 30}, {"wealth", 0, 50}, {"reserve", 10, 60}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"tarFood", 0, 60}, {"tarGoods", 0, 60}, {"coal", 0, 12}, {"first", 0, 2}};
   Economy &e = s.eco;
   const std::string k = word(a, "k");
   if (k == "dept") { e.dept = truth(a, "v"); return {}; }

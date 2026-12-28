@@ -30,10 +30,30 @@ const town = S => once(S, { fn: 'look' }),
   at = (S, g) => S.groups.findIndex(x => x.id === g.id),
   single = x => x.group != null; // a household, not a group
 
+/** Games from before the power station had a building: it gets its lot, unless cottages already stand there. Its coal lies at the harbour. */
+function station(S, T) {
+  const b = T.lots.find(b => b.kind === 'station');
+  if (S.lots.length <= b.id && !b.over.some(id => S.lots[id].on || S.lots[id].rise)) {
+    for (const id of b.over) S.lots[id].kind = 'taken';
+    S.lots.push({ id: b.id, kind: 'station', d: b.district, on: S.power ? Math.max(1, S.week) : 0, low: b.y < 2.3, ...(S.power > 1 && { up: S.power - 1 }) });
+    delete S.map; // the streets now lead there, too
+  }
+  if (!S.stores) return;
+  const lies = S.stores.list.reduce((t, x) => t + (x.goods.coal || 0), 0),
+    quay = S.lots.find(l => l.kind === 'harbour').id;
+  if (lies >= S.goods.coal) return;
+  let x = S.stores.list.find(x => x.lot === quay);
+  if (!x) {
+    S.stores.list.push((x = { lot: quay, goods: {} }));
+    S.stores.list.sort((p, q) => p.lot - q.lot);
+  }
+  x.goods.coal = (x.goods.coal || 0) + S.goods.coal - lies;
+}
 /** Any saved or new game gets what it lacks, also the streets, the households and the stocks in their places */
 export function migrate(S, T) {
   Rules.migrate(S);
   delete S.town;
+  station(S, T);
   S.map ??= roadMap(T);
   if (!S.households) become(S, ask(S, [{ fn: 'split' }]).state);
   return S;

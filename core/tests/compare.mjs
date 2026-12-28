@@ -127,7 +127,7 @@ function business(T, calls) {
     { t: 'buy', g: one(...Object.keys(R.OPEN)), n: one(1, 10, 30, 1.5, 500) }, { t: 'buy', g: one('timber', 'machines', 'tea', good()), n: 1 + roll(20) }, { t: 'resell', g: one('timber', 'machines', 'bricks', good()), n: 1 + roll(12) }, { t: 'resell', g: one('timber', good()), n: 1 + roll(6) }, { t: 'renew', k: firm() }, { t: 'export', g: one('tea', good()), v: roll(2) }, { t: 'sellall', g: one('tea', good()) },
     { t: 'invite', k: firm(), pull: one('none', 'grant', 'free', 'love') }, { t: 'invite', k: firm(), pull: 'free' }, { t: 'settle' }, { t: 'dance' }, { t: 'cancel', who: who() },
     { t: 'deal', who: p, size: one(...X.SIZES[T.sells[p][0]]), offer: offer() }, { t: 'deal', who: who(), good: g, size: one(...X.SIZES[g]), offer: offer() }, { t: 'deal', who: who(), size: 7, offer: 'premium' },
-    ...(market ? [{ t: 'policy', k: one('tax', 'tariff', 'tarFood', 'tarGoods', 'duty', 'primary', 'wage'), v: one(0, 20, 45, 200, 1.5) }, { t: 'policy', k: 'tariff', v: roll(101) }, { t: 'policy', k: one('dept', 'stalls'), v: roll(2) }] : []),
+    ...(market ? [{ t: 'policy', k: one('tax', 'tariff', 'tarFood', 'tarGoods', 'duty', 'primary', 'wage', 'coal', 'first'), v: one(0, 20, 45, 200, 1.5) }, { t: 'policy', k: 'tariff', v: roll(101) }, { t: 'policy', k: one('dept', 'stalls'), v: roll(2) }] : []),
   ];
   for (let i = list.length - 1; i; i--) { const j = roll(i + 1); [list[i], list[j]] = [list[j], list[i]]; }
   for (const a of list.slice(0, 12)) go('do', { a, foe: T.foe.power || !roll(5) });
@@ -208,9 +208,11 @@ function trouble(T) {
   for (const d in T.camp) T.camp[d] = one(0, 40);
   for (const g of T.groups) { T.money[g.id] = roll(g.n * 1500); T.life.std[g.id] = 0.4 + F(110); }
   Object.assign(T.life, { ship: F(101), ware: F(101), own: F(101), leaf: F(101), drive: F(80) });
-  T.heat.tea = 0.6 + F(100); P.pension = roll(151); P.tarGoods = roll(81);
+  T.heat.tea = 0.6 + F(100); P.pension = 50 + roll(101); P.tarGoods = roll(81);
   T.deals = T.deals.filter(d => roll(2)); if (roll(2)) T.deals.push({ who: 'umbeya', good: 'tea', size: 40 + roll(120), offer: one('premium', 'bricks'), price: 10 + roll(12), give: null, amount: 0, cap: null, left: 9, ship: null });
   if (roll(4) === 0) T.shut.umbeya = 5;
+  P.coal = roll(13); P.first = roll(3); T.pits = one(0, 0, 1, 7); T.heat.coal = 0.6 + F(180); if (roll(2)) { const n = roll(one(10, 400)); T.made.coal += n - T.goods.coal; T.goods.coal = n; }
+  if (roll(3) === 0) T.deals.push({ who: 'haelin', good: 'coal', size: one(60, 240), offer: 'premium', price: 2, give: null, amount: 0, cap: null, left: 9, ship: null });
   T.learn.known = F(101);
   for (const l of T.lots) if (['school', 'clinic', 'park'].includes(l.kind) && l.on && roll(2)) l.on = 0;
   if (roll(2)) for (const g of T.groups) g.n += roll(90);
@@ -322,7 +324,7 @@ if (how === 'wasm') {
     answers.push(...r.stdout.trimEnd().split('\n'));
   }
 }
-const ALL = ['crowded', 'list', 'tents', 'rent', 'land', 'pension', 'profit', 'idle', 'cheapfood', 'broke', 'strike', 'tax', 'wealthtax', 'suit', 'bust', 'squeeze', 'tight', 'worn', 'pace', 'flatpay', 'lowwage', 'moved', 'cloth', 'food', 'dear', 'bigshop', 'nothing', 'queuefood', 'queuecloth', 'rentup', 'noclinic', 'noclinicfar', 'fever', 'cold', 'noschool', 'noschoolfar', 'crowdedclass', 'untaught', 'nodegree', 'ferry', 'bridgeshut', 'far', 'roads', 'roadshut', 'nohall', 'unfair', 'perks', 'closed', 'nopark', 'fullpark', 'smoke', 'smell', 'noservice', 'noperks', 'notea', 'deartea', 'nopower', 'nostreets', 'nowares', 'dearwares'];
+const ALL = ['crowded', 'list', 'tents', 'rent', 'land', 'pension', 'profit', 'idle', 'cheapfood', 'broke', 'strike', 'tax', 'wealthtax', 'suit', 'bust', 'squeeze', 'tight', 'worn', 'pace', 'flatpay', 'lowwage', 'moved', 'cloth', 'food', 'dear', 'bigshop', 'nothing', 'queuefood', 'queuecloth', 'rentup', 'noclinic', 'noclinicfar', 'fever', 'cold', 'noschool', 'noschoolfar', 'crowdedclass', 'untaught', 'nodegree', 'ferry', 'bridgeshut', 'far', 'roads', 'roadshut', 'nohall', 'unfair', 'perks', 'closed', 'nopark', 'fullpark', 'smoke', 'coalsmoke', 'smell', 'noservice', 'noperks', 'notea', 'deartea', 'nopower', 'nocoal', 'nostreets', 'nowares', 'dearwares'];
 const ms = performance.now() - t;
 if (answers.length !== jobs.length) throw new Error(`${jobs.length} requests, ${answers.length} answers`);
 const bad = jobs.map((j, i) => { const got = JSON.parse(answers[i]); return [j.where, got.error ? `the core stopped: ${got.error}` : each && differ(j.want, got) ? every(j.want, got).join(' | ') : differ(j.want, got)]; }).filter(x => x[1]);

@@ -1,4 +1,5 @@
 #include "works.hpp"
+#include "electric.hpp"
 #include "who.hpp"
 #include "ledger.hpp"
 #include "profile.hpp"
@@ -157,7 +158,11 @@ void finished(State &s, const Plan &plan, const std::string &d, int lot) {
   else if (id == "clean") f.clean = true;
   else if (id == "ward") f.ward = 48;
   else if (id == "camp") f.camp[d] = CAMP_WEEKS;
-  else if (id == "power") f.power++;
+  else if (id == "power") {
+    f.power++;
+    make(s, "coal", FIRST_COAL); // the first coal is part of the price
+    for (auto &l : s.lots) if (l.kind == "station") { if (l.on) l.up = l.floors() + 1; else l.on = std::max(1, s.week); }
+  }
   else if (id == "streets") f.paved = true, f.roads = std::max(f.roads, 90.0);
   else if (Lot *l = s.lot(lot)) {
     if (l->on) l->up = l->floors() + 1;

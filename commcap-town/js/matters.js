@@ -6,7 +6,7 @@ import * as A from './arrivals.js';
 import * as K from './capital.js';
 import * as Foe from './politics.js';
 import { MOOD } from './firms.js';
-import { gridShare, factoryWatts } from './electric.js';
+import { gridShare, factoryWatts, coalShort, coalNeed } from './electric.js';
 import { reason, voice } from './stories.js';
 const R = { ...Rules, ...Core },
   num = v => Math.round(v).toLocaleString('en'),
@@ -119,7 +119,19 @@ export function matters(S) {
       }
   const watts = R.wanting(S).appliances + factoryWatts(S),
     grid = gridShare(S, R.wanting(S).appliances);
-  if (watts > 60 && grid < 0.8 && !S.projects.some(p => p.plan === 'power'))
+  const dim = coalShort(S, R.wanting(S).appliances);
+  if (dim || (S.pits > 0 && S.power)) {
+    const weeks = Math.floor(S.goods.coal / Math.max(1, coalNeed(S))),
+      plant = S.lots.find(l => l.kind === 'station' && l.on),
+      seller = R.sellers(S, 'coal').find(k => !S.deals.some(d => d.who === k));
+    add('coal', dim ? 58 : 36, 'davi', dim ? 'Coal runs short' : 'No coal is loaded abroad', `The store lasts for ${weeks < 1 ? 'less than one week' : many(weeks, 'week')}.${S.pits > 0 ? ` The miners stay out for ${many(S.pits, 'more week')}, and your standing order waits.` : ''}${S.quarantine ? ' The harbour is closed, so no ship can land.' : ''}`, [
+      opt('toopen', 'coal', 'Buy coal now', 'It arrives in a month'),
+      ...(S.policy.first === 1 ? [] : [opt('first', '1', 'Power for homes first', 'Factories get the rest')]),
+      ...(plant ? [opt('lot', plant.id, 'Go to the power station', 'Its store and its orders')] : []),
+      ...(seller && !S.deals.some(d => d.good === 'coal') ? [opt('partner', seller, `Talk to ${R.PARTNERS[seller].name}`, 'It sells coal by deal')] : []),
+    ]);
+  }
+  if (!dim && watts > 60 && grid < 0.8 && !S.projects.some(p => p.plan === 'power'))
     add('power', 30 + (1 - grid) * 14, feels(S, 'more'), S.power ? 'Too little electric power' : 'No electric power', `Homes and factories ask for ${num(watts)} units and get ${Math.round(grid * 100)}% of them.`, [opt('lens', 'power', 'Look at the power', 'Who asks for it, and who gets it'), project(S, 'power')]);
   for (const d of S.deals.filter(d => d.left <= 3))
     add('deal-' + d.who, 38, 'jonah', `${R.PARTNERS[d.who].name}: the deal ends`, `${num(d.size)} ${R.GOODS[d.good]} a month came with it.`, [opt('partner', d.who, `Talk to ${R.PARTNERS[d.who].name}`, 'Look at the terms')], d.left < 1 ? 'now' : `in ${many(d.left, 'month')}`);

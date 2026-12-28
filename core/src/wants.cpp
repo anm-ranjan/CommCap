@@ -175,11 +175,12 @@ double wantsWeek(State &s) {
   }
   s.rest["life"]["have"] = row(have);
   s.rest["life"]["all"] = row(all);
-  // Electric power: coal from abroad, and a small fee from every household that uses it
+  f.lamps = all[Appliances];
+  // Electric power: a small fee from every household that uses it, and the coal it takes
   if (f.power != 0) {
-    pay(s, "state", "abroad", f.power * 90, "Coal for electric power");
     charge("state", "Electric power sold", [&](size_t i) { return who[i].n * list[i][Appliances].want * list[i][Appliances].has * 0.4; });
   }
+  coalWeek(s);
   if (plan) return wares(s, all);
   // Tea: what a deal has brought first, and the shops order the rest themselves
   double t = 0;

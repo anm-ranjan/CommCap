@@ -1,7 +1,8 @@
 // Graphics only. Reads the town and the game state, never changes them.
 import * as T from '../vendor/three.module.min.js';
 import { SIZE, ROAD, heightAt } from './town.js';
-import { linked } from './rules.js';
+import { linked, siteOf } from './rules.js';
+import { coalNeed, output } from './electric.js';
 import { makeLife } from './life.js';
 
 const C = { grass: '#8fae5b', dry: '#b5b468', rock: '#a59b8b', sand: '#e6d3a0', bed: '#4f8f96', earth: '#8d6b4f', road: '#cdbfa6', kerb: '#a8987e', stone: '#b9b2a6', brick: '#b4523a', brick2: '#c96f4a', wall: '#f3e8d2', wall2: '#e9cfa6', wall3: '#d9e2dc', roof: '#a63f2c', roof2: '#7d4a3a', slate: '#4e5f6b', wood: '#8a5f3c', dark: '#35302e', glass: '#ffe6a1', white: '#fbf7ee', green: '#5f9145', sea: '#2f8c99', red: '#d2452f', blue: '#2d6f8a', yellow: '#edb33c' };
@@ -52,9 +53,14 @@ const DRAW = {
     const [w, r] = { cannery: [C.white, C.blue], furniture: [C.wood, C.roof2], engines: [C.brick, C.slate], appliances: [C.white, C.red] }[firm]; for (const x of u ? [-1.3, 1.3] : [-1.3]) { const h = u > (x < 0 ? 1 : 2) ? 3.1 : 1.7; /* the third and fourth hall stand on top of the first two */ if (h > 2) k.windows(x - .7, x + .7, 2.1, 1, 2, 1, C.glass, .4, .6); k.box(x, 0, -.3, 2.3, h, 2.6, w).gableZ(x, h, -.3, 2.3, .75, 2.6, r, w).windows(x - .7, x + .7, .7, 1, 2, 1, C.glass, .4, .6).windows(x, x, 0, 1, 1, 1, C.dark, .5, .95).windows(x - .7, x + .7, .7, -1.6, 3, -1, C.slate, .36, .6); }
     if (!u) { if (firm === 'furniture') for (const [i, y] of [[0, 0], [1, 0], [2, 0], [.5, .28], [1.5, .28]]) k.box(.75 + i * .34, y, -.3, .28, .26, 2, C.wood, C.wall2); else if (firm === 'cannery') for (let i = 0; i < 6; i++) k.cyl(.7 + (i % 3) * .55, 0, -1 + (i > 2) * .7, .22, .22, .5, i % 2 ? C.blue : C.wood, 8); else k.box(1.2, 0, -.6, 1.2, .5, 1, C.dark).cyl(1.2, .5, -.6, .3, .3, .5, C.red, 8); }
   },
+  station(k, b, u = 0) { // each new station adds a boiler house and a chimney
+    k.box(.3, 0, .1, 3.6, 1.9, 2.6, C.brick).gable(.3, 1.9, .1, 3.6, .7, 2.6, C.slate, C.brick).windows(-1, 1.6, .4, 1.4, 4, 1, C.glass, .4, 1).windows(-1, 1.6, .4, -1.2, 4, -1, C.glass, .4, 1);
+    for (let i = 0; i <= u; i++) k.cyl(-1.95, 0, .95 - i * .62, .27, .19, 4.6 - (i % 2) * .5, C.brick2, 10).cyl(-1.95, 4.3 - (i % 2) * .5, .95 - i * .62, .24, .24, .16, C.white, 10);
+    for (let i = 0; i < u; i++) k.box(-.5 + i * 1, 1.9, .1, .7, 1.1, 1.3, C.brick2);
+  },
   farm() {}, park() {},
 };
-const CHIMNEY = { mill: [3.1, 5.4, 1], kiln: [-1.3, 5, -.4] };
+const CHIMNEY = { mill: [3.1, 5.4, 1], kiln: [-1.3, 5, -.4], station: [-1.95, 4.6, .95] };
 
 export function makeView(host, town, on) {
   const gl = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap; gl.shadowMap.autoUpdate = false; host.prepend(gl.domElement);
@@ -101,7 +107,7 @@ export function makeView(host, town, on) {
   /** A lens: buildings in the list get its colour, everything else turns grey. Null shows the town as it is. */
   function wash(list) { paint = list; for (const m of [mat, soil]) m.color.set(list ? '#8b9499' : '#ffffff'); if (!built) return; const at = built.geometry.attributes.color, c = at.array; c.set(plain); if (list) { for (let i = 0; i < c.length; i += 3) c[i] = c[i + 1] = c[i + 2] = (c[i] * .3 + c[i + 1] * .55 + c[i + 2] * .15) * .5; for (const id in list) { const r = part.get(+id); if (!r) continue; const q = rgb(list[id]); for (let i = r[0]; i < r[1]; i += 3) { const l = .45 + (plain[i] * .3 + plain[i + 1] * .55 + plain[i + 2] * .15) * .9; c[i] = q.r * l; c[i + 1] = q.g * l; c[i + 2] = q.b * l; } } } at.needsUpdate = true; }
   function refresh(S) {
-    const on = S.lots.filter(l => l.on || l.rise), sites = S.projects.filter(p => typeof p.lot === 'number'), s = on.map(l => l.id + 'u' + (l.up || 0) + (l.rise ? 'r' + (l.rise >> 1) : '')).join() + '|' + sites.map(p => p.lot + ':' + Math.floor(p.done * 3)).join();
+    const on = S.lots.filter(l => l.on || l.rise), sites = S.projects.map(p => ({ lot: siteOf(S, p), done: p.done })).filter(p => p.lot != null), s = on.map(l => l.id + 'u' + (l.up || 0) + (l.rise ? 'r' + (l.rise >> 1) : '')).join() + '|' + sites.map(p => p.lot + ':' + Math.floor(p.done * 3)).join();
     const bp = S.projects.find(p => p.plan === 'bridge'); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); life.sync(S); dress(); stack(S); rails(S.tram); meet(S);
     if (s === sig) return; sig = s; const k = new Kit(); live.clear(); part.clear();
     for (const l of on) { const b = town.lots[l.id], c0 = k.c.length; if (l.rise) drawSite(k, b, 1 - l.rise / (b.kind === 'works' ? 20 : 10)); else { drawLot(k, b, l.up || 0, S.firms.find(f => f.lot === l.id)?.k); live.set(l.id, b); } part.set(l.id, [c0, k.c.length]); } for (const p of sites) { const l = S.lots.find(l => l.id === p.lot); drawSite(k, town.lots[p.lot], p.done / 4, !!l.on, l.up || 0); }
@@ -119,12 +125,12 @@ export function makeView(host, town, on) {
   // Where everybody is comes from life.js, which reads the real numbers. Here they only get a shape and a colour.
   const life = makeLife(town), CROWD = 340;
   const TRADE = { kiln: '#b4523a', farm: '#e0b83e', mill: '#2d6f8a', shop: '#8a5aa0', service: '#8a5aa0', port: '#3fa7a0', build: '#ee8a2a', clinic: '#ffffff', school: '#4d8a4a', pension: '#a9a39a', owner: '#35302e', out: '#5f5a57', strike: '#e0a02f', cannery: '#7fb6d8', furniture: '#8a5f3c', engines: '#7a2f2a', appliances: '#d86a8a', pupil: '#e8564a', street: '#e8564a' };
-  const LOAD = { bricks: '#c2583c', food: '#e6c04a', cloth: '#6f9fc4', tea: '#6d8a4a', machines: '#8b9298', timber: '#a9784a', fish: '#9cc3d6', furniture: '#7d4a3a', engines: '#4b4a50', appliances: '#f0ece2' };
+  const LOAD = { bricks: '#c2583c', food: '#e6c04a', cloth: '#6f9fc4', tea: '#6d8a4a', coal: '#2b2a2e', machines: '#8b9298', timber: '#a9784a', fish: '#9cc3d6', furniture: '#7d4a3a', engines: '#4b4a50', appliances: '#f0ece2' };
   const figure = inst(one(k => k.cyl(0, 0, 0, .13, .09, .34, C.white, 6).cyl(0, .34, 0, .09, .07, .16, '#a06a48', 6)), new T.MeshLambertMaterial({ vertexColors: true }), CROWD);
   const carts = inst(one(k => k.box(0, .16, 0, .5, .2, .8, C.wood).box(0, .1, .85, .26, .42, .55, C.roof2).cyl(0, .5, 1.05, .1, .08, .2, C.roof2, 5)), mat, 24);
   const loads = inst(one(k => k.box(0, 0, 0, .42, .24, .62, C.white)), new T.MeshLambertMaterial({ vertexColors: true }), 60);
   // What lies in each building, as crates along the free side that faces the viewer. One crate for each cart load, up to 6 of one good and 12 in all.
-  const CRATE = { food: 100, tea: 100, cloth: 200, timber: 6, bricks: 9, machines: 2, fish: 13, furniture: 6, engines: 3, appliances: 10 }, PILES = 260;
+  const CRATE = { food: 100, tea: 100, coal: 30, cloth: 200, timber: 6, bricks: 9, machines: 2, fish: 13, furniture: 6, engines: 3, appliances: 10 }, PILES = 260;
   const piles = inst(one(k => k.box(0, 0, 0, .3, .24, .3, C.white)), new T.MeshLambertMaterial({ vertexColors: true }), PILES, true); piles.count = 0; let heap = '';
   const yards = new Map(); // for each building: the places for one row of six crates, on free ground
   function yard(b) {
@@ -240,7 +246,7 @@ export function makeView(host, town, on) {
     if (S.tram) { const L = trunk.length - 3, at = s => { const j = Math.floor(s), f = s - j, a = trunk[j], b = trunk[j + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }; if (Math.abs(rides[0].s - rides[1].s) < 5 && (rides[1].s - rides[0].s) * (rides[0].v - rides[1].v) > 0) for (const r of rides) r.v = -r.v; rides.forEach((r, i) => { r.s += r.v * k * (S.bridge.shut ? 0 : 2); if (r.s < 2) { r.s = 2; r.v = Math.abs(r.v); } if (r.s > L) { r.s = L; r.v = -Math.abs(r.v); } const p = at(r.s), a = at(Math.max(0, r.s - .7)), b = at(Math.min(L + 1, r.s + .7)); D.position.set(p[0], p[1] + .05, p[2]); D.rotation.set(0, Math.atan2(b[0] - a[0], b[2] - a[2]), 0); D.scale.setScalar(1); D.updateMatrix(); trams.setMatrixAt(i, D.matrix); }); trams.instanceMatrix.needsUpdate = true; board(p => at(Math.max(0, Math.min(L + 1, p)))); }
     { const up = S.water ? .95 : 0; water.position.y += (-2.45 + up - water.position.y) * Math.min(1, dt * .8); }
     for (const f of fleet) { f.m.visible = f.t >= 0; if (f.t < 0) continue; f.t += k * .085; const t = f.t < 1 ? f.t : f.t < 1.6 ? 1 : 2.6 - f.t, q = 1 - (1 - t) * (1 - t); if (f.t > 2.6) { f.t = -1; continue; } const a = pathAt(q), b = pathAt(Math.min(1, q + .01)), c = pathAt(Math.max(0, q - .01)); f.m.position.set(a[0], water.position.y + 2.5 + Math.sin(clock * 1.4 + f.i) * .04, a[1]); f.m.rotation.y = Math.atan2(b[0] - c[0], b[1] - c[1]) + (f.t > 1.6 ? 0 : 0); }
-    let n = 0; for (const b of town.lots) { const c = CHIMNEY[b.kind]; if (!c || !live.has(b.id)) continue; const power = b.kind === 'mill' ? S.mill.jobs / 82 : S.kiln.jobs / 86, fx = b.uz * b.side, fz = -b.ux * b.side; for (let i = 0; i < 10; i++) { const t = (clock * .09 + i / 10) % 1; D.position.set(b.x + fz * c[0] + fx * c[2] + t * 5, b.y + c[1] + t * 5.5, b.z - fx * c[0] + fz * c[2] - t * 1.6); D.rotation.set(0, 0, 0); D.scale.setScalar(i / 10 < power ? (.45 + t * 2.1) * (t > .8 ? (1 - t) * 5 : 1) : 0); D.updateMatrix(); if (n < 40) puff.setMatrixAt(n++, D.matrix); } } puff.count = n; puff.instanceMatrix.needsUpdate = true;
+    let n = 0; for (const b of town.lots) { const c = CHIMNEY[b.kind]; if (!c || !live.has(b.id)) continue; const power = b.kind === 'station' ? Math.min(1, coalNeed(S) / 60) * (output(S) > 0 ? 1 : 0) : b.kind === 'mill' ? S.mill.jobs / 82 : S.kiln.jobs / 86, fx = b.uz * b.side, fz = -b.ux * b.side; for (let i = 0; i < 10; i++) { const t = (clock * .09 + i / 10) % 1; D.position.set(b.x + fz * c[0] + fx * c[2] + t * 5, b.y + c[1] + t * 5.5, b.z - fx * c[0] + fz * c[2] - t * 1.6); D.rotation.set(0, 0, 0); D.scale.setScalar(i / 10 < power ? (.45 + t * 2.1) * (t > .8 ? (1 - t) * 5 : 1) : 0); D.updateMatrix(); if (n < 40) puff.setMatrixAt(n++, D.matrix); } } puff.count = n; puff.instanceMatrix.needsUpdate = true;
     const se = Math.floor(S.week % 48 / 12); leaf[1].color.lerp(rgb(paint ? '#8b9499' : SEASON[se]), Math.min(1, dt * (paint ? 6 : 1.5))); leaf[0].color.copy(mat.color);
     gl.render(scene, cam);
   }

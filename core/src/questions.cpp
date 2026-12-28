@@ -1,6 +1,7 @@
 #include "questions.hpp"
 #include "bank.hpp"
 #include "deals.hpp"
+#include "electric.hpp"
 #include "ledger.hpp"
 #include "people.hpp"
 #include "planning.hpp"
@@ -258,11 +259,21 @@ void war(State &s, int v) {
   s.eco.depend.at(at) = 0;
 }
 
+/** The miners abroad stop work. Ships at sea still arrive, and a full store helps over the rest. */
+void pitsAsk(State &s, int v) {
+  s.facts.pits = PITS;
+  if (v == 0) {
+    const double n = std::max(20.0, std::ceil(coalNeed(s) * 8));
+    pay(s, "state", "abroad", n * 5, "Coal for electric power");
+    s.eco.orders.push_back({"coal", static_cast<int>(n), s.week + static_cast<int>(SEA)});
+  } else if (v == 1) { rule(s, "first") = 1; like(s, {"yara", "davi"}, -4); like(s, {"tomas", "rosa"}, 2); }
+}
+
 struct Question {
   const char *id;
   int options, gap, harsh;             // gap: weeks until it can come again. harsh: the answer that leaves people alone, or -1
   void (*answer)(State &, int);
-  char side;                           // 'p' and 'm': only there. ' ': the capitalist side. '-': something else brings it up
+  char side;                           // 'p' and 'm': only there. ' ': the capitalist side. 'b': both. '-': something else brings it up
   bool (*can)(const State &);
   double (*weight)(const State &);
 };
@@ -288,6 +299,7 @@ const Question QUESTIONS[] = {
     {"default", 3, 0, 2, unpaid, '-', nullptr, nullptr},
     {"closing", 3, 0, -1, closing, '-', nullptr, nullptr},
     {"war", 2, 0, -1, war, '-', nullptr, nullptr},
+    {"pits", 3, 336, -1, pitsAsk, 'b', [](const State &s) { return s.week > 100 && s.facts.power > 0 && s.facts.pits == 0; }, [](const State &) { return 2.0; }},
 };
 const Question *find(const std::string &id) { for (const auto &q : QUESTIONS) if (id == q.id) return &q; return nullptr; }
 
@@ -402,7 +414,7 @@ void events(State &s) {
   std::vector<std::pair<const Question *, double>> list;
   double all = 0;
   for (const auto &q : QUESTIONS) {
-    if (!(s.plan() ? q.side == 'p' : q.side == 'm' || q.side == ' ')) continue;
+    if (q.side != 'b' && !(s.plan() ? q.side == 'p' : q.side == 'm' || q.side == ' ')) continue;
     if (const Json *again = e.asks.find(q.id); again && again->type == Json::Type::Number && again->num > s.week) continue;
     if (!q.can(s)) continue;
     list.emplace_back(&q, q.weight(s));

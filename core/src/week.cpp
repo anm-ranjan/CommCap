@@ -89,7 +89,7 @@ double cloth(State &s, double n, double ships) {
   m.jobs = m.jobs > want ? std::max(want, m.jobs - std::max(1.0, jsRound(m.jobs * 0.045))) : std::min(want, m.jobs + 1);
   millConfidence(s);
   if (e.aid != 0) pay(s, "state", "mill", 260, "Help for the mill");
-  pay(s, "mill", "state", std::min(e.money.at("mill"), jsRound(millWatts(s) * gridShare(s) * WATT_PRICE)), "Electric power sold");
+  pay(s, "mill", "state", std::min(e.money.at("mill"), jsRound(millWatts(s) * workShare(s) * WATT_PRICE)), "Electric power sold");
   if (e.sell["cloth"]) ships += exportSale(s, "cloth", clamp(e.goods.at("cloth") - 300, 0, 40));
   // How skilled the crew can become depends on training and on new ideas
   const double top = 1 + (count(s, "vocational") ? 0.12 * skillFit(s) : 0) + ideas(s);

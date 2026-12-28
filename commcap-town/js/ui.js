@@ -186,9 +186,28 @@ function powerLine() {
     share = Grid.gridShare(S, home),
     now = Math.round((Grid.powered(S) - 1) * 100);
   return `Homes ask for ${num(home)} units and factories for ${num(works)}. ${
-    can ? `Your ${S.power === 1 ? 'station gives' : S.power + ' stations give'} ${num(can)}, so everybody gets ${pct(share)}% of what they ask for.` : 'There is no station yet.'
+    can ? `Your ${S.power === 1 ? 'station gives' : S.power + ' stations give'} ${num(Math.min(can, Grid.output(S)))}, so ${S.policy.first ? `homes get ${pct(share)}% and factories ${pct(Grid.workShare(S))}%` : `everybody gets ${pct(share)}%`} of what they ask for.${Grid.coalShort(S, home) ? ' <b>Coal is short, so it gives less than it could.</b>' : ''}` : 'There is no station yet.'
   } ${works ? `Factory machines run ${now ? `${Math.abs(now)}% ${now > 0 ? 'above' : 'below'}` : 'at'} their normal output because of it.` : ''} ${soon ? 'More is being built. ' : ''}${
     want > can + soon ? `${S.power + soon ? 'Another' : 'A'} station would cover ${num(Math.min(R.POWER, want - can - soon))}${can + soon ? ' more' : ' of them'}.` : `<b>${S.power + soon ? 'Another' : 'A'} station would change nothing today.</b> The demand grows with new factory halls, better looms and richer homes.`
+  }`;
+}
+/** The coal in store, where the next of it comes from, and who gets power first */
+function coalLine() {
+  const need = Grid.coalNeed(S),
+    weeks = S.goods.coal / Math.max(0.01, need),
+    sea = R.ordered(S, 'coal'),
+    deals = S.deals.filter(d => d.good === 'coal'),
+    may = !S.foe.power,
+    bill = Math.round(need * R.openPrice(S, 'coal', Math.max(1, Math.round(need))));
+  return `<h3>Coal</h3><p>The station needs <b>${num(need)}</b> a week. <b>${num(S.goods.coal)}</b> lie at the harbour${weeks < 52 ? `, enough for ${plural(Math.floor(weeks), 'week')}` : ''}${sea ? `, and ${num(sea)} are at sea` : ''}. ${
+    deals.length ? deals.map(d => `${R.PARTNERS[d.who].name} sends ${num(d.size)} a month by deal.`).join(' ') : `The open market asks about ${num(bill)} a week for it. A deal is cheaper.`
+  }${S.pits > 0 ? ` <b>The miners abroad are on strike for ${plural(S.pits, 'more week')}. Your standing order waits, and buying by hand is dear.</b>` : ''}${weeks < Grid.SAVE ? ' <b>Below four weeks the station saves coal, and everybody gets less.</b>' : ''}</p>${
+    may
+      ? `${slider('coal', ...DIAL.coal)}<h3>Who gets power first</h3><div class="pick slim">${['All alike', 'Homes', 'Factories'].map((x, i) => btn('first', i, x, on(S.policy.first === i))).join('')}</div>${choices([
+          { go: 'toopen', v: 'coal', text: 'Buy coal now', small: 'On the open market' },
+          ...R.sellers(S, 'coal').filter(k => !S.deals.some(d => d.who === k)).map(k => ({ go: 'partner', v: k, text: `Coal from ${R.PARTNERS[k].name}`, small: `${num1(R.quote(S, k, 'coal'))} each by deal` })),
+        ])}`
+      : ''
   }`;
 }
 /** How far the next workshop of graduates is */
@@ -220,6 +239,7 @@ const HOLD = {
   dearwares: 'Many cannot pay for it. Taxes, tariffs and rents decide what is left.',
   nowares: 'The shops do not get enough of it.',
   nopower: 'There is too little electric power for homes and factories together.',
+  nocoal: 'The power station has too little coal.',
   nostreets: 'The streets are too bad for cars.',
 };
 function townsfolk() {
@@ -246,7 +266,7 @@ function start(state) {
   view = makeView($('stage'), town, {
     pick: b => {
       const l = b && S.lots[b.id];
-      if (l && (l.on || l.rise || (l.kind === 'park' && S.camp[l.d] > 0) || S.projects.some(p => p.lot === l.id))) open({ tab: 'people', lot: l.id });
+      if (l && (l.on || l.rise || (l.kind === 'park' && S.camp[l.d] > 0) || S.projects.some(p => R.siteOf(S, p) === l.id))) open({ tab: 'people', lot: l.id });
     },
   });
   marks = {};
@@ -277,10 +297,10 @@ function start(state) {
       const t = p.wait ? `Waiting for ${p.wait}` : `${R.PLANS[p.plan].name} ${Math.round(p.done * 25)}%`;
       if (['bridge', 'dredge', 'tram', 'ferry'].includes(p.plan)) return [t, ...view.bridgeSpot()];
       const b =
-        typeof p.lot === 'number'
-          ? town.lots[p.lot]
+        R.siteOf(S, p) != null
+          ? town.lots[R.siteOf(S, p)]
           : town.lots.find(l => l.kind === { looms: 'mill', clean: 'kiln', ward: 'hall', roads: 'harbour' }[p.plan]);
-      return b ? [t, b.x, b.y + 5, b.z] : null; // power stations and streets have no building of their own yet
+      return b ? [t, b.x, b.y + 5, b.z] : null; // streets have no building of their own yet
     });
   for (let i = 0; i < 6; i++)
     tag('lens', () => {
@@ -1101,7 +1121,7 @@ const priceWord = d =>
 /** One market for every good. Each row says what it costs today, what there is, and what can be bought and sold. */
 function market() {
   const makes = g => g === 'cloth' || S.firms.some(f => R.makes(f.k) === g),
-    all = ['cloth', 'fish', 'furniture', 'engines', 'appliances', 'timber', 'machines', 'bricks', ...(planned() ? ['tea'] : [])];
+    all = ['cloth', 'fish', 'furniture', 'engines', 'appliances', 'timber', 'machines', 'bricks', 'coal', ...(planned() ? ['tea'] : [])];
   return `<h3 id="market">The market</h3><p class="soft">Prices rise and fall. ${
     planned()
       ? 'Everything you sell brings foreign money, and everything you buy costs it.'
@@ -1328,7 +1348,7 @@ function chart() {
 }
 // ---------- Single households and buildings ----------
 const kin = () => (ui.tab === 'people' && ui.fam != null && S.households.list.find(h => h.id === ui.fam)) || null,
-  LOT = { cottage: 'Cottage', flats: 'Block of flats', shop: 'Shop', farm: 'Farm', kiln: 'Brickworks', mill: 'Cloth mill', harbour: 'Harbour', clinic: 'Clinic', school: 'Primary school', vocational: 'Vocational school', hall: 'Festival hall', park: 'Park' },
+  LOT = { cottage: 'Cottage', flats: 'Block of flats', shop: 'Shop', farm: 'Farm', station: 'Power station', kiln: 'Brickworks', mill: 'Cloth mill', harbour: 'Harbour', clinic: 'Clinic', school: 'Primary school', vocational: 'Vocational school', hall: 'Festival hall', park: 'Park' },
   WORK = { kiln: 'the brickworks', farm: 'the farms', mill: 'the mill', port: 'the harbour', build: 'the building sites', shop: 'the shops', clinic: 'the clinic', school: 'the school', state: 'the town hall', owner: 'their own firms' },
   firmAt = id => S.firms.find(f => f.lot === id),
   lotName = l => (l.kind === 'park' && !l.on && S.camp[l.d] > 0 ? 'Emergency homes' : !l.on && !firmAt(l.id) ? 'Building site' : l.kind === 'works' ? R.FIRMS[firmAt(l.id)?.k]?.name || 'Empty works' : LOT[l.kind] || cap1(l.kind)),
@@ -1475,7 +1495,7 @@ function building(l) {
     camp = l.kind === 'park' && S.camp?.[l.d] > 0 ? hardest(H.filter(h => h.camp === l.d)) : [],
     work = H.filter(h => h.at === l.id),
     buys = l.kind === 'shop' && l.on ? H.filter(h => by.get(h.id).shop === l.id).length : 0,
-    job = S.projects.find(p => p.lot === l.id),
+    job = S.projects.find(p => R.siteOf(S, p) === l.id),
     ways = work.map(h => by.get(h.id).way).filter(w => w != null),
     far = ways.length ? ways.reduce((a, w) => a + w, 0) / ways.length : 0,
     road = R.carts(S),
@@ -1541,7 +1561,7 @@ const LENS = {
         : ''
     }${open_() && (R.OPEN[g] || R.PRODUCTS[g]) && !(g === 'tea' && !planned()) ? row1(g, g === 'cloth' || S.firms.some(f => R.makes(f.k) === g)) : ''}${planned() && ['food', 'cloth'].includes(g) ? shelf(g) : ''}`;
   },
-  power: () => `<h2>Power</h2>${key([shade(0), 'gets nothing'], [shade(100), 'gets all it asks for'])}<p>${powerLine()}</p>${
+  power: () => `<h2>Power</h2>${key([shade(0), 'gets nothing'], [shade(100), 'gets all it asks for'])}<p>${powerLine()}</p>${S.power ? coalLine() : ''}${
     open_() ? choices([works('power'), works('looms')]) : ''
   }`,
   work() {
@@ -1586,6 +1606,7 @@ function hall() {
 }
 /** Settings that belong to a building. The numbers on the scale are the ones in the budget. */
 const DIAL = {
+  coal: ['Coal to keep in store', 0, 12, ' weeks', 'The town orders by itself when less is there. Below four weeks the station saves, and a large store helps when no ship comes. At 0 you order by hand.'],
   tariff: ['Tariff on foreign cloth', 0, 100, '%', 'High: the mill is safe and cloth is dear. Low: the opposite.', 10],
   tarFood: ['Tariff on foreign grain', 0, 60, '%', 'High: the farm earns more and bread is dearer.', 10],
   tarGoods: ['Tariff on foreign factory goods', 0, 60, '%', 'Protects your factories, and makes their goods dearer in the shops.', 10],
@@ -1601,8 +1622,8 @@ const DIAL = {
 function deeds(l) {
   const k = l.kind,
     f = firmAt(l.id),
-    job = S.projects.find(p => p.lot === l.id),
-    grid = Grid.gridShare(S, W.wanting(S).appliances) * 100,
+    job = S.projects.find(p => R.siteOf(S, p) === l.id),
+    grid = Grid.workShare(S) * 100,
     line = (name, v) => `<span>${name}</span><div><i style="width:${Math.max(0, Math.min(100, v))}%;--c:${tone(v)}"></i></div><b>${Math.round(v)}%</b>`,
     dial = x => slider(x, ...DIAL[x]),
     page = (v, text, small) => ({ go: 'page', v, text, small }),
@@ -1649,6 +1670,10 @@ function deeds(l) {
   if (k === 'vocational') {
     acts.push(page('budget#schools', 'All schools', 'What they cost and reach'));
     dials = ['trades'];
+  }
+  if (k === 'station' && l.on) {
+    state += `<p>${powerLine()}</p>${coalLine()}`;
+    acts.push(works('power', null, 'A larger station'), works('clean'), { go: 'lens', v: 'power', text: 'Who gets the power', small: 'See it in the town' });
   }
   if (k === 'hall') acts.push(works('hall'), works('ward'));
   if (k === 'park') acts.push(works('park', l.d, 'A larger park'));
@@ -2098,6 +2123,12 @@ const GO = {
     ui.matter = null;
     draw(true);
   },
+  first: v => {
+    const e = R.act(S, { t: 'policy', k: 'first', v: +v });
+    if (e) return toast(e, 'bad');
+    toast(['Homes and factories share the power alike.', 'Homes get their power first.', 'Factories get their power first.'][v], 'good');
+    draw(true);
+  },
   site: v => {
     const [plan, d] = v.split(':');
     open({ tab: 'build', plan, d: d || ui.d, who: null });
@@ -2212,7 +2243,7 @@ const GO = {
     if (e) return toast(e, 'bad');
     const p = S.projects[S.projects.length - 1];
     ui.plan = null;
-    plan === 'bridge' ? view.lookBridge() : typeof p.lot === 'number' && view.lookLot(p.lot);
+    plan === 'bridge' ? view.lookBridge() : R.siteOf(S, p) != null && view.lookLot(R.siteOf(S, p));
     view.refresh(S);
     toast(speed ? 'Funded. The crew is on its way.' : 'Funded. Work starts when time runs.', 'good');
     draw(true);
@@ -2419,6 +2450,8 @@ function remedy(who, n) {
     news();
     return draw(true);
   }
+  if (x.id === 'coalbuy') return GO.toopen('coal');
+  if (tab === 'budget' && ['coal', 'first'].includes(a)) return GO.lens('power'); // coal and power are decided there
   if (tab === 'trade' && a === 'sell') return GO.tosell();
   open(
     tab === 'build'
