@@ -1,6 +1,7 @@
 #include "hardship.hpp"
 #include "who.hpp"
 #include "people.hpp"
+#include "spirits.hpp"
 #include "works.hpp"
 #include <algorithm>
 
@@ -19,15 +20,16 @@ double weight(const State &s, const Household &h) {
   const double pay = std::clamp(s.facts.rule("dole") / 80 * s.facts.part, 0.0, 1.0);
   return (1 - DOLE * pay) * (1 - SAVED * std::min(1.0, h.savings / RESERVE)) * (h.home < 0 ? 1 + HOMELESS : 1) * (1 + DEBT * std::min(1.0, h.owes / DEEP));
 }
-/** Doctors with time for these people help them out of it, and slow the fall. 1 when there are just enough of them. */
-double care(const State &s) { return 1 - DOCTORS + DOCTORS * std::min(1.5, count(s, "clinic") * SERVES / std::max(1, population(s))); }
 } // namespace
+
+/** Doctors with time for these people help them out of it, and slow the fall */
+double healing(const State &s) { return 1 - DOCTORS + DOCTORS * std::min(1.5, count(s, "clinic") * SERVES / std::max(1, population(s))); }
 
 double drinking(const Household &h) { return std::clamp((h.worn - SHOWS) * EACH, 0.0, WORST); }
 bool passedOver(const Household &h, double dice) { return dice < SHUNNED * std::min(1.0, h.worn / WORN_OUT); }
 void hardship(State &s) {
   if (!s.houses || s.plan()) return;
-  const double doctors = care(s);
+  const double doctors = healing(s);
   for (auto &h : s.houses->list) {
     if (h.job != Job::Idle) {
       h.weeks = 0;

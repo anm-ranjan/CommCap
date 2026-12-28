@@ -10,6 +10,7 @@
 #include "prices.hpp"
 #include "profile.hpp"
 #include "questions.hpp"
+#include "spirits.hpp"
 #include "wants.hpp"
 #include "week.hpp"
 #include "works.hpp"
@@ -38,6 +39,7 @@ const std::vector<std::string> &makers() {
 struct Reform { const char *id, *name; double party; };
 constexpr Reform REFORMS[] = {{"plots", "allow private plots", 9}, {"shops", "allow small private shops", 11}, {"councils", "give workers a say", 8}, {"press", "open the press", 13}};
 const char *const NAMES[] = {"Oskar Lind", "Mirela Dorn", "Tomo Hale", "Vera Pasko", "Idris Kane", "Lena Moor", "Joao Brandt", "Sela Quist", "Anton Reeve", "Dalia Fenn"};
+constexpr double TIRED = 0.27, USELESS = 0.08; // work lost to tiredness and to useless savings. With households, part of both comes through drinking.
 constexpr int REPAIR_MACHINES = 2;
 constexpr double REPAIR_COST = 1500, PATCH = 1000;
 
@@ -51,7 +53,7 @@ double groupsMoney(const State &s) { double t = 0; for (const auto &g : s.groups
 using Hands = std::vector<std::pair<std::string, double>>;
 
 /** What is made, and what the managers write down */
-Numbers produce(State &s, const Hands &h) {
+Numbers produce(State &s, const Hands &h, std::vector<std::string> &lacking) {
   Facts &f = s.facts;
   Planned &p = *s.planned;
   Numbers made;
@@ -66,7 +68,7 @@ Numbers produce(State &s, const Hands &h) {
     if (k == "kiln") x = std::min(x, f.linked() ? 60.0 : f.ferry2 ? 36.0 : 26.0);
     if (const std::string uses = x0 ? x0->uses : ""; !uses.empty() && w > 0) {
       const double part = std::ceil(w * x0->each);
-      if (s.eco.goods.at(uses) < part + goodOf(uses).reserve) x /= 3;
+      if (s.eco.goods.at(uses) < part + goodOf(uses).reserve) x /= 3, lacking.push_back(k);
       else use(s, uses, part, k);
     }
     Report *last = p.report(k);
@@ -89,7 +91,7 @@ void wearOut(State &s, const Hands &h) {
   double push = 0, people = 0;
   for (const std::string &k : makers()) {
     if (!exists(s, k)) continue;
-    const double t = f.target.at(k) / 100, w = f.wear[k] = clamp(wear(s, k) - 0.34 * t * t, 0, 100);
+    const double t = f.target.at(k) / 100, w = f.wear[k] = clamp(wear(s, k) - 0.34 * t * t * (1 + hangover(s, k)), 0, 100); // unsteady hands break machines
     if (!jammed(s, k) && w < 45 && next(s.rng) < (45 - w) / 45 * 0.06) {
       f.jam[k] = 5;
       say(s, std::string(find(k)->name) + ": a worn-out machine has broken, and most of the work stops for five weeks. The manager says nobody warned him.", "bad");
@@ -103,7 +105,7 @@ void wearOut(State &s, const Hands &h) {
 Numbers hiddenTrade(State &s, double n, const Numbers &made, double loose) {
   Facts &f = s.facts;
   Planned &p = *s.planned;
-  const double pull = clamp((f.queueFood + f.queueCloth) * 0.5 + loose * 0.25 + idleCash(s) * 0.3 + f.rule("perks") / 500, 0, 1) * (f.reformed("shops") ? 0.3 : 1) * (f.reformed("press") ? 0.7 : 1) * (f.raid > 0 ? 0.35 : 1);
+  const double pull = clamp((f.queueFood + f.queueCloth) * 0.5 + loose * 0.25 + idleCash(s) * 0.3 + f.rule("perks") / 500 + moonshine(s), 0, 1) * (f.reformed("shops") ? 0.3 : 1) * (f.reformed("press") ? 0.7 : 1) * (f.raid > 0 ? 0.35 : 1);
   p.black += (pull - p.black) * 0.08;
   Numbers gone;
   for (const auto &[g, price] : {std::pair{std::string("food"), 20.0}, {std::string("cloth"), 24.0}}) {
@@ -285,7 +287,7 @@ void drain(State &s) {
 
 No setting(State &s, const Json &a) {
   struct Limit { const char *k; double from, to; };
-  static const Limit LIMITS[] = {{"wage", 20, 50}, {"spread", 0, 60}, {"foodPrice", 3, 16}, {"clothPrice", 3, 20}, {"rentPrice", 1, 10}, {"grain", 0, 300}, {"perks", 0, 100}, {"treats", 0, 100}, {"wares", 0, 100}, {"home", 0, 100}, {"upkeep", 0, 130}, {"pension", 50, 150}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"coal", 0, 12}, {"first", 0, 2}};
+  static const Limit LIMITS[] = {{"wage", 20, 50}, {"spread", 0, 60}, {"foodPrice", 3, 16}, {"clothPrice", 3, 20}, {"rentPrice", 1, 10}, {"grain", 0, 300}, {"perks", 0, 100}, {"treats", 0, 100}, {"wares", 0, 100}, {"home", 0, 100}, {"upkeep", 0, 130}, {"pension", 50, 150}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"coal", 0, 12}, {"first", 0, 2}, {"spirits", 2, 20}};
   const std::string k = a.word("k");
   const auto x = a.whole("v");
   const auto l = std::find_if(std::begin(LIMITS), std::end(LIMITS), [&](const Limit &y) { return k == y.k; });
@@ -445,7 +447,7 @@ double effort(State &s, const std::string &k) {
   const auto b = p.bosses.find(k);
   const double q = (f.queueFood + f.queueCloth) / 2, t = target != f.target.end() && target->second != 0 ? target->second / 100 : 1;
   const double lead = b == p.bosses.end() ? 1 : s.week - b->second.since < 6 && b->second.since > 0 ? 0.88 : b->second.skill;
-  return clamp((0.93 + (approval(s) - 45) * 0.0015 + (f.rule("wage") - 30) * 0.008 + (f.reformed("councils") ? 0.08 : 0) - q * 0.12 - f.tired * 0.35 - p.stale - idleCash(s) * 0.22 + (t - 1) * 0.55) * lead, 0.35, 1.5);
+  return clamp((0.93 + (approval(s) - 45) * 0.0015 + (f.rule("wage") - 30) * 0.008 + (f.reformed("councils") ? 0.08 : 0) - q * 0.12 - f.tired * (s.houses ? TIRED : 0.35) - p.stale - idleCash(s) * (s.houses ? USELESS : 0.22) - hangover(s, k) + (t - 1) * 0.55) * lead, 0.35, 1.5);
 }
 double fit(const State &s, const std::string &k) { return jammed(s, k) ? 0.25 : clamp(0.45 + wear(s, k) / 100 * 0.65, 0.45, 1); }
 double places(const State &s, const std::string &k) {
@@ -517,7 +519,8 @@ void stepPlan(State &s) {
   s.mill.jobs = std::min(82.0, crew(h, "mill"));
   const double top = 1 + (count(s, "vocational") ? 0.12 * skillFit(s) : 0) + ideas(s);
   s.mill.skill = clamp(s.mill.skill + clamp(top - s.mill.skill, -0.002, 0.0012 * training(s)), 0.7, 1.22);
-  const Numbers made = produce(s, h);
+  std::vector<std::string> lacking;
+  const Numbers made = produce(s, h, lacking);
   const double bricks = std::max(0.0, e.goods.at("bricks") - 170);
   p.bricksOut += (bricks - p.bricksOut) * 0.1;
   if (bricks != 0) {
@@ -550,6 +553,8 @@ void stepPlan(State &s) {
   household(s, n, h, part);
   townWorks(s, h, part);
   partyMood(s);
+  standStill(s, h, lacking, !s.projects.empty() && std::all_of(s.projects.begin(), s.projects.end(), [](const Project &x) { return x.wait.has_value(); }));
+  drinks(s);
   peopleWeek(s);
   drain(s);
   if (f.queueFood > 0.2) tell(s, "queuefood", "The queue for bread starts at four in the morning.", "bad", "tomas", 60);

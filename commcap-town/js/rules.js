@@ -580,6 +580,7 @@ export function migrate(S) {
     S.landed ??= S.policy.grain;
     S.policy.treats ??= 0;
     S.policy.home ??= 0;
+    S.policy.spirits ??= 8;
     S.part ??= 1;
     S.shift.service ??= 0;
     S.shift.appliances ??= 0;

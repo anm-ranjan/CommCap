@@ -8,6 +8,7 @@
 #include "hardship.hpp"
 #include "places.hpp"
 #include "street.hpp"
+#include "spirits.hpp"
 #include "wants.hpp"
 #include <algorithm>
 
@@ -134,13 +135,14 @@ void planNeeds(State &s, const Who &g, const Town &town, Losses &L, double net) 
   const std::string work = g.h && !g.h->work.empty() && (f.target.count(g.h->work) || f.wear.find(g.h->work) != f.wear.end()) ? g.h->work : p.work; // where it was sent
   const bool owner = p.owner(), pension = p.is("pension");
   L(Health, "cold", f.cold * 75);
-  if (!owner && !pension) L(Cost, "nothing", (g.h ? clamp((g.money - 450) / 1100, 0, 1) : town.idleCash) * 38 * (1 - f.rule("treats") / 160), [&] { return facts({{"save", jsRound(g.money / g.n)}}); });
+  if (!owner && !pension) L(Cost, "nothing", (g.h ? clamp((g.money - 450) / 1100, 0, 1) : town.idleCash) * (g.h ? 28 : 38) * (1 - f.rule("treats") / 160), [&] { return facts({{"save", jsRound(g.money / g.n)}}); });
   if (const auto w = f.wear.find(work); w != f.wear.end()) L(Work, "worn", std::max(0.0, 65 - w->second) * 0.7, [&] { return facts({{"k", work}}); });
   if (pension) L(Work, "pension", clamp(18 + (100 - f.rule("pension")) * 0.5, 0, 60));
   else {
     const auto i = f.target.find(work);
     const double target = i != f.target.end() && i->second != 0 ? i->second : 100, wage = f.rule("wage");
-    L(Work, "pace", f.tired * 55 + std::max(0.0, target - 105) * 0.5, [&] { return facts({{"t", target}}); });
+    if (g.h && !owner) if (const auto x = s.planned->still.find(g.h->work); x != s.planned->still.end()) L(Work, "standstill", std::max(0.0, x->second.share - 0.1) * 27, [&] { return facts({{"k", g.h->work}, {"by", x->second.why}, {"part", jsRound(x->second.share * 100)}}); });
+    L(Work, "pace", f.tired * (g.h ? 47 : 55) + std::max(0.0, target - 105) * 0.5, [&] { return facts({{"t", target}}); });
     L(Work, "flatpay", p.skilled ? std::max(0.0, 22 - f.rule("spread")) * 1.1 : 0);
     L(Work, "lowwage", std::max(0.0, 34 - wage) * 2.2, [&] { return facts({{"wage", wage}}); });
     if (!owner) {
@@ -168,6 +170,7 @@ void planNeeds(State &s, const Who &g, const Town &town, Losses &L, double net) 
   if (!owner) L(Faith, "perks", perks * (f.reformed("press") ? 0.42 : 0.24));
   else L(Rest, "noperks", std::max(0.0, 40 - perks) * 0.8);
   L(Faith, "closed", f.closed ? 30 : 0);
+  if (g.h && !owner) L(Cost, "dearspirits", std::max(0.0, f.rule("spirits") - 12) * 1.2, [&] { return facts({{"price", f.rule("spirits")}}); });
 }
 
 /** The share of their wishes that people cannot fulfil, and what stands in the way of each */
@@ -341,7 +344,7 @@ Feelings feel(State &s, Town &town, const Who &g, bool words = true) {
     if (!clinic && (kids || g.h)) learnNeeds(s, town, L);
   }
   if (f.fever != 0) L(Health, "fever", std::min(45.0, f.fever * 3));
-  if (g.h && g.h->worn > 0) L(Health, "drink", drinking(*g.h), [&] { return facts({{"weeks", g.h->weeks}, {"idle", g.h->job == Job::Idle}}); });
+  if (g.h && g.h->worn > 0) L(Health, "drink", drinking(*g.h), [&] { return plan ? facts({{"by", thirst(s, *g.h).most()}, {"price", f.rule("spirits")}, {"idle", false}}) : facts({{"weeks", g.h->weeks}, {"idle", g.h->job == Job::Idle}}); });
   if (g.h) shelves(s, town, g, L);
   if (g.h && !plan && s.stores) {
     const auto near = [&] { const auto x = town.streets.find(shopOf(s, *g.h)); const Street none; const Street &y = x == town.streets.end() ? none : x->second; return facts({{"d", d}, {"worn", y.worn}, {"n", y.n}, {"shut", jsRound(shuttered(s, *g.h) * 100)}}); };

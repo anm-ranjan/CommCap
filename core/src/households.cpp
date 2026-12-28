@@ -217,7 +217,7 @@ std::vector<std::string> mismatches(const State &s) {
   const auto same = [&](const std::string &what, double have, double want) { if (have != want) out.push_back(what + ": " + whole(have) + " instead of " + whole(want)); };
   int basic = 0, trade = 0, degree = 0;
   std::vector<int> ids;
-  for (const auto &h : s.houses->list) if (h.trust < 0 || h.trust > 100 || h.mood < 0 || h.mood > 100 || h.owes < 0 || (s.plan() && (h.owes || h.barred)) || (h.home >= 0 && h.barred) || h.weeks < 0 || h.worn < 0 || h.worn > 100 || (s.plan() && (h.weeks || h.worn > 0))) out.push_back("household " + std::to_string(h.id) + " has impossible numbers");
+  for (const auto &h : s.houses->list) if (h.trust < 0 || h.trust > 100 || h.mood < 0 || h.mood > 100 || h.owes < 0 || (s.plan() && (h.owes || h.barred)) || (h.home >= 0 && h.barred) || h.weeks < 0 || h.worn < 0 || h.worn > 100 || (s.plan() && h.weeks)) out.push_back("household " + std::to_string(h.id) + " has impossible numbers");
   for (const auto &h : s.houses->list) {
     basic += (h.school & Basic) != 0, trade += (h.school & Trade) != 0, degree += (h.school & Degree) != 0;
     ids.push_back(h.id);

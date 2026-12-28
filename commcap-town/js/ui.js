@@ -1616,6 +1616,7 @@ const DIAL = {
   trades: ['Vocational school', 0, 150, '%', 'Trains teenagers for three years, and a few adults in the evening.', 10],
   foodPrice: ['Price of food', 3, 16, '', 'Cheap food pleases everyone, until it runs out.'],
   clothPrice: ['Price of cloth', 3, 20, '', 'A higher price shortens the queue and brings money in.'],
+  spirits: ['Price of spirits', 2, 20, '', 'The state sells them. Cheap: money now, and trouble later at work and in the clinic. Dear: less is drunk, and more is made at home.'],
   rentPrice: ['Rent', 1, 10, '', 'The same for everyone. Low rent does not build a single flat.'],
 };
 /** Everything that can be decided at one building, and what holds it back */
@@ -1659,7 +1660,7 @@ function deeds(l) {
   if (k === 'shop') {
     acts.push(works('roads'), { go: 'lens', v: 'goods', text: 'Follow the goods', small: 'From store to shop' });
     if (!planned()) acts.push(page('budget#rules', 'Big firms and small ones', S.law ? 'The court is there' : 'Pass a law'));
-    dials = planned() ? ['foodPrice', 'clothPrice'] : ['bread'];
+    dials = planned() ? ['foodPrice', 'clothPrice', 'spirits'] : ['bread'];
   }
   if (k === 'harbour') acts.push(page('trade', 'Trading partners', plural(S.deals.length, 'deal') + ' running'), page('trade#market', 'The market', 'Buy and sell at once'), works('dredge'), works(S.bridge.open ? 'roads' : 'ferry'));
   if (k === 'clinic') acts.push(works('clinic', l.d, 'More room here'), works('ward'));
@@ -1796,7 +1797,7 @@ function planPanel() {
     20,
     '',
     'A higher price shortens the queue and brings money in.',
-  )}${slide('rentPrice', 'Rent', 1, 10, '', 'The same for everyone. Low rent does not build a single flat.')}${slide(
+  )}${slide('spirits', ...DIAL.spirits)}${slide('rentPrice', 'Rent', 1, 10, '', 'The same for everyone. Low rent does not build a single flat.')}${slide(
     'grain',
     'Grain from abroad each week',
     0,

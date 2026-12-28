@@ -64,6 +64,8 @@ Officially nobody is idle. The books say so. The trouble shows in other places:
 
 Real remedies: repair machines, bring material in time, fill the shops, shorten the week where there is nothing to do, move people to where they are needed (exists), treatment, youth centres.
 
+**Built on 28 December, rules in `core/src/spirits.*`:** standing around, drinking, wear, slower work, faster wear of machines, and the price of spirits from 2 to 20. The state earns most between 8 and 12. Home-made spirits are part of it already: they replace some of what becomes too dear, and feed the hidden trade. Not built on this side yet: theft, families breaking up, a shorter week and a state distillery.
+
 **So each side has a real strength here.** The communist side lets nobody fall, but hides the problem from its own leader. The capitalist side shows it openly and finds new work faster, but lets single families fall far.
 
 ## What you would see
@@ -89,7 +91,7 @@ Real remedies: repair machines, bring material in time, fill the shops, shorten 
 3. Four new answers: patrols, public works, the youth and family centre, and the price of spirits.
 4. What you see: figures, shutters, the lens, the card.
 
-**Later:** treatment as its own programme, help for firms that hire, home-made spirits, patrols you can see, one story of a character.
+**Later:** treatment as its own programme, help for firms that hire, patrols you can see, one story of a character.
 
 **How it will be tested:** the same saved towns with and without the new rules, then a slump forced on purpose: how deep does the town fall, and how long until it is back? After that whole campaigns, and the check that no fixed recipe wins, now also with "always police" and "always the highest jobless pay".
 

@@ -61,6 +61,8 @@ constexpr Step STEPS[] = {
     {"wares", "wares", 20, "Brought in household machines from abroad", true},
     {"tarGoods", "tarGoods", -10, "Lowered the tariff on factory goods", true},
     {"home", "home", 25, "Sold more factory goods at home", false},
+    {"spiritsup", "spirits", 2, "Raised the price of spirits", false},
+    {"spiritsdown", "spirits", -2, "Lowered the price of spirits", false},
     {"perks", "perks", -20, "Cut the privileges of officials", false},
     {"perksup", "perks", 20, "Gave officials more", false},
 };

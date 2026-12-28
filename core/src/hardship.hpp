@@ -4,7 +4,7 @@
 #include "state.hpp"
 
 namespace commcap {
-/** One more week in work or out of it, once at the end of each week. Capitalist side only, because on the other side nobody is officially out of work. */
+/** One more week in work or out of it, once at the end of each week. Capitalist side only: on the other side nobody is officially out of work, and spirits.hpp takes this part. */
 void hardship(State &);
 /** Points of health that drinking and illness cost a household. They begin small. */
 double drinking(const Household &);

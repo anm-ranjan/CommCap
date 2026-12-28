@@ -94,7 +94,7 @@ for (const side of ['market', 'plan']) for (const seed of SEEDS.slice(first, fir
       for (const x of calls) { const was = c; c = ask(c, [x]).state; if (x.fn !== 'step') continue;
         for (const h of c.households.list) { const o = was.households.list.find(k => k.id === h.id); if (!o) continue; if (h.barred > (o.barred || 0)) { evicted++; if (o.job !== 'idle' && !['tomas'].includes(o.group)) working++; const rent = S.rent[S.lots[o.home].d] ?? 8; if (!(o.owes > rent * 8)) faults.push(`${where(y)}: household ${h.id} lost its home and owed only ${o.owes}`); } if (h.owes > 0) late++;
           const idle = h.job === 'idle' && side === 'market'; if ((h.weeks || 0) !== (idle ? (o.weeks || 0) + 1 : 0)) faults.push(`${where(y)}: household ${h.id} is ${h.job} and counts ${h.weeks || 0} weeks without work after ${o.weeks || 0}`);
-          const by = (h.worn || 0) - (o.worn || 0); if (idle ? by < 0 || by > 3 || (h.weeks <= 8 && by) : by > 0) faults.push(`${where(y)}: household ${h.id} is ${h.job}, and its wear changed by ${by}`); } }
+          const by = (h.worn || 0) - (o.worn || 0); if (side === 'plan' ? Math.abs(by) > 5 || h.worn > 80 : idle ? by < 0 || by > 3 || (h.weeks <= 8 && by) : by > 0) faults.push(`${where(y)}: household ${h.id} is ${h.job}, and its wear changed by ${by}`); } }
       if (sorted(c) !== sorted(b.state)) faults.push(`${where(y)}: saving every week changes the game: ${differ(c, b.state).slice(0, 4).join(', ')}`);
     }
     const [mine] = ask(b.state, [{ fn: 'votes' }]).results; if (mine !== vote(b.state)) faults.push(`${where(y)}: ${mine}% of the vote instead of ${vote(b.state)}%`);

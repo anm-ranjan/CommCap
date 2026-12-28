@@ -112,7 +112,8 @@ State State::read(Json j) {
   for (const auto &b : due.at("born").members) s.due.born[b.first] = b.second.number();
   s.flow = {flow.at("next").integer(), flow.at("h").integers(), flow.at("last")};
   if (s.plan()) {
-    Planned p{j.at("printed").number(), j.at("bricksOut").number(), j.at("landed").number(), j.at("black").number(), j.at("stale").number(), j.at("reformAt").integer(), {}, {}, {}, {}};
+    Planned p{j.at("printed").number(), j.at("bricksOut").number(), j.at("landed").number(), j.at("black").number(), j.at("stale").number(), j.at("reformAt").integer(), {}, {}, {}, {}, {}};
+    if (const Json *q = j.find("still")) for (const auto &x : q->members) p.still[x.first] = {x.second.items[0].number(), x.second.items[1].text()};
     for (const auto &x : j.at("book").members) p.book[x.first] = x.second.number();
     for (const auto &x : j.at("seen").members) p.seen[x.first] = x.second.number();
     for (const auto &x : j.at("last").members) p.last.push_back({x.first, {x.second.at("rest").number(), x.second.at("made").number(), x.second.at("said").number(), x.second.at("goal").number()}});
@@ -239,6 +240,7 @@ Json State::write() const {
     for (const auto &[k, t] : {std::pair{"book", &p.book}, {"seen", &p.seen}}) for (const auto &x : *t) j[k][x.first] = x.second;
     for (const auto &x : p.last) { Json r = Json::object(); r["rest"] = x.second.rest, r["made"] = x.second.made, r["said"] = x.second.said, r["goal"] = x.second.goal; j["last"][x.first] = std::move(r); }
     for (const auto &x : p.bosses) { Json b = Json::object(); b["name"] = x.second.name, b["skill"] = x.second.skill, b["honest"] = x.second.honest, b["since"] = x.second.since; j["bosses"][x.first] = std::move(b); }
+    if (houses) { Json q = Json::object(); for (const auto &x : p.still) { Json r = Json::array(); r.items = {x.second.share, x.second.why}; q[x.first] = std::move(r); } j["still"] = std::move(q); }
   }
   for (const auto &x : logged) j["log"].items.push_back(x);
   Json l = Json::object();

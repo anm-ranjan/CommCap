@@ -91,6 +91,8 @@ struct Due { double wed = 0, go = 0, old = 0, retire = 0; Numbers born; };
 struct Boss { std::string name; double skill = 1, honest = 1; int since = 0; };
 /** What a state firm made, what its manager wrote down, and the target */
 struct Report { double rest = 0, made = 0, said = 0, goal = 0; };
+/** Hours at a firm in which there is nothing to do, and the main reason: jam, room, goods, site or power */
+struct Still { double share = 0; std::string why; };
 /** Only the communist side has this */
 struct Planned {
   double printed = 0, bricksOut = 0, landed = 0, black = 0, stale = 0;
@@ -98,6 +100,7 @@ struct Planned {
   Numbers book, seen; // what the books say is in store, and when somebody last counted
   std::vector<std::pair<std::string, Report>> last;
   std::map<std::string, Boss> bosses;
+  std::map<std::string, Still> still; // only with households
   Report *report(const std::string &k) { for (auto &l : last) if (l.first == k) return &l.second; return nullptr; }
 };
 

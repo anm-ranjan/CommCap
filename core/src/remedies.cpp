@@ -153,6 +153,7 @@ private:
   void shared(int need, const Reason &);
   void way(const std::string &why, const Reason &);
   void shop(const Reason &);
+  void stand(const Reason &);
 };
 
 /** Schooling, on both sides */
@@ -295,6 +296,7 @@ void Search::planned(const std::string &why) {
     for (auto &x : t.facts.target) x.second = std::min(100.0, x.second);
   });
   else if (why == "moved") add("back", "Let people return to the work they know", {"budget", work}, [work](State &t) { for (auto &x : t.facts.shift) if (x.first == work) x.second = 0; });
+  else if (why == "dearspirits") set("spiritsdown", "Lower the price of spirits", "spirits", std::max(2.0, rule("spirits") - 4));
   else if (why == "perks") set("perks", "Close the special shops for officials", "perks", 0);
   else if (why == "noperks") set("perksup", "Give officials more", "perks", 40);
   else if (why == "closed") add("exits", "Open the border again", {"act", "border"}, [](State &t) { t.facts.closed = false; });
@@ -423,12 +425,21 @@ void Search::shop(const Reason &x) {
     if (!from.empty()) add("fooddeal", "Buy cheaper food from " + partnerName(from[0]), {"trade", from[0]}, [](State &t) { t.facts.priceFood = 7; }, true);
   }
 }
+/** Nothing to do at work, on the communist side. The answer depends on what is missing. */
+void Search::stand(const Reason &x) {
+  const std::string k = x.facts.at("k").text(), by = x.facts.at("by").text();
+  if (by == "jam") add("repair", "Replace the worn machines, so work goes on", {"budget", k}, [k](State &t) { t.planned->still.erase(k); }, true);
+  if (by == "power") add("power", "Order a power station, or more coal for it", {"build", "power"}, {}, true);
+  if (by == "goods" || by == "site") add("material", "Buy what is missing on the market", {"trade", "market"}, [k](State &t) { t.planned->still.erase(k); }, true);
+  add("away", "Send some of them where there is work", {"budget", k}, [k](State &t) { t.planned->still.erase(k); }, true);
+}
 /** Wishes and emergency homes are answered the same way on both sides */
 void Search::shared(int need, const Reason &x) {
   const std::string why = x.why;
   if (need == More) wish(x);
   else if (starts(why, "way")) way(why, x);
   else if (why == "emptyshop") shop(x);
+  else if (why == "standstill") stand(x);
   else if (why == "nohome" || why == "evicted") {
     add("camp", here("Put up emergency homes"), {"build", "camp", d}, preview("camp", d), "Ready in weeks, and gone in two years");
     if (why == "nohome") add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
@@ -445,6 +456,12 @@ void Search::shared(int need, const Reason &x) {
     if (!count(s, "vocational")) add("vocational", "Fund a vocational school, so people can change trades", {"build", "vocational"}, {}, true);
   } else if (why == "drink") {
     slowly("clinic", here(build() + "a clinic") + ", so that doctors have time for them", {"build", "clinic", d}, preview("clinic", d), "Heals over a year or two");
+    if (s.plan()) {
+      const std::string by = x.facts.at("by").text();
+      if (f.rule("spirits") < 20) slowly("spiritsup", "Raise the price of spirits. Less is drunk, and more is made at home", {"budget", "spirits"}, rule("spirits", std::min(20.0, f.rule("spirits") + 4)), true);
+      if (by == "money" && f.rule("treats") < 100) add("treats", "Bring in coffee, soap and shoes, so money buys something better", {"budget", "treats"}, {}, true);
+      if (by == "tired") add("target", "Lower the targets, and let people rest", {"budget", "targets"}, [](State &t) { t.facts.tired *= 0.4; for (auto &y : t.facts.target) y.second = std::min(100.0, y.second); }, true);
+    }
     if (x.facts.at("idle").flag) {
       if (f.rule("dole") < 80) slowly("dole", "Raise jobless pay, so they fall more slowly", {"budget", "dole"}, rule("dole", 80), true);
       idle();
