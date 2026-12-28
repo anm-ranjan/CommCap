@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p build
-FLAGS="-std=c++20 -O2 -Wall -Wextra -ffp-contract=off"
+FLAGS="-std=c++20 -O3 -flto -Wall -Wextra -ffp-contract=off"
 # Compiles as many files at a time as there are processors, into build/<folder>
 compile() {
   with="$1"; folder="build/$2"; shift 2
@@ -15,10 +15,11 @@ case "$1" in
   native)
     compile "${CXX:-c++}" native src/*.cpp tests/native.cpp
     ${CXX:-c++} build/native/*.o -o build/commcap-native ;;
-  # One thread only, so that any plain web host can serve it without special headers
+  # One thread only, so that any plain web host can serve it without special headers.
+  # Errors stay inside WebAssembly. With -fexceptions nearly every call takes a detour through JavaScript, which made a week a third slower.
   wasm)
-    compile "em++ -fexceptions" wasm src/*.cpp
-    em++ $FLAGS -fexceptions build/wasm/*.o -o build/commcap.mjs \
+    compile "em++ -fwasm-exceptions" wasm src/*.cpp
+    em++ $FLAGS -fwasm-exceptions build/wasm/*.o -o build/commcap.mjs \
       -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,node -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=1MB \
       -sEXPORTED_FUNCTIONS=_commcap_run -sEXPORTED_RUNTIME_METHODS=ccall
     # The game loads its own copy, so that it runs from any plain web host. source.txt lets tools/test.mjs notice an old one.

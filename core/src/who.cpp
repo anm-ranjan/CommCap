@@ -7,26 +7,29 @@
 namespace commcap {
 const char *district(const State &s, const Household &h) {
   if (h.home >= 0) return s.lot(h.home)->d.c_str();
-  return h.camp.empty() ? profile(h.group).home : h.camp.c_str();
+  return h.camp.empty() ? h.kind->home : h.camp.c_str();
 }
 Who whoIs(const State &s, const Group &g) {
   const Profile &p = profile(g.id);
   return {&p, p.home, static_cast<double>(g.n), static_cast<double>(g.out), eats(g), s.eco.money.at(g.id), kidsOf(g), nullptr};
 }
 Who whoIs(const State &s, const Household &h) {
-  const Profile &p = profile(h.group);
+  const Profile &p = *h.kind;
   const int kids = static_cast<int>(h.kids.size());
   return {&p, district(s, h), 1, h.job == Job::Idle ? 1.0 : 0.0, 1 + 0.25 * (kids - p.large), h.savings, kids, &h};
 }
 std::vector<Who> everybody(const State &s) {
   std::vector<Who> out;
+  out.reserve(s.houses ? s.houses->list.size() : s.groups.size());
   if (s.houses) for (const auto &h : s.houses->list) out.push_back(whoIs(s, h));
   else for (const auto &g : s.groups) out.push_back(whoIs(s, g));
   return out;
 }
 std::vector<Household *> members(State &s, const std::string &group) {
   std::vector<Household *> out;
-  for (auto &h : s.houses->list) if (h.group == group) out.push_back(&h);
+  const Profile *kind = &profile(group);
+  out.reserve(80);
+  for (auto &h : s.houses->list) if (h.kind == kind) out.push_back(&h);
   return out;
 }
 
@@ -94,7 +97,8 @@ void average(State &s) {
   for (auto &g : s.groups) {
     double trust = 0, mood = 0, level = 0;
     int n = 0;
-    for (const auto &h : s.houses->list) if (h.group == g.id) trust += h.trust, mood += h.mood, level += h.level, n++;
+    const Profile *kind = &profile(g.id);
+    for (const auto &h : s.houses->list) if (h.kind == kind) trust += h.trust, mood += h.mood, level += h.level, n++;
     if (!n) continue;
     g.trust = trust / n, g.mood = mood / n;
     s.facts.standing[g.id] = level / n;
@@ -104,7 +108,8 @@ void sway(State &s, Group &g, double v) {
   if (!s.houses) { g.trust = clamp(g.trust + v, 0, 100); return; }
   double all = 0;
   int n = 0;
-  for (auto &h : s.houses->list) if (h.group == g.id) h.trust = fine(clamp(h.trust + v, 0, 100)), all += h.trust, n++;
+  const Profile *kind = &profile(g.id);
+  for (auto &h : s.houses->list) if (h.kind == kind) h.trust = fine(clamp(h.trust + v, 0, 100)), all += h.trust, n++;
   if (n) g.trust = all / n;
 }
 void swayDistrict(State &s, const std::string &d, double inside, double outside) {

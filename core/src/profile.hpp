@@ -16,7 +16,11 @@ struct Profile {
   double born;                   // added to the standard of living
   std::array<double, More> care; // how much each need weighs. A better life has its own weight.
   bool owner() const { return is("owner"); }
-  bool is(const char *w) const { return std::string(work) == w; }
+  bool is(const char *w) const { // asked many times for every household, and most trades differ in the first letter
+    const char *a = work;
+    while (*a && *a == *w) a++, w++;
+    return *a == *w;
+  }
 };
 const Profile &profile(const std::string &id);
 } // namespace commcap

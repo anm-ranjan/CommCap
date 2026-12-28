@@ -16,7 +16,9 @@ using Members = std::vector<Household *>;
 int pick(State &s, size_t n) { return floorInt(next(s.houses->rng) * static_cast<double>(n)); }
 Members of(State &s, const std::string &group) {
   Members out;
-  for (auto &h : s.houses->list) if (h.group == group) out.push_back(&h);
+  const Profile *kind = &profile(group);
+  out.reserve(80);
+  for (auto &h : s.houses->list) if (h.kind == kind) out.push_back(&h);
   return out;
 }
 /** How many of a group are in each kind of work. The town counts jobs at different times of the week, so the parts are kept within the whole. */
@@ -58,7 +60,7 @@ void settle(State &s) {
       for (int i = 0; i < 5; i++) if (Household *h = list[pick(s, list.size())]; !who || h->kids.size() < who->kids.size()) who = h;
       if (more["tomas"] > 0 && g.id != "tomas" && !who->leaves) {
         s.eco.money.at(g.id) -= who->savings, s.eco.money.at("tomas") += who->savings; // it keeps what it saved
-        who->group = "tomas", who->job = Job::Own, more["tomas"]--;
+        who->join("tomas"), who->job = Job::Own, more["tomas"]--;
       } else {
         gone.push_back(who->id);
         heir(s, g.id, *who, gone);
@@ -71,7 +73,7 @@ void settle(State &s) {
     for (; more[g.id] > 0; more[g.id]--) {
       Household h;
       h.id = ++all.last;
-      h.group = g.id;
+      h.join(g.id);
       h.trust = fine(g.trust), h.mood = fine(g.mood.value_or(50)), h.level = fine(standing(s, whoIs(s, g))); // like its new neighbours
       h.speaks = std::none_of(all.list.begin(), all.list.end(), [&](const Household &x) { return x.speaks && x.group == g.id; });
       all.list.push_back(std::move(h));
@@ -153,7 +155,7 @@ void schools(State &s) {
       Members first, rest;
       for (auto &h : s.houses->list) {
         if (((h.school & k) != 0) == (more > 0)) continue;
-        const Profile &p = profile(h.group);
+        const Profile &p = *h.kind;
         const bool fits = k == Trade ? p.is("mill") || p.is("build") || p.is("kiln") : k == Degree ? p.trained : !p.is("pension");
         (fits == (more > 0) ? first : rest).push_back(&h);
       }
@@ -167,6 +169,7 @@ void schools(State &s) {
 }
 } // namespace
 
+void Household::join(const std::string &id) { group = id, kind = &profile(id); }
 void split(State &s) {
   s.houses = Households{s.rng ^ 0x5bd1e995, 0, {}};
   settle(s);
@@ -244,7 +247,7 @@ Households Households::read(const Json &j) {
   for (const auto &h : j.at("list").items) {
     const auto job = std::find(JOB_NAMES.begin(), JOB_NAMES.end(), h.at("job").text());
     if (job == JOB_NAMES.end()) throw std::runtime_error("unknown job: " + h.at("job").text());
-    x.list.push_back({h.at("id").integer(), h.at("group").text(), static_cast<Job>(job - JOB_NAMES.begin()), h.at("school").integer(), h.at("savings").number(), h.truth("speaks"), h.at("kids").integers(), h.find("home") ? h.at("home").integer() : -1, h.word("camp"), h.word("work"), h.find("at") ? h.at("at").integer() : -1, number(h, "trust"), number(h, "mood"), number(h, "level"), number(h, "owes"), static_cast<int>(number(h, "barred"))});
+    x.list.push_back({h.at("id").integer(), h.at("group").text(), &profile(h.at("group").text()), static_cast<Job>(job - JOB_NAMES.begin()), h.at("school").integer(), h.at("savings").number(), h.truth("speaks"), h.at("kids").integers(), h.find("home") ? h.at("home").integer() : -1, h.word("camp"), h.word("work"), h.find("at") ? h.at("at").integer() : -1, number(h, "trust"), number(h, "mood"), number(h, "level"), number(h, "owes"), static_cast<int>(number(h, "barred"))});
   }
   return x;
 }

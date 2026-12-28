@@ -74,3 +74,13 @@ The game must run from any plain web host, such as Cloudflare Pages.
 - **Small files.** Watch the size of `commcap.wasm`. A phone should start the game in seconds.
 - **Relative paths only**, so that the game also works in a subfolder.
 - **No keys or secrets** in the page. Everybody can read what the browser loads.
+
+## Keeping it fast
+
+A week is calculated thousands of times when a computer player looks ahead, so a slow week makes every test slow.
+
+- **What is the same for the whole town is worked out once.** `survey()` in `needs.cpp` and `offer()` in `wants.cpp` collect it, and every household only reads it. Do not call `hands()`, `carts()` or `factoryWatts()` for each household.
+- **A household knows its group** through `kind`. Change the group only with `join()`.
+- **Errors stay inside WebAssembly** (`-fwasm-exceptions`). The game needs Chrome 95, Firefox 100, Safari 15.2 or newer for it, all from 2022 or before.
+- **Find slow places** with a web build linked with `--profiling-funcs` and `node --cpu-prof`. It shows the C++ functions by name.
+- **A faster version must give the same results to the last digit.** Compare whole campaigns with the version before.

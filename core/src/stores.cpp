@@ -145,8 +145,8 @@ int shopOf(const State &s, const Household &h) {
   const Stores &x = *s.stores;
   const int key = s.facts.linked() + 2 * s.facts.ferry2 + 4 * s.facts.tram, home = homeLot(s, h);
   if (x.nearKey != key) x.near.clear(), x.nearKey = key;
-  const auto known = x.near.find(home);
-  if (home >= 0 && known != x.near.end()) return known->second;
+  if (home >= static_cast<int>(x.near.size())) x.near.resize(home + 1, -2);
+  if (home >= 0 && x.near[home] != -2) return x.near[home];
   int best = -1;
   double way = 0;
   for (const auto &l : s.lots) {

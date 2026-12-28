@@ -36,7 +36,7 @@ struct Stores {
   double carts = 0;         // capitalist side only: private carts. The communist side sends people from the harbour.
   Haul asked, booked;       // all of last week's work, and what building sites and works have fetched since
   std::vector<Load> loads, next; // the same work, trip by trip
-  mutable std::map<int, int> near; // the shop for each home. Never saved.
+  mutable std::vector<int> near; // -2: not known yet. the shop for each home. Never saved.
   mutable int nearKey = -1;
   static Stores read(const Json &);
   Json write() const;

@@ -9,6 +9,7 @@
 
 namespace commcap {
 struct State;
+struct Profile;
 /** Own: the trade it learned. Factory and Service: a new trade. Other: a new trade without a place in either now. */
 enum class Job { Own, Idle, Factory, Service, Other };
 constexpr int JOBS = 5;
@@ -16,7 +17,8 @@ enum School { Basic = 1, Trade = 2, Degree = 4 }; // what the adults learned, ad
 
 struct Household {
   int id = 0;
-  std::string group;
+  std::string group;     // changes only through join()
+  const Profile *kind = nullptr; // the same group, found at once. Asked for many times a week. Never saved.
   Job job = Job::Own;
   int school = 0;
   double savings = 0;    // whole crowns
@@ -31,6 +33,7 @@ struct Household {
   double owes = 0;       // rent it could not pay, capitalist side only
   int barred = 0;        // weeks until an owner lets to it again, after it lost its home
   bool leaves = false;   // it goes this week. Never saved.
+  void join(const std::string &id);
 };
 struct Households {
   int32_t rng = 0;       // their own dice, so that the rest of the game stays the same

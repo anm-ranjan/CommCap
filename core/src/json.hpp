@@ -182,11 +182,29 @@ private:
     if (word(p, "true")) return Json(true);
     if (word(p, "false")) return Json(false);
     if (word(p, "null")) return Json();
+    if (double v; plain(p, v)) return Json(v);
     char *after = nullptr;
     const double v = std::strtod(p, &after);
     if (after == p) throw std::runtime_error("unknown JSON value");
     p = after;
     return Json(v);
+  }
+  /** Short numbers without an exponent. Up to 15 digits and a power of ten both fit into a double exactly, so one division rounds as well as strtod does. */
+  static bool plain(const char *&p, double &v) {
+    static const double TEN[] = {1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15};
+    const char *q = p;
+    const bool minus = *q == '-';
+    if (minus) q++;
+    int64_t n = 0;
+    int digits = 0, after = 0;
+    if (*q < '0' || *q > '9') return false;
+    for (; *q >= '0' && *q <= '9'; q++, digits++) if (digits < 16) n = n * 10 + (*q - '0');
+    if (*q == '.') for (q++; *q >= '0' && *q <= '9'; q++, digits++, after++) if (digits < 16) n = n * 10 + (*q - '0');
+    if (digits > 15 || *q == 'e' || *q == 'E') return false;
+    v = static_cast<double>(n) / TEN[after];
+    if (minus) v = -v;
+    p = q;
+    return true;
   }
   static void quote(std::string &out, const std::string &s) {
     static const char *hex = "0123456789abcdef";

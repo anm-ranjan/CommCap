@@ -19,7 +19,7 @@ int beds(const Lot &l) { return !l.on ? 0 : l.kind == "cottage" ? COTTAGE : l.ki
 int ground(const State &s, const std::string &d) { for (const auto &l : s.lots) if (l.kind == "park" && l.d == d) return l.id; return -1; }
 /** The trade a household learned */
 std::string trade(const Household &h) {
-  const Profile &p = profile(h.group);
+  const Profile &p = *h.kind;
   return h.group == "nandi" ? "clinic" : h.group == "rosa" ? "school" : p.is("pension") ? "" : p.work;
 }
 const Firm *firmOf(const State &s, const std::string &k) { for (const auto &f : s.firms) if (f.k == k) return &f; return nullptr; }
@@ -71,7 +71,7 @@ void assignWork(State &s) {
   std::map<std::string, Members> here;
   for (auto &h : list) {
     const std::string own = trade(h);
-    if (!room.count(profile(h.group).work)) h.work = own; // doctors, teachers, officials and pensioners are never sent elsewhere
+    if (!room.count(h.kind->work)) h.work = own; // doctors, teachers, officials and pensioners are never sent elsewhere
     else if (room.count(h.work)) here[h.work].push_back(&h);
     else looking.push_back(&h);
   }
@@ -137,7 +137,7 @@ public:
   }
   /** The best free home. Near the work, or in the own part of town for those without a way to work. */
   std::pair<int, double> best(const Household &h) const {
-    const std::string mine = profile(h.group).home;
+    const std::string mine = h.kind->home;
     std::vector<int> aims;
     if (h.at >= 0) aims.push_back(h.at);
     else if (!h.work.empty()) aims = buildings(s, h.work);
@@ -152,7 +152,7 @@ public:
     }
     return {found, least};
   }
-  double cost(const Household &h) const { return minutes(s, h.home, h.at) + (lots.at(h.home).d != profile(h.group).home ? 5 : 0); }
+  double cost(const Household &h) const { return minutes(s, h.home, h.at) + (lots.at(h.home).d != h.kind->home ? 5 : 0); }
   void take(Household &h, int lot) {
     if (h.home >= 0) lots.at(h.home).free++;
     if (!h.camp.empty()) camps.at(h.camp)++, h.camp.clear();
@@ -161,7 +161,7 @@ public:
   }
   /** Tents are better than nothing */
   void shelter(Household &h) {
-    const std::string mine = profile(h.group).home;
+    const std::string mine = h.kind->home;
     for (const std::string &d : {mine, std::string("harbour"), std::string("old"), std::string("quarry")})
       if (const auto c = camps.find(d); c != camps.end() && c->second > 0) { h.camp = d; c->second--; return; }
   }

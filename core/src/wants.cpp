@@ -39,14 +39,10 @@ double goodsPrice(const State &s, Want k) {
   return works(s, k == Cars ? "engines" : "appliances") ? std::min(sea, 0.5 * sea + 0.49) : sea;
 }
 /** Crowns a household can spend each week on more than it needs */
-double spareCash(const State &s, const Who &g) {
-  const Facts &f = s.facts;
-  const Profile &p = *g.p;
-  const bool plan = s.plan();
-  const double idle = plan ? 0 : g.out / g.n, has = net(s, g), rent = p.owner() ? 0 : plan ? f.rule("rentPrice") : f.rent.at(g.d),
-               food = ((plan ? f.rule("foodPrice") : f.priceFood) * g.eats * (1 - (plan ? 0 : f.rule("bread") / 100))) / g.n,
-               cloth = (plan ? f.rule("clothPrice") : f.priceCloth) * 0.9;
-  return std::max(0.0, has * (1 - idle) + ((income(s, g) * f.rule("dole")) / 100) * idle - rent - food - cloth - 4.5) * 0.6 +
+double spareCash(const State &s, const Who &g, const Offer &o) {
+  const double earns = income(s, g), idle = o.plan ? 0 : g.out / g.n, has = earns * (1 - (o.plan ? 0 : o.tax / 100)), rent = g.p->owner() ? 0 : o.plan ? o.rent : s.facts.rent.at(g.d),
+               food = (o.food * g.eats * (1 - (o.plan ? 0 : o.bread / 100))) / g.n;
+  return std::max(0.0, has * (1 - idle) + ((earns * o.dole) / 100) * idle - rent - food - o.cloth - 4.5) * 0.6 +
          std::max(0.0, g.money / g.n - 60) * 0.025;
 }
 } // namespace
@@ -78,19 +74,26 @@ Wishes wanting(const State &s) {
   }
   return o;
 }
-std::array<Supply, WANTS> supply(const State &s, const Who &g, const Wishes &all, const Wishes &now) {
+Offer offer(const State &s, const Wishes &all, const Wishes &now) {
   const Facts &f = s.facts;
   const bool plan = s.plan();
-  const Wishes w = wishes(s, g);
   const double ware = plan ? (f.rule("wares") / 100) * f.ware : 1, shipped = std::min(1.0, (f.rule("treats") / 25) * f.ship);
-  const Wishes price = {CHEST * teaPrice(s, now), LADDER[Appliances].cost * goodsPrice(s, Appliances), LADDER[Cars].cost * goodsPrice(s, Cars)};
-  const Wishes got = {plan ? std::min(1.0, shipped + f.leaf) : f.quarantine ? 0.5 : 1, std::min(1.0, ware + (plan ? f.own : 0)), ware};
-  const Wishes can = {1, gridShare(s, all[Appliances]), (f.paved ? 1 : 0.3) * clamp(f.roads / 60, 0.3, 1)};
+  Offer o;
+  o.plan = plan;
+  o.price = {CHEST * teaPrice(s, now), LADDER[Appliances].cost * goodsPrice(s, Appliances), LADDER[Cars].cost * goodsPrice(s, Cars)};
+  o.got = {plan ? std::min(1.0, shipped + f.leaf) : f.quarantine ? 0.5 : 1, std::min(1.0, ware + (plan ? f.own : 0)), ware};
+  o.can = {1, gridShare(s, all[Appliances]), (f.paved ? 1 : 0.3) * clamp(f.roads / 60, 0.3, 1)};
+  o.tax = f.rule("tax"), o.dole = f.rule("dole"), o.bread = f.rule("bread"), o.rent = f.rule("rentPrice");
+  o.food = plan ? f.rule("foodPrice") : f.priceFood, o.cloth = (plan ? f.rule("clothPrice") : f.priceCloth) * 0.9;
+  return o;
+}
+std::array<Supply, WANTS> supply(const State &s, const Who &g, const Offer &t) {
+  const Wishes w = wishes(s, g);
   std::array<Supply, WANTS> o{};
-  double cash = spareCash(s, g);
+  double cash = spareCash(s, g, t);
   for (int k = 0; k < WANTS; k++) {
-    const double need = w[k] * price[k], pays = need > 0 ? clamp(cash / need, 0, 1) : 1;
-    o[k] = {w[k], pays, got[k], can[k], std::min({pays, got[k], can[k]}), price[k]};
+    const double need = w[k] * t.price[k], pays = need > 0 ? clamp(cash / need, 0, 1) : 1;
+    o[k] = {w[k], pays, t.got[k], t.can[k], std::min({pays, t.got[k], t.can[k]}), t.price[k]};
     cash = std::max(0.0, cash - need * o[k].has);
   }
   return o;
@@ -103,9 +106,10 @@ double weight(const State &s, const Who &g) {
 }
 double driving(const State &s) {
   const Wishes all = wanting(s);
+  const Offer o = offer(s, all, all);
   double t = 0;
   for (const auto &g : everybody(s)) {
-    const Supply c = supply(s, g, all)[Cars];
+    const Supply c = supply(s, g, o)[Cars];
     t += g.n * c.want * c.has;
   }
   return t / population(s);
@@ -153,7 +157,8 @@ double wantsWeek(State &s) {
   Lists list;
   const Wishes now = wanting(s);
   const auto who = everybody(s);
-  for (const auto &g : who) list.push_back(supply(s, g, all, now));
+  const Offer here = offer(s, all, now);
+  for (const auto &g : who) list.push_back(supply(s, g, here));
   // Bills in the order of the list: every household pays its own, or every group
   const auto charge = [&](const char *to, const char *why, const auto &bill) {
     double got = 0;
