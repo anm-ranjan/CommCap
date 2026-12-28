@@ -97,7 +97,7 @@ Real remedies: repair machines, bring material in time, fill the shops, shorten 
 
 ## Where it stands
 
-Steps 1 to 5 of 7 are built and pushed (28 December, `9e9b06a`): time out of work and wear, effects on families and on the street, the communist side, and the answers. Step 6, what you see, is built, too. Next is step 7, a forced slump, campaigns and fixed recipes. Step 7 should also try "always public works", "always patrols" and one fixed price of spirits. Of those, public works all the time and spirits at 12 looked slightly too good in towns without a player.
+All seven steps are built and tested (28 December). In step 7 no answer held all game was too good: public works all the time costs 13 points of the vote, spirits at 12 and constant patrols make no clear difference. Towns recover: joblessness is normal again half a year after a slump, worn families after about two years. **Open:** public works and patrols help people in a slump, but bring no votes. Tommie plays next.
 
 ## First version
 

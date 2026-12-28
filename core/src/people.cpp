@@ -67,6 +67,7 @@ void leave(State &s, Group &g, int k) {
       s.folk.went++;
     }
     g.n--;
+    if (g.out + g.moved > g.n) g.moved > 0 ? g.moved-- : g.out--; // everybody had changed trades, so the family that left did, too
     s.folk.left++;
   }
 }

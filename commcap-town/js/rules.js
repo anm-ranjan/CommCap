@@ -592,6 +592,7 @@ export function migrate(S) {
   S.stat.mark ??= { ...S.stat.flows };
   S.policy.wealth ??= 0;
   S.policy.patrol ??= 0;
+  for (const g of S.groups) if (g.moved > g.n - g.out) g.moved = Math.max(0, g.n - g.out); // games from before 28 December, evening, could count one too many
   S.centre ??= { harbour: 0, old: 0, quarry: 0 };
   if (S.side !== 'plan') S.policy.jobs ??= 0;
   S.orders ??= [];

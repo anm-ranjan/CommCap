@@ -228,6 +228,7 @@ std::vector<std::string> mismatches(const State &s) {
   if (std::adjacent_find(ids.begin(), ids.end()) != ids.end()) out.push_back("two households have the same number");
   same("basic schooling", basic, target(s, Basic)), same("trade", trade, target(s, Trade)), same("degree", degree, target(s, Degree));
   for (const auto &g : s.groups) {
+    if (g.out < 0 || g.moved < 0 || g.out + g.moved > g.n) out.push_back(g.id + ": more jobs are counted than households");
     int n = 0, speaks = 0;
     double money = 0, trust = 0;
     std::array<int, JOBS> job{};
