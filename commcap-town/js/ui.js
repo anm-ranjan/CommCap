@@ -1564,7 +1564,7 @@ const LENS = {
       shops = S.stores.list.filter(x => x.shelves?.[g]?.want > 0),
       want = shops.reduce((t, x) => t + x.shelves[g].want, 0),
       miss = shops.reduce((t, x) => t + x.shelves[g].want * x.shelves[g].lack, 0);
-    return `<h2>Goods</h2><div class="pick slim">${list.map(k => btn('ware', k, cap1(R.GOODS[k] || k), on(k === g))).join('')}</div>${key([FREE, 'in store'], [shade(100), 'nobody goes without'], [shade(0), 'missing in the shop'])}<p>${num(lies)} lie in town, and carts moved ${num(moved)} last week.${
+    return `<h2>Goods</h2><div class="pick slim">${list.map(k => btn('ware', k, cap1(R.GOODS[k] || k), on(k === g))).join('')}</div>${key([FREE, 'in store'], [shade(100), 'nobody goes without'], [shade(0), 'missing in the shop'])}<p>${lies || moved ? `${num(lies)} lie in town, and carts moved ${num(moved)} last week.` : 'There are none in town.'}${
       want ? ` Customers want ${num(want)} a week, and ${miss / want < 0.03 ? 'nobody goes without' : `${pct(miss / want)}% is missing`}.` : ''
     }</p>${
       open_() && sellers.length

@@ -14,8 +14,10 @@ export function shade(v) {
     [a, b, t] = x < 1 ? [[208, 70, 46], [240, 186, 62], x] : [[240, 186, 62], [98, 158, 66], x - 1];
   return '#' + a.map((c, i) => Math.round(c + (b[i] - c) * t).toString(16).padStart(2, '0')).join('');
 }
+/** What the town itself buys. It is listed even when none is here, because then it is needed most. */
+const BUYS = ['timber', 'machines', 'bricks', 'coal'];
 /** Every good that lies somewhere, on a shelf, in a store or on a cart */
-export const goodsHere = S => [...new Set([...S.stores.list.flatMap(x => Object.keys(x.goods).filter(g => x.goods[g] > 0)), ...S.stores.loads.map(t => t[0])])].sort((a, b) => (b === 'food') - (a === 'food') || (a < b ? -1 : 1));
+export const goodsHere = S => [...new Set([...BUYS, ...S.stores.list.flatMap(x => Object.keys(x.goods).filter(g => x.goods[g] > 0)), ...S.stores.loads.map(t => t[0])])].sort((a, b) => (b === 'food') - (a === 'food') || (a < b ? -1 : 1));
 /** The district a household lives in, or an empty text without a home */
 export const where = (S, h) => (h.home != null ? S.lots[h.home].d : h.camp || '');
 export function lens(S, k, good) {
