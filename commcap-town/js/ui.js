@@ -14,6 +14,7 @@ import * as A from './arrivals.js';
 import * as Wants from './wants.js';
 import * as Firm from './firms.js';
 import { matters } from './matters.js';
+import { longOut, neglect, shutters, rooms } from './life.js';
 import { LENSES, FREE, lens, shade, goodsHere } from './lenses.js';
 import { ASK, reason, voice, feeling, portrait, family } from './stories.js';
 // The C++ core decides and answers. From the JavaScript rules come only tables, texts and plain counts.
@@ -1371,13 +1372,13 @@ const placeOf = h =>
   h.group === 'tomas'
     ? 'Retired'
     : h.job === 'idle'
-      ? 'No work'
+      ? h.weeks > 0 ? `Out of work for ${plural(h.weeks, 'week')}` : 'Out of work since this week'
       : !h.work
         ? 'Waiting for a place'
         : h.work === 'service'
           ? planned() ? 'Canteens and laundries' : 'A small business'
           : h.job === 'other' && h.work === 'port'
-            ? 'Helps at the harbour'
+            ? S.townJobs > 0 ? 'At the harbour, or in public works' : 'Helps at the harbour'
             : cap1(WORK[h.work] || 'the ' + (R.FIRMS[h.work]?.name || h.work).toLowerCase());
 /** One line for each household. A tap opens it. */
 function folk(list) {
@@ -1477,6 +1478,14 @@ function goodsAt(l) {
     trips.length ? `<h3>Carts last week</h3><div class="flow">${trips.sort((a, b) => b[3] - a[3]).slice(0, 8).map(trip).join('')}</div>` : ''
   }`;
 }
+/** What one sees in the street of a shop, in words */
+function streetAt(l) {
+  const x = S.stores.list.find(x => x.lot === l.id),
+    bad = neglect(x?.theft),
+    shut = shutters(x?.shut);
+  if (!x?.shelves || (!bad && !shut)) return '';
+  return `<p class="hold">${shut ? `${shut === 1 ? 'One of its four shutters stays' : 'Two of its four shutters stay'} closed. ` : ''}${bad ? `Goods disappear here${bad > 1 ? ' every week' : ' now and then'}, and ${bad === 1 ? 'one street lamp is' : `${bad} street lamps are`} dark. Most people take nothing.` : 'It has become quieter in the street.'}</p>`;
+}
 function shelves(l) {
   const x = S.stores.list.find(x => x.lot === l.id);
   if (!x?.shelves) return '';
@@ -1506,7 +1515,7 @@ function building(l) {
     l.on > 1 ? `, built in year ${R.date(l.on).year}` : ''
   }.${buys ? ` ${plural(buys, 'household buys', 'households buy')} here.` : ''}${work.length ? ` ${plural(work.length, 'household works', 'households work')} here, and the way takes ${plural(Math.max(1, Math.round(far)), 'minute')} on average.` : ''}</p></div>${
     job ? `<div class="job"><h3>${R.PLANS[job.plan].name}</h3><p class="soft">${job.wait ? `Waiting for ${job.wait}.` : `${Math.round(job.done * 25)}% finished.`}</p></div>` : ''
-  }${deeds(l)}${shelves(l)}${goodsAt(l)}${
+  }${rooms(S, town, l.d) === l.id ? `<p>The youth and family centre rents its rooms here. ${S.centre[l.d] >= 48 ? 'Everybody in the district knows it.' : `It opened ${plural(Math.max(1, S.centre[l.d]), 'week')} ago. After a year everybody knows it.`}</p>` : ''}${streetAt(l)}${deeds(l)}${shelves(l)}${goodsAt(l)}${
     ['harbour', 'shop'].includes(l.kind) && l.on
       ? `<p class="${road.strain > 1.1 ? 'hold' : 'soft'}">${plural(Math.round(road.n), 'cart')} serve the whole town. ${road.strain > 1.1 ? `They have ${pct(road.strain)}% of the work they can do, so some goods wait.` : `They are busy ${pct(road.strain)}% of their time.`}${planned() ? ' People at the harbour drive them.' : ''}</p>`
       : ''
@@ -1567,10 +1576,12 @@ const LENS = {
     open_() ? choices([works('power'), works('looms')]) : ''
   }`,
   work() {
-    const n = R.jobless(S);
-    return `<h2>Work</h2>${key([shade(0), 'without work, or empty places'], [shade(100), 'at work'])}<p>${
-      n ? `${plural(n, 'household has', 'households have')} no work.` : 'Everybody who wants to work has work.'
-    } ${num(E.trained(S))} have a trade, and the machines need ${num(E.wanted(S))}.</p>${
+    const n = R.jobless(S),
+      long = S.households.list.filter(longOut).length,
+      still = Object.entries((planned() && S.still) || {}).filter(x => x[1][0] >= 0.1).sort((a, b) => b[1][0] - a[1][0]).slice(0, 3);
+    return `<h2>Work</h2>${key([shade(0), planned() ? 'nothing to do, or empty places' : 'out for a year, or empty places'], [shade(100), 'at work'])}<p>${
+      n ? `${plural(n, 'household has', 'households have')} no work${long ? `, ${num(long)} of them for over half a year` : ''}.` : planned() ? 'Everybody has a job.' : 'Everybody who wants to work has work.'
+    }${still.map(([k, x]) => ` ${cap1(WORK[k] || (R.FIRMS[k]?.name || k).toLowerCase())}: nothing to do for ${pct(x[0])}% of the time.`).join('')} ${num(E.trained(S))} have a trade, and the machines need ${num(E.wanted(S))}.</p>${
       open_()
         ? choices([
             { go: 'plan', v: 'industry', text: planned() ? 'Found a state factory' : 'Invite a new industry', small: planned() ? 'You pay, you staff it' : 'It decides by itself' },
@@ -1661,6 +1672,7 @@ function deeds(l) {
   }
   if (k === 'shop') {
     acts.push(works('roads'), { go: 'lens', v: 'goods', text: 'Follow the goods', small: 'From store to shop' });
+    acts.push(page('budget#set-patrol', 'Patrols', `${num(S.policy.patrol || 0)}% now`), works('centre', l.d));
     if (!planned()) acts.push(page('budget#rules', 'Big firms and small ones', S.law ? 'The court is there' : 'Pass a law'));
     dials = planned() ? ['foodPrice', 'clothPrice', 'spirits'] : ['bread'];
   }
@@ -2107,7 +2119,9 @@ const GO = {
   page: v => {
     const [tab, part] = v.split('#');
     open({ tab, who: null, plan: null, partner: null, loan: null, stop: null });
-    if (part) $(part)?.scrollIntoView({ block: 'start' });
+    const at = part && $(part),
+      set = at?.closest?.('label'); // a setting is shown with its name, not only with its scale
+    set ? set.scrollIntoView({ block: 'center' }) : at?.scrollIntoView({ block: 'start' });
   },
   lens: v => {
     const off = ui.lens === v && ui.tab === 'lens';

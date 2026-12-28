@@ -79,6 +79,8 @@ Real remedies: repair machines, bring material in time, fill the shops, shorten 
 
 ## What you would see
 
+**Built on 28 December** as step 6. How it works is in `HANDOVER.md`, "Stage 5, step 3".
+
 - **Figures:** some of those at the quay sit instead of stand, and stay into the evening. On the communist side a crew stands beside its silent machine.
 - **Shops** in a poor street close a shutter, one at a time, and open it again later.
 - **Lamps and walls:** a neglected street looks it. Patrols walk there if you pay for them.
@@ -92,6 +94,10 @@ Real remedies: repair machines, bring material in time, fill the shops, shorten 
 2. **The communist side is already the harder one** in the later terms (57% in term 4). Drinking must not simply come on top. Part of what tiredness and idle money cost today should move over to it.
 3. **Too little to notice.** With 4% out of work a careful player may hardly see it. That is right in good times. It has to be plain in a slump.
 4. **Preaching.** Neither jobless pay nor police may be the right answer in every town.
+
+## Where it stands
+
+Steps 1 to 5 of 7 are built and pushed (28 December, `9e9b06a`): time out of work and wear, effects on families and on the street, the communist side, and the answers. Step 6, what you see, is built, too. Next is step 7, a forced slump, campaigns and fixed recipes. Step 7 should also try "always public works", "always patrols" and one fixed price of spirits. Of those, public works all the time and spirits at 12 looked slightly too good in towns without a player.
 
 ## First version
 

@@ -7,6 +7,8 @@ import * as K from './capital.js';
 import * as Foe from './politics.js';
 import { MOOD } from './firms.js';
 import { gridShare, factoryWatts, coalShort, coalNeed } from './electric.js';
+import { idling, longOut } from './life.js';
+import { where } from './lenses.js';
 import { reason, voice } from './stories.js';
 const R = { ...Rules, ...Core },
   num = v => Math.round(v).toLocaleString('en'),
@@ -97,8 +99,24 @@ export function matters(S) {
       opt('who', x.g.id, `Talk to ${F.who(S, x.g.id).name}`, 'All needs and answers'),
     ]);
   }
-  const idle = R.jobless(S);
-  if (!plan && idle > people * 0.05)
+  const idle = R.jobless(S),
+    long = plan ? [] : Object.keys(R.DISTRICTS).map(d => [d, S.households.list.filter(h => longOut(h) && where(S, h) === d)]).sort((a, b) => b[1].length - a[1].length);
+  // A slump that lasts: it is no longer about numbers, but about these families
+  if (!plan && long[0][1].length > 3) {
+    const [d, list] = long[0],
+      n = long.reduce((t, x) => t + x[1].length, 0),
+      worn = list.filter(h => h.worn > 25).length,
+      by = {};
+    for (const h of list) by[h.group] = (by[h.group] || 0) + 1;
+    add('idle', 44 + Math.min(36, (n / people) * 300), Object.keys(by).sort((a, b) => by[b] - by[a])[0], `${num(list.length)} families in ${R.DISTRICTS[d]}: over half a year without work`,
+      `${worn ? `It has worn ${worn === list.length ? 'all of them' : `${num(worn)} of them`} down. They drink more and fall ill more often.` : 'Their savings go first, and then their health.'} In the whole town ${num(idle)} are without work.`, [
+        opt('page', 'budget#set-jobs', 'Public works', `${num(S.policy.jobs || 0)} places now, ${num(S.townJobs || 0)} taken`),
+        opt('page', 'budget#set-dole', 'Jobless pay', `${num(S.policy.dole)}% of the last wage now`),
+        project(S, 'centre', d, `Youth and family centre, ${R.DISTRICTS[d]}`),
+        opt('plan', 'industry', 'Invite a new industry', 'It decides by itself'),
+        opt('lens', 'work', 'See who has work', 'Homes and workplaces'),
+      ]);
+  } else if (!plan && idle > people * 0.05)
     add('idle', 40 + Math.min(35, (idle / people) * 150), feels(S, 'work'), `${many(idle, 'household')} without work`, 'They live on jobless pay and savings. New firms, building work and orders from abroad give work.', [
       opt('plan', 'industry', 'Invite a new industry', 'It decides by itself'),
       opt('lens', 'work', 'See who has work', 'Homes and workplaces'),
@@ -106,6 +124,16 @@ export function matters(S) {
   if (!plan)
     for (const f of S.firms.filter(f => S.lots.find(l => l.id === f.lot)?.on && (f.mood ?? MOOD.start) < MOOD.warn))
       add('firm-' + f.k, f.mood < MOOD.shrink ? 74 : 42, feels(S, 'work'), `${R.FIRMS[f.k].name}: ${f.mood < MOOD.shrink ? 'it thinks of closing' : 'it sends people home'}`, 'The firm sees no good future here. Its building shows every reason.', [opt('lot', f.lot, 'Go there', 'Reasons, and what you can do')]);
+  // Nobody is out of work here, and the reports say so. Before the press is open the card repeats them. The lens and the streets show the rest.
+  if (plan) {
+    const [k, part] = Object.keys(S.still || {}).map(k => [k, idling(S, k)]).sort((a, b) => b[1] - a[1])[0] || ['', 0],
+      firms = Object.values(S.last || {}).filter(l => l.goal > 0),
+      told = firms.length ? Math.floor((firms.reduce((t, l) => t + Math.min(1, l.said / l.goal), 0) / firms.length) * 100) : 0, // what the managers claim
+      name = R.FIRMS[k]?.name || { mill: 'Cloth mill', kiln: 'Brickworks', port: 'Harbour', build: 'Building yard', farm: 'Farm', shop: 'Shops', service: 'Canteens and laundries' }[k] || k,
+      look = [opt('lens', 'work', 'See who is at work', 'Homes and workplaces'), opt('page', 'budget#targets', 'Firms and people', 'Machines, targets, moves')];
+    if (part > 0.15 && S.reforms.press) add('still', 30 + part * 40, feels(S, 'work'), `${name}: paid, with nothing to do`, `For about ${Math.round(part * 100)}% of the time the people there stand around. ${reason({ why: 'standstill', v: { k, by: S.still[k][1], part: Math.round(part * 100) } }).split('. ').slice(1).join('. ')}`, look);
+    else if (part > 0.15 && told >= 75) add('still', 14, 'yara', told === 100 ? 'All plans are met' : `The plan is met by ${told}%`, `${told === 100 ? 'Every firm reports that it has reached its target' : 'So the firms report'}, and everybody has a job.`, look);
+  }
   if (plan)
     for (const [g, name] of [['food', 'food'], ['cloth', 'cloth']])
       if ((S.queue?.[g] || 0) > 0.1)

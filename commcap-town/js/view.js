@@ -3,7 +3,7 @@ import * as T from '../vendor/three.module.min.js';
 import { SIZE, ROAD, heightAt } from './town.js';
 import { linked, siteOf } from './rules.js';
 import { coalNeed, output } from './electric.js';
-import { makeLife } from './life.js';
+import { makeLife, neglect, shutters, rooms, idling } from './life.js';
 
 const C = { grass: '#8fae5b', dry: '#b5b468', rock: '#a59b8b', sand: '#e6d3a0', bed: '#4f8f96', earth: '#8d6b4f', road: '#cdbfa6', kerb: '#a8987e', stone: '#b9b2a6', brick: '#b4523a', brick2: '#c96f4a', wall: '#f3e8d2', wall2: '#e9cfa6', wall3: '#d9e2dc', roof: '#a63f2c', roof2: '#7d4a3a', slate: '#4e5f6b', wood: '#8a5f3c', dark: '#35302e', glass: '#ffe6a1', white: '#fbf7ee', green: '#5f9145', sea: '#2f8c99', red: '#d2452f', blue: '#2d6f8a', yellow: '#edb33c' };
 const col = {}; const rgb = c => (col[c] ??= new T.Color(c));
@@ -40,7 +40,7 @@ class Kit {
 // Designed parts. z points to the street, the floor is at y = 0, the foundation reaches down to the ground.
 const DRAW = {
   cottage(k, b) { const v = b.id * 7 % 5, w = [C.wall, C.wall2, C.wall3, C.white, C.wall2][v], r = [C.roof, C.roof2, C.roof, C.slate, C.roof][b.id * 3 % 5]; if (v % 2) k.box(0, 0, 0, 1.5, .85, 1.4, w).gable(0, .85, 0, 1.5, .62, 1.4, r, w).box(.45, 1, -.3, .2, .62, .2, C.brick); else k.box(0, 0, 0, 1.4, 1.25, 1.5, w).gableZ(0, 1.25, 0, 1.4, .6, 1.5, r, w).box(-.35, 1.4, -.4, .2, .6, .2, C.brick).windows(-.32, .32, .82, .75, 2, 1, C.slate, .2, .26); const z = v % 2 ? .7 : .75; k.windows(-.1, .1, 0, z, 1, 1, C.wood, .24, .52).windows(.45, .45, .28, z, 1, 1, C.slate, .24, .26).windows(-.45, -.45, .28, z, 1, 1, C.slate, .24, .26); },
-  shop(k, b) { k.box(0, 0, 0, 2.2, 1.7, 1.9, b.id % 2 ? C.wall2 : C.wall3).gable(0, 1.7, 0, 2.2, .7, 1.9, C.slate, C.wall).windows(-.7, .7, 1.05, .95, 3, 1, C.slate, .28, .38).windows(-.55, .55, .15, .95, 2, 1, C.glass, .7, .5); for (let i = 0; i < 6; i++) k.quad([-1.05 + i * .35, .72, 1.3], [-.7 + i * .35, .72, 1.3], [-.7 + i * .35, .92, .96], [-1.05 + i * .35, .92, .96], i % 2 ? C.white : C.red); },
+  shop(k, b, u, firm, shut = 0) { for (let i = 0; i < shut; i++) { const x = [.725, -.725][i]; k.box(x, .13, .97, .37, .54, .05, C.slate); for (let j = 0; j < 4; j++) k.box(x, .19 + j * .12, 1, .35, .025, .03, C.dark); } k.box(0, 0, 0, 2.2, 1.7, 1.9, b.id % 2 ? C.wall2 : C.wall3).gable(0, 1.7, 0, 2.2, .7, 1.9, C.slate, C.wall).windows(-.7, .7, 1.05, .95, 3, 1, C.slate, .28, .38).windows(-.55, .55, .15, .95, 2, 1, C.glass, .7, .5); for (let i = 0; i < 6; i++) k.quad([-1.05 + i * .35, .72, 1.3], [-.7 + i * .35, .72, 1.3], [-.7 + i * .35, .92, .96], [-1.05 + i * .35, .92, .96], i % 2 ? C.white : C.red); },
   flats(k, b, u = 0) { const w = b.id % 2 ? C.brick2 : C.wall2, t = 3.3 + u * 1.56; k.box(0, 0, 0, 4, t, 2.2, w).box(0, t, 0, 4.15, .16, 2.35, C.stone); for (let f = 0; f < 4 + u * 2; f++) { k.windows(-1.65, 1.65, .28 + f * .78, 1.1, 7, 1, f === 2 ? C.glass : C.slate, .26, .4).windows(-1.65, 1.65, .28 + f * .78, -1.1, 7, -1, C.slate, .26, .4); if (f) k.box(-1.1, f * .78 + .1, 1.22, .8, .07, .26, C.dark).box(1.1, f * .78 + .1, 1.22, .8, .07, .26, C.dark); } k.box(0, 0, 1.16, .6, .7, .14, C.stone).box(-1.2, t + .16, 0, .3, .5, .3, C.brick).box(1.2, t + .16, 0, .3, .5, .3, C.brick); },
   clinic(k, b, u = 0) { const t = 1.8 + u * .75; k.box(0, 0, 0, 3.6, t, 2.3, C.white); for (let i = 0; i < u; i++) k.windows(-1.4, 1.4, 1.9 + i * .75, 1.15, 5, 1, C.slate, .3, .4).windows(-1.4, 1.4, 1.9 + i * .75, -1.15, 5, -1, C.slate, .3, .4); k.box(0, t, 0, 3.75, .14, 2.45, C.slate).box(0, 0, 1.1, 1.1, 2.3, .5, C.white).windows(-1.4, -.8, .4, 1.15, 2, 1, C.slate, .3, .45).windows(.8, 1.4, .4, 1.15, 2, 1, C.slate, .3, .45).windows(-1.4, -.8, 1.1, 1.15, 2, 1, C.slate, .3, .4).windows(.8, 1.4, 1.1, 1.15, 2, 1, C.slate, .3, .4).box(0, 1.55, 1.36, .5, .14, .04, C.green).box(0, 1.37, 1.36, .14, .5, .04, C.green).windows(0, 0, 0, 1.35, 1, 1, C.wood, .4, .75); },
   school(k, b, u = 0) { const t = 1.5 + u * 1.05; for (let i = 1; i <= u; i++) k.windows(-2.1, 1, .4 + i * 1.05, .9, 6, 1, C.white, .34, .65); k.box(-.5, 0, -.2, 3.8, t, 2.2, C.brick2).gable(-.5, t, -.2, 3.8, .8, 2.2, C.slate, C.brick2).windows(-2.1, 1, .4, .9, 6, 1, C.white, .34, .7).box(1.9, 0, -.2, .9, t + .9, .9, C.brick2).cyl(1.9, t + .9, -.2, .62, .02, .8, C.slate, 4).windows(1.9, 1.9, t + .2, .25, 1, 1, C.glass, .34, .4); },
@@ -97,20 +97,39 @@ export function makeView(host, town, on) {
   // Buildings: one mesh for everything standing, one for sites
   const place = (k, b) => { const fx = b.uz * b.side, fz = -b.ux * b.side; return k.at(b.x, b.y, b.z, Math.atan2(fx, fz)); };
   function draped(k, b, x0, x1, z0, z1, n, m, lift, color) { const fx = b.uz * b.side, fz = -b.ux * b.side, w = (u, v) => { const x = b.x + fz * u + fx * v, z = b.z - fx * u + fz * v; return [x, H(x, z) + lift, z]; }; k.at(0, 0, 0); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = x0 + (x1 - x0) * i / n, c = x0 + (x1 - x0) * (i + 1) / n, d = z0 + (z1 - z0) * j / m, e = z0 + (z1 - z0) * (j + 1) / m; k.quad(w(a, e), w(c, e), w(c, d), w(a, d), typeof color === 'function' ? color(i, j) : color); } return w; }
-  function drawLot(k, b, up, firm) {
+  function drawLot(k, b, up, firm, shut) {
     if (b.kind === 'farm') { const w = draped(k, b, -3.4, 3.4, -3.6, 1, 17, 12, .1, i => ['#d9b84a', '#c9a53c', '#9fb54e'][(i + b.id) % 3]), h = w(0, 2.4); k.at(h[0], Math.max(h[1], w(-1.4, 3.1)[1], w(1.4, 3.1)[1], w(-1.4, 1.7)[1], w(1.4, 1.7)[1]), h[2], Math.atan2(b.uz * b.side, -b.ux * b.side)); k.box(0, -1, 0, 2.6, 1, 1.5, C.stone).box(-.4, 0, 0, 1.8, .95, 1.4, C.wall).gable(-.4, .95, 0, 1.8, .7, 1.4, C.roof2, C.wall).box(.95, 0, 0, .8, .7, 1.3, C.wood).windows(-.4, -.4, 0, .7, 1, 1, C.wood, .3, .6); return; }
     if (b.kind === 'park') { const w = draped(k, b, -2.4, 2.4, -2.1, 2.1, 12, 10, .1, (i, j) => (i === 5 || i === 6 || j === 5 ? C.road : '#79a84f')); for (const [x, z, s] of [[-1.8, -1.5, 1.6], [-1.9, 1.2, 1.3], [1.8, -1.5, 1.5], [1.7, 1.3, 1.7], [-1, -1.6, 1.2], [1, 1.5, 1.1]]) { const q = w(x, z); k.tree(...q, s, '#4f8a3e'); } const q = w(0, 0); k.cyl(q[0], q[1] - .1, q[2], .7, .7, .3, C.white, 8); for (let i = 0; i < 6; i++) k.cyl(q[0] + Math.cos(i * 1.047) * .58, q[1] + .1, q[2] + Math.sin(i * 1.047) * .58, .04, .04, .9, C.white, 4); k.cyl(q[0], q[1] + 1, q[2], .85, .03, .5, C.blue, 8); return; }
-    place(k, b).box(0, b.lo - b.y - .3, 0, b.w - .25, b.y - b.lo + .3, b.d - .25, C.stone); DRAW[b.kind](k, b, up, firm);
+    place(k, b).box(0, b.lo - b.y - .3, 0, b.w - .25, b.y - b.lo + .3, b.d - .25, C.stone); DRAW[b.kind](k, b, up, firm, shut);
   }
   function drawSite(k, b, part, on, up = 0) { place(k, b); const w = b.w - .4, d = b.d - .4; if (on) { const h = { clinic: 2.8, school: 3.2, hall: 3, flats: 5.1 }[b.kind] + up; for (const x of [-1, 0, 1]) for (const z of [-1, 1]) k.box(x * (w / 2 + .1), 0, z * (d / 2 + .1), .07, h, .07, C.yellow); for (const y of [.45, .75, .98]) for (const z of [-1, 1]) k.box(0, h * y, z * (d / 2 + .1), w + .2, .06, .07, C.yellow); return; } const h = { cottage: 1.3, flats: 3.4, park: .3, hall: 2.2 }[b.kind] || 1.8; if (b.kind !== 'park') { k.box(0, b.lo - b.y - .3, 0, w, b.y - b.lo + .36, d, C.stone); if (part > .15) k.box(0, 0, 0, w - .3, h * Math.min(1, part), d - .3, C.brick2); for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1]]) k.box(x * w / 2, 0, z * d / 2, .07, h + .35, .07, C.yellow); for (const y of [.5, .95]) for (const z of [-1, 1]) k.box(0, h * y, z * d / 2, w, .06, .1, C.yellow); } else { for (const x of [-1, 1]) for (const z of [-1, 1]) k.box(x * w / 2, -.4, z * d / 2, .08, .9, .08, C.yellow); } k.box(w * .2, 0, d / 2 + .1, .5, .2, .3, C.wood); }
+  /** The sign, the awning and the bench of a youth centre, in front of the house where it rents its rooms */
+  function sign(k, b) { place(k, b); const z = b.d / 2 - .1; for (let i = 0; i < 4; i++) k.quad([-.6 + i * .3, .72, z + .4], [-.3 + i * .3, .72, z + .4], [-.3 + i * .3, .92, z - .1], [-.6 + i * .3, .92, z - .1], i % 2 ? C.white : C.green); k.box(0, .95, z + .02, 1.1, .26, .06, C.yellow).box(-.95, 0, z + .15, .07, 1.9, .07, C.wood).box(-.68, 1.5, z + .15, .5, .34, .04, C.green); }
+  /** Which shop each home stands nearest to, so that a street can look the way it is */
+  const streetOf = (b, shops) => shops.reduce((a, s) => { const d = Math.hypot(s.b.x - b.x, s.b.z - b.z) + (s.b.district === b.district ? 0 : 60); return d < a[0] ? [d, s] : a; }, [1e9, null])[1];
+  // Four lamps in the street of each shop. They go dark one at a time where much is stolen.
+  const LAMPS = 48, posts = new T.InstancedMesh((() => { const k = new Kit(); k.cyl(0, 0, 0, .05, .035, 1.35, C.dark, 5).box(0, 1.33, 0, .2, .04, .2, C.dark).box(0, 1.54, 0, .22, .05, .22, C.dark); return k.mesh(mat).geometry; })(), mat, LAMPS), bulbs = new T.InstancedMesh(new T.BoxGeometry(.15, .18, .15), new T.MeshBasicMaterial(), LAMPS); posts.castShadow = true; posts.frustumCulled = bulbs.frustumCulled = false; scene.add(posts, bulbs);
+  const stands = new Map();
+  function lampsOf(b) {
+    if (stands.has(b.id)) return stands.get(b.id);
+    const r = town.roads[b.road], all = town.roads.flatMap(r => r.pts), out = [], free = (x, z) => H(x, z) > .3 && !all.some(p => Math.hypot(p[0] - x, p[1] - z) < ROAD + .12) && !town.lots.some(o => { const dx = x - o.x, dz = z - o.z; return Math.abs(dx * o.ux + dz * o.uz) < o.w / 2 + .1 && Math.abs(-dx * o.uz + dz * o.ux) < o.d / 2 + .1; }) && !town.trees.some(t => Math.hypot(t[0] - x, t[2] - z) < .5);
+    for (const o of [3, -3, 7, -7, 5, -5, 9, -9, 11, -11, 13, -13]) for (const s of [1, -1]) { const i = b.at + o; if (out.length > 3 || i < 1 || i >= r.pts.length - 1) continue; const [x, z] = r.pts[i], [u, v] = r.pts[i + 1], l = Math.hypot(u - x, v - z) || 1, px = x - (v - z) / l * (ROAD + .24) * s, pz = z + (u - x) / l * (ROAD + .24) * s; if (free(px, pz) && !out.some(q => Math.hypot(q[0] - px, q[1] - pz) < 2)) out.push([px, pz]); }
+    stands.set(b.id, out); return out;
+  }
+  function lamps(shops) {
+    let n = 0; for (const { b, bad } of shops) lampsOf(b).forEach(([x, z], i) => { if (n >= LAMPS) return; const dark = i < bad, y = H(x, z) - .03; D.position.set(x, y, z); D.scale.setScalar(.78); D.rotation.set(dark ? .16 : 0, i * 1.7, dark ? .1 : 0); D.updateMatrix(); posts.setMatrixAt(n, D.matrix); D.translateY(1.45 * .78); D.updateMatrix(); bulbs.setMatrixAt(n, D.matrix); bulbs.setColorAt(n++, rgb(dark ? '#3a3836' : '#ffd977')); });
+    for (const m of [posts, bulbs]) { m.count = n; m.instanceMatrix.needsUpdate = true; } if (bulbs.instanceColor) bulbs.instanceColor.needsUpdate = true;
+  }
   let built = null, sig = '', paint = null, plain = null; const live = new Map(), part = new Map(); // part: which corners of the mesh belong to a building
   /** A lens: buildings in the list get its colour, everything else turns grey. Null shows the town as it is. */
   function wash(list) { paint = list; for (const m of [mat, soil]) m.color.set(list ? '#8b9499' : '#ffffff'); if (!built) return; const at = built.geometry.attributes.color, c = at.array; c.set(plain); if (list) { for (let i = 0; i < c.length; i += 3) c[i] = c[i + 1] = c[i + 2] = (c[i] * .3 + c[i + 1] * .55 + c[i + 2] * .15) * .5; for (const id in list) { const r = part.get(+id); if (!r) continue; const q = rgb(list[id]); for (let i = r[0]; i < r[1]; i += 3) { const l = .45 + (plain[i] * .3 + plain[i + 1] * .55 + plain[i + 2] * .15) * .9; c[i] = q.r * l; c[i + 1] = q.g * l; c[i + 2] = q.b * l; } } } at.needsUpdate = true; }
   function refresh(S) {
-    const on = S.lots.filter(l => l.on || l.rise), sites = S.projects.map(p => ({ lot: siteOf(S, p), done: p.done })).filter(p => p.lot != null), s = on.map(l => l.id + 'u' + (l.up || 0) + (l.rise ? 'r' + (l.rise >> 1) : '')).join() + '|' + sites.map(p => p.lot + ':' + Math.floor(p.done * 3)).join();
+    const look = S.lots.filter(l => l.on && l.kind === 'shop').map(l => { const x = S.stores?.list.find(x => x.lot === l.id); return { b: town.lots[l.id], shut: shutters(x?.shut), bad: neglect(x?.theft) }; }), clubs = Object.keys(S.centre || {}).map(d => rooms(S, town, d)).filter(x => x != null);
+    const on = S.lots.filter(l => l.on || l.rise), sites = S.projects.map(p => ({ lot: siteOf(S, p), done: p.done })).filter(p => p.lot != null), s = on.map(l => l.id + 'u' + (l.up || 0) + (l.rise ? 'r' + (l.rise >> 1) : '')).join() + '|' + sites.map(p => p.lot + ':' + Math.floor(p.done * 3)).join() + '|' + look.map(x => x.b.id + ':' + x.shut + ':' + x.bad).join() + '|' + clubs.join();
     const bp = S.projects.find(p => p.plan === 'bridge'); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); life.sync(S); dress(); stack(S); rails(S.tram); meet(S);
     if (s === sig) return; sig = s; const k = new Kit(); live.clear(); part.clear();
-    for (const l of on) { const b = town.lots[l.id], c0 = k.c.length; if (l.rise) drawSite(k, b, 1 - l.rise / (b.kind === 'works' ? 20 : 10)); else { drawLot(k, b, l.up || 0, S.firms.find(f => f.lot === l.id)?.k); live.set(l.id, b); } part.set(l.id, [c0, k.c.length]); } for (const p of sites) { const l = S.lots.find(l => l.id === p.lot); drawSite(k, town.lots[p.lot], p.done / 4, !!l.on, l.up || 0); }
+    for (const l of on) { const b = town.lots[l.id], c0 = k.c.length; if (l.rise) drawSite(k, b, 1 - l.rise / (b.kind === 'works' ? 20 : 10)); else { drawLot(k, b, l.up || 0, S.firms.find(f => f.lot === l.id)?.k, look.find(x => x.b === b)?.shut); if (clubs.includes(l.id)) sign(k, b); live.set(l.id, b); const bad = ['cottage', 'flats', 'shop'].includes(l.kind) && streetOf(b, look)?.bad; if (bad) { const q = rgb('#6b655c'), m = bad * .11; for (let i = c0; i < k.c.length; i += 3) { k.c[i] += (q.r - k.c[i]) * m; k.c[i + 1] += (q.g - k.c[i + 1]) * m; k.c[i + 2] += (q.b - k.c[i + 2]) * m; } } } part.set(l.id, [c0, k.c.length]); } for (const p of sites) { const l = S.lots.find(l => l.id === p.lot); drawSite(k, town.lots[p.lot], p.done / 4, !!l.on, l.up || 0); }
+    lamps(look);
     if (built) { scene.remove(built); built.geometry.dispose(); } k.at(0, 0, 0); scene.add(built = k.mesh(walls)); plain = built.geometry.attributes.color.array.slice(); if (paint) wash(paint); gl.shadowMap.needsUpdate = true;
   }
 
@@ -124,11 +143,11 @@ export function makeView(host, town, on) {
   // Things that move: people, carts, the ferry, ships, smoke
   // Where everybody is comes from life.js, which reads the real numbers. Here they only get a shape and a colour.
   const life = makeLife(town), CROWD = 340;
-  const TRADE = { kiln: '#b4523a', farm: '#e0b83e', mill: '#2d6f8a', shop: '#8a5aa0', service: '#8a5aa0', port: '#3fa7a0', build: '#ee8a2a', clinic: '#ffffff', school: '#4d8a4a', pension: '#a9a39a', owner: '#35302e', out: '#5f5a57', strike: '#e0a02f', cannery: '#7fb6d8', furniture: '#8a5f3c', engines: '#7a2f2a', appliances: '#d86a8a', pupil: '#e8564a', street: '#e8564a' };
+  const TRADE = { kiln: '#b4523a', farm: '#e0b83e', mill: '#2d6f8a', shop: '#8a5aa0', service: '#8a5aa0', port: '#3fa7a0', build: '#ee8a2a', clinic: '#ffffff', school: '#4d8a4a', pension: '#a9a39a', owner: '#35302e', out: '#5f5a57', strike: '#e0a02f', patrol: '#1f2f52', cannery: '#7fb6d8', furniture: '#8a5f3c', engines: '#7a2f2a', appliances: '#d86a8a', pupil: '#e8564a', street: '#e8564a' };
   const LOAD = { bricks: '#c2583c', food: '#e6c04a', cloth: '#6f9fc4', tea: '#6d8a4a', coal: '#2b2a2e', machines: '#8b9298', timber: '#a9784a', fish: '#9cc3d6', furniture: '#7d4a3a', engines: '#4b4a50', appliances: '#f0ece2' };
   const figure = inst(one(k => k.cyl(0, 0, 0, .13, .09, .34, C.white, 6).cyl(0, .34, 0, .09, .07, .16, '#a06a48', 6)), new T.MeshLambertMaterial({ vertexColors: true }), CROWD);
   const carts = inst(one(k => k.box(0, .16, 0, .5, .2, .8, C.wood).box(0, .1, .85, .26, .42, .55, C.roof2).cyl(0, .5, 1.05, .1, .08, .2, C.roof2, 5)), mat, 24);
-  const loads = inst(one(k => k.box(0, 0, 0, .42, .24, .62, C.white)), new T.MeshLambertMaterial({ vertexColors: true }), 60);
+  const loads = inst(one(k => k.box(0, 0, 0, .42, .24, .62, C.white)), new T.MeshLambertMaterial({ vertexColors: true }), 110);
   // What lies in each building, as crates along the free side that faces the viewer. One crate for each cart load, up to 6 of one good and 12 in all.
   const CRATE = { food: 100, tea: 100, coal: 30, cloth: 200, timber: 6, bricks: 9, machines: 2, fish: 13, furniture: 6, engines: 3, appliances: 10 }, PILES = 260;
   const piles = inst(one(k => k.box(0, 0, 0, .3, .24, .3, C.white)), new T.MeshLambertMaterial({ vertexColors: true }), PILES, true); piles.count = 0; let heap = '';
@@ -207,22 +226,25 @@ export function makeView(host, town, on) {
 
   let clock = 0;
   const put = (mesh, i, x, y, z, ry, sx, sy = sx) => { D.position.set(x, y, z); D.rotation.set(0, ry, 0); D.scale.set(sx, sy, sx); D.updateMatrix(); mesh.setMatrixAt(i, D.matrix); };
+  const walkers = () => life.guards.concat(life.people); // patrols first, so that they always have a figure
   /** Colours change only when somebody changes jobs, so once a week is enough */
   function dress() {
-    life.people.forEach((f, i) => { if (i < CROWD - 16) figure.setColorAt(i, rgb(TRADE[f.key] || C.white)); });
+    walkers().forEach((f, i) => { if (i < CROWD - 16) figure.setColorAt(i, rgb(f.town != null ? TRADE.build : TRADE[f.key] || C.white)); });
     for (let i = CROWD - 16; i < CROWD; i++) figure.setColorAt(i, tint[i % 6]);
     figure.instanceColor.needsUpdate = true;
   }
   /** People, carts with their goods, dockers with a crate, and the ferries */
   function crowds(k) {
     const level = water.position.y + 2.45; life.tick(k, level); let n = 0;
-    life.people.forEach((f, i) => {
+    const all = walkers(); all.forEach((f, i) => {
       if (i >= CROWD - 16) return;
       const act = f.mode === 'spot' ? f.at.act : 'walk', hop = act === 'walk' || act === 'field' || act === 'haul' ? Math.abs(Math.sin(clock * 7 + i)) * .03 : act === 'build' ? Math.abs(Math.sin(clock * 5 + i * 1.7)) * .09 : 0;
-      put(figure, i, f.x, f.y + hop, f.z, 0, f.hide ? 0 : f.kid ? .78 : 1.15, f.hide ? 0 : act === 'sit' ? .75 : f.kid ? .78 : 1.15);
-      if (f.carry && !f.hide && n < 36) { loads.setColorAt(n, rgb(C.wood)); put(loads, n++, f.x, f.y + hop + .58, f.z, 0, .55); }
+      const crate = act === 'sit' && f.long, size = f.hide ? 0 : f.kid ? .78 : f.guard ? 1.35 : 1.15;
+      put(figure, i, f.x, f.y + hop + (crate ? .13 : 0), f.z, 0, size, act === 'sit' && !f.hide ? .75 : size);
+      if (crate && n < 80) { loads.setColorAt(n, rgb(C.wood)); put(loads, n++, f.x, f.y - .02, f.z, f.i, .72); } // whoever sits at the quay sits on a crate
+      if (f.carry && !f.hide && n < 80) { loads.setColorAt(n, rgb(C.wood)); put(loads, n++, f.x, f.y + hop + .58, f.z, 0, .55); }
     });
-    for (let i = Math.min(life.people.length, CROWD - 16); i < CROWD; i++) put(figure, i, 0, -9, 0, 0, 0);
+    for (let i = Math.min(all.length, CROWD - 16); i < CROWD; i++) put(figure, i, 0, -9, 0, 0, 0);
     carts.count = Math.min(24, life.carts.length);
     for (let i = 0; i < carts.count; i++) { const c = life.carts[i]; put(carts, i, c.x, c.y, c.z, c.ry, .8); if (c.full) { loads.setColorAt(n, rgb(LOAD[c.good])); put(loads, n++, c.x, c.y + .29, c.z, c.ry, .8); } }
     loads.count = n;
@@ -246,7 +268,7 @@ export function makeView(host, town, on) {
     if (S.tram) { const L = trunk.length - 3, at = s => { const j = Math.floor(s), f = s - j, a = trunk[j], b = trunk[j + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }; if (Math.abs(rides[0].s - rides[1].s) < 5 && (rides[1].s - rides[0].s) * (rides[0].v - rides[1].v) > 0) for (const r of rides) r.v = -r.v; rides.forEach((r, i) => { r.s += r.v * k * (S.bridge.shut ? 0 : 2); if (r.s < 2) { r.s = 2; r.v = Math.abs(r.v); } if (r.s > L) { r.s = L; r.v = -Math.abs(r.v); } const p = at(r.s), a = at(Math.max(0, r.s - .7)), b = at(Math.min(L + 1, r.s + .7)); D.position.set(p[0], p[1] + .05, p[2]); D.rotation.set(0, Math.atan2(b[0] - a[0], b[2] - a[2]), 0); D.scale.setScalar(1); D.updateMatrix(); trams.setMatrixAt(i, D.matrix); }); trams.instanceMatrix.needsUpdate = true; board(p => at(Math.max(0, Math.min(L + 1, p)))); }
     { const up = S.water ? .95 : 0; water.position.y += (-2.45 + up - water.position.y) * Math.min(1, dt * .8); }
     for (const f of fleet) { f.m.visible = f.t >= 0; if (f.t < 0) continue; f.t += k * .085; const t = f.t < 1 ? f.t : f.t < 1.6 ? 1 : 2.6 - f.t, q = 1 - (1 - t) * (1 - t); if (f.t > 2.6) { f.t = -1; continue; } const a = pathAt(q), b = pathAt(Math.min(1, q + .01)), c = pathAt(Math.max(0, q - .01)); f.m.position.set(a[0], water.position.y + 2.5 + Math.sin(clock * 1.4 + f.i) * .04, a[1]); f.m.rotation.y = Math.atan2(b[0] - c[0], b[1] - c[1]) + (f.t > 1.6 ? 0 : 0); }
-    let n = 0; for (const b of town.lots) { const c = CHIMNEY[b.kind]; if (!c || !live.has(b.id)) continue; const power = b.kind === 'station' ? Math.min(1, coalNeed(S) / 60) * (output(S) > 0 ? 1 : 0) : b.kind === 'mill' ? S.mill.jobs / 82 : S.kiln.jobs / 86, fx = b.uz * b.side, fz = -b.ux * b.side; for (let i = 0; i < 10; i++) { const t = (clock * .09 + i / 10) % 1; D.position.set(b.x + fz * c[0] + fx * c[2] + t * 5, b.y + c[1] + t * 5.5, b.z - fx * c[0] + fz * c[2] - t * 1.6); D.rotation.set(0, 0, 0); D.scale.setScalar(i / 10 < power ? (.45 + t * 2.1) * (t > .8 ? (1 - t) * 5 : 1) : 0); D.updateMatrix(); if (n < 40) puff.setMatrixAt(n++, D.matrix); } } puff.count = n; puff.instanceMatrix.needsUpdate = true;
+    let n = 0; for (const b of town.lots) { const c = CHIMNEY[b.kind]; if (!c || !live.has(b.id)) continue; const power = b.kind === 'station' ? Math.min(1, coalNeed(S) / 60) * (output(S) > 0 ? 1 : 0) : b.kind === 'mill' ? S.mill.jobs / 82 * (1 - idling(S, 'mill')) : S.kiln.jobs / 86 * (1 - idling(S, 'kiln')), fx = b.uz * b.side, fz = -b.ux * b.side; for (let i = 0; i < 10; i++) { const t = (clock * .09 + i / 10) % 1; D.position.set(b.x + fz * c[0] + fx * c[2] + t * 5, b.y + c[1] + t * 5.5, b.z - fx * c[0] + fz * c[2] - t * 1.6); D.rotation.set(0, 0, 0); D.scale.setScalar(i / 10 < power ? (.45 + t * 2.1) * (t > .8 ? (1 - t) * 5 : 1) : 0); D.updateMatrix(); if (n < 40) puff.setMatrixAt(n++, D.matrix); } } puff.count = n; puff.instanceMatrix.needsUpdate = true;
     const se = Math.floor(S.week % 48 / 12); leaf[1].color.lerp(rgb(paint ? '#8b9499' : SEASON[se]), Math.min(1, dt * (paint ? 6 : 1.5))); leaf[0].color.copy(mat.color);
     gl.render(scene, cam);
   }

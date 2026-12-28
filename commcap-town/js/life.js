@@ -11,7 +11,9 @@ export const UNIT = 4, // households one figure stands for, more in a very large
   KIDS = 10, // pupils one small figure stands for
   MOSTKIDS = 50,
   MOSTCARTS = 20,
-  DAY = 80; // seconds of picture time from one morning to the next
+  DAY = 80, // seconds of picture time from one morning to the next
+  LONG = 24, // weeks without work after which somebody sits down at the quay. The card in Today counts from here, too.
+  PAIRS = 4; // pairs of patrols that full patrols pay for
 const WALK = 1.5,
   DRIVE = 2.1,
   TRAM = 4,
@@ -21,7 +23,8 @@ const WALK = 1.5,
   FACTORIES = ['mill', 'kiln', 'port', 'cannery', 'furniture', 'engines', 'appliances'],
   // start and length of the day outside, as parts of a day. Factories work in two shifts instead.
   HOURS = { farm: [0, 0.6], build: [0.02, 0.58], shop: [0.1, 0.6], service: [0.12, 0.6], clinic: [0.06, 0.6], school: [0.04, 0.5],
-    pupil: [0.05, 0.42], street: [0.1, 0.6], pension: [0.3, 0.45], owner: [0.15, 0.4], out: [0.12, 0.75] };
+    pupil: [0.05, 0.42], street: [0.1, 0.6], pension: [0.3, 0.45], owner: [0.15, 0.4], out: [0.12, 0.75], long: [0.1, 0.86] },
+  PLAY = [0.5, 0.24]; // when children are at the youth centre, after school
 const sum = (a, f) => a.reduce((t, x) => t + f(x), 0),
   clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
   part = v => v - Math.floor(v),
@@ -32,6 +35,25 @@ export const keyOf = (S, h) => {
   const k = h.group === 'tomas' ? 'pension' : h.job === 'idle' || !h.work ? 'out' : h.work;
   return S.strike?.at === k ? 'strike' : k;
 };
+/** Without work for more than half a year */
+export const longOut = h => h.job === 'idle' && (h.weeks || 0) > LONG;
+/** The part of its time, 0 to 1, in which a state firm has nothing to do for its people */
+export const idling = (S, k) => (S.side === 'plan' && S.still?.[k]?.[0]) || 0;
+/** Pairs of patrols in the streets. An empty treasury pays for fewer. */
+export const pairs = S => {
+  const x = ((S.policy.patrol || 0) / 100) * Math.min(1, S.part ?? 1);
+  return x > 0 ? Math.max(1, Math.round(x * PAIRS)) : 0;
+};
+/** The building where a youth centre rents its rooms: the standing home nearest to the middle of its district. Null without a centre. */
+export function rooms(S, town, d) {
+  if (!(S.centre?.[d] > 0)) return null;
+  const [x, z] = town.heart[d], far = l => Math.hypot(town.lots[l.id].x - x, town.lots[l.id].z - z);
+  return S.lots.filter(l => l.on && l.d === d && ['cottage', 'flats'].includes(l.kind)).reduce((a, l) => (!a || far(l) < far(a) ? l : a), null)?.id ?? null;
+}
+/** How neglected the street around a shop looks, in whole steps from 0 to 4: one lamp goes dark after the other. Traces of theft do not show. */
+export const neglect = theft => Math.max(0, Math.min(4, Math.round(((theft || 0) - 0.05) * 8)));
+/** Closed shutters of a shop, 0 to 2 of its four. Counted as in core/src/street.cpp, so the news and the picture agree. */
+export const shutters = shut => Math.floor((shut || 0) / 0.25 + 0.5);
 /** Where the households of each group are today: { themba: { kiln: 36, out: 14 } }. The numbers add up to the group. */
 export function crews(S) {
   const out = {},
@@ -190,7 +212,7 @@ export function network(town) {
 
 export function makeLife(town) {
   const net = network(town), { X, Z, Y, ids, A, B, deck } = net, { link, pier } = town, m2 = town.roads[1], quay = town.roads[2];
-  const people = [], carts = [], lines = [[], []], cartLines = [[], []];
+  const people = [], guards = [], carts = [], lines = [[], []], cartLines = [[], []];
   const boats = [0, 1].map(o => ({ o, t: o, dir: o ? -1 : 1, rest: 2, on: false, riders: [], cart: null, x: 0, z: 0, ry: 0 }));
   let open = false, tram = false, clock = 0, sea = 0, first = true, serial = 0;
 
@@ -268,25 +290,30 @@ export function makeLife(town) {
       ...S.projects.map(p => ({ lot: siteOf(S, p) != null ? town.lots[siteOf(S, p)] : p.plan === 'looms' ? of(['mill'])[0]?.b : p.plan === 'clean' ? of(['kiln'])[0]?.b : p.plan === 'ward' ? of(['hall'])[0]?.b : null, act: p.wait ? 'idle' : 'build' })),
       ...S.lots.filter(l => l.rise).map(l => ({ lot: town.lots[l.id], act: 'build' })),
     ];
-    const cottages = of(['cottage']);
+    const cottages = of(['cottage']), centre = Object.fromEntries(Object.keys(heart).map(d => [d, rooms(S, town, d)]));
+    // Public works mend a piece of the main road, and move on after a quarter of a year
+    const spots = net.road.map((q, n) => n).filter(n => net.road[n] < 2 && !deck.has(n) && (open || net.field(shore, false)[n] < FERRY)),
+      mend = spots[Math.floor(mix(Math.floor(S.week / 12) + 1) * spots.length)];
     // Nobody takes the ferry only for a park or a loaf of bread
     const handy = (kind, d) => of([kind], d).filter(l => open || (l.d === 'quarry') === (d === 'quarry'));
     /** The place where this figure spends its day */
     function place(f) {
       const { key: k, d, slot: i } = f, one = list => list[i % list.length]?.b;
       let b;
+      if (f.town != null) return stand('works', mend, f.town, 'build');
+      if (f.desk != null && f.spare != null) return outside(town.lots[f.desk], f.spare, 'idle'); // paid, and nothing to do
       if (f.desk != null && !['port', 'pension', 'strike', 'out'].includes(k)) {
         b = town.lots[f.desk];
         return ['farm', 'build'].includes(k) ? outside(b, i, k) : inside(b);
       }
-      if (k === 'port') return onPier(i, S.quarantine ? 'idle' : 'haul');
+      if (k === 'port') return onPier(i, S.quarantine || f.spare != null ? 'idle' : 'haul');
       if (k === 'farm') return (b = one(of(['farm']))) && outside(b, i);
       if (k === 'build') {
         const s = sites.length && i % 4 !== 3 && sites[i % sites.length];
         if (s) return s.lot ? outside(s.lot, i, s.act) : stand(s.act, A, i, s.act);
         return (b = cottages[(i * 7 + Math.floor(S.week / 12)) % cottages.length]?.b) && outside(b, i, 'build');
       }
-      if (k === 'out') return d === 'quarry' ? stand('out', B, i) : stand('out', shore, i);
+      if (k === 'out') return stand('out', d === 'quarry' ? B : shore, i, f.long ? 'sit' : 'stand');
       if (k === 'street') return stand('street', heart[d], i);
       if (k === 'pension') return (b = one(handy('park', d))) ? outside(b, i, 'sit') : stand('old', heart[d], i, 'sit');
       if (k === 'strike') return null; // the pickets at the gate are drawn with the politics
@@ -326,6 +353,8 @@ export function makeLife(town) {
       for (f.slot = 0; used.has(f.slot); ) f.slot++;
       used.add(f.slot);
     }
+    pick(S, unit);
+    patrol(S);
 
     // Empty shops: people queue in their free time instead of going home
     const q = S.side === 'plan' ? Math.max(S.queue.food, S.queue.cloth) : 0,
@@ -334,6 +363,8 @@ export function makeLife(town) {
       const b = !f.kid && mix(f.i * 5 + 2) < q * 0.7 && shops[f.d][f.i % shops[f.d].length]?.b;
       f.rest = b ? { id: 'queue' + b.id, node: nodeOf(b), path: [], act: 'queue', shop: b, line: (queues[b.id] ??= []) } : f.home == null ? stand('street', heart[f.d], f.i) : inside(town.lots[f.home]);
       f.job = place(f) || f.rest;
+      const c = f.kid && centre[f.d] != null && mix(f.i * 7 + 3) < (S.centre[f.d] / 48) * 0.6 ? town.lots[centre[f.d]] : null;
+      f.club = c && outside(c, f.i, 'play');
       if (f.mode === 'new') begin(f);
     }
     load(S, of, sites);
@@ -346,7 +377,7 @@ export function makeLife(town) {
 
   /** Every figure is one real household: it lives in its home and goes to its place of work */
   function cast(S) {
-    const by = new Map(), pools = {}, kids = {}, used = new Set(), camp = d => town.lots.find(l => l.kind === 'park' && l.district === d);
+    const by = new Map(), pools = {}, kids = {}, used = new Set();
     for (const h of S.households.list) {
       by.set(h.id, h);
       (pools[h.group + ' ' + keyOf(S, h)] ??= []).push(h);
@@ -369,10 +400,59 @@ export function makeLife(town) {
         f.home = null;
         continue;
       }
-      f.d = h.home != null ? S.lots[h.home].d : h.camp || person(h.group).home;
-      f.home = h.home ?? (h.camp ? camp(h.camp)?.id : null) ?? null;
-      f.desk = f.kid ? null : h.at ?? null;
+      dwell(S, f, h);
     }
+  }
+  function dwell(S, f, h) {
+    f.d = h.home != null ? S.lots[h.home].d : h.camp || person(h.group).home;
+    f.home = h.home ?? (h.camp ? town.lots.find(l => l.kind === 'park' && l.district === h.camp)?.id : null) ?? null;
+    f.desk = f.kid ? null : h.at ?? null;
+  }
+  /** Who of the figures sits, who stands outside, and who works for the town. The numbers are those of the state, in whole figures. */
+  function pick(S, unit) {
+    for (const f of people) f.long = false, f.spare = f.town = null;
+    if (!S.households) return;
+    const H = S.households.list, by = new Map(H.map(h => [h.id, h])), one = n => (n > 0 ? Math.max(1, Math.round(n / unit)) : 0),
+      grown = people.filter(f => !f.kid).sort((a, b) => a.slot - b.slot), out = grown.filter(f => f.key === 'out');
+    // The longest out sit down first. If chance has picked too few of them, a figure moves over to one, so that a few hard cases do not vanish.
+    let left = one(H.filter(longOut).length);
+    for (const f of out) if (left > 0 && longOut(by.get(f.house))) (f.long = true), left--;
+    const shown = new Set(out.map(f => f.house));
+    for (const f of out) {
+      if (left <= 0) break;
+      const h = !f.long && H.find(h => h.group === f.g && longOut(h) && !shown.has(h.id));
+      if (!h) continue;
+      shown.delete(f.house);
+      shown.add((f.house = h.id));
+      dwell(S, f, h);
+      f.long = true;
+      left--;
+    }
+    // On the communist side people stand beside their firm for as large a part as it has nothing to do
+    const crew = {};
+    for (const f of grown) (crew[f.key] ??= []).push(f);
+    for (const k in crew) for (let i = Math.round(idling(S, k) * crew[k].length) - 1; i >= 0; i--) crew[k][i].spare = i;
+    // The state counts the people in public works without naming them. They are among the helpers.
+    grown.filter(f => f.key === 'port' && by.get(f.house)?.job === 'other').slice(0, one(S.townJobs || 0)).forEach((f, i) => (f.town = i));
+  }
+  /** Pairs walk up and down before the shops, first where most is stolen */
+  function patrol(S) {
+    const shops = S.lots.filter(l => l.on && l.kind === 'shop').map(l => [S.stores?.list.find(x => x.lot === l.id)?.theft || 0, l.id]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(x => town.lots[x[1]]),
+      n = shops.length ? pairs(S) * 2 : 0;
+    for (const f of guards.splice(n)) quit(f);
+    for (let i = guards.length; i < n; i++) guards.push({ guard: true, key: 'patrol', i: (i >> 1) * 13 + 5, side: i % 2, leg: 0, mode: 'new', legs: [], x: 0, y: 0, z: 0 });
+    guards.forEach((f, i) => {
+      const b = shops[(i >> 1) % shops.length], turn = i >> 1 >= shops.length ? 5 : 9;
+      if (f.shop === b.id) return;
+      f.shop = b.id;
+      f.beat = [-turn, turn].map(o => stand('beat', ids[b.road][clamp(b.at + o, 0, ids[b.road].length - 1)], i));
+      if (f.mode !== 'new') return;
+      f.at = f.beat[0];
+      f.mode = 'spot';
+      [f.x, f.z] = f.at.path[0];
+      f.y = ground(f.x, f.z);
+      f.wait = 2;
+    });
   }
   /** Everyone gets a home in their district. New homes fill up a few families at a time. */
   function settle(homes) {
@@ -465,7 +545,7 @@ export function makeLife(town) {
   }
   /** The bridge has opened or closed: nobody stays on a deck that is not there */
   function crossing() {
-    for (const f of [...people, ...carts]) {
+    for (const f of [...people, ...guards, ...carts]) {
       const s = lines.findIndex(l => l.includes(f)), c = cartLines.findIndex(l => l.includes(f));
       if (s >= 0 || c >= 0) ashore(f, Math.max(s, c));
       if (f.mode !== 'road') continue;
@@ -571,7 +651,7 @@ export function makeLife(town) {
       f.dx = (X[b] - X[a]) / l;
       f.dz = (Z[b] - Z[a]) / l;
     }
-    const o = f.cart ? (tram ? 0.5 : 0.33) : 0.42 + mix(f.i * 3) * 0.24, tx = px - (f.dz || 0) * o, tz = pz + (f.dx || 0) * o, gap = Math.hypot(tx - f.x, tz - f.z);
+    const o = f.cart ? (tram ? 0.5 : 0.33) : 0.42 + (f.guard ? f.side * 0.3 : mix(f.i * 3) * 0.24), tx = px - (f.dz || 0) * o, tz = pz + (f.dx || 0) * o, gap = Math.hypot(tx - f.x, tz - f.z);
     const step = (f.cart ? DRIVE : f.ride ? TRAM : WALK) * dt * 1.8 + Math.max(0, gap - 1.5);
     const k = gap > step ? step / gap : 1;
     f.x += (tx - f.x) * k;
@@ -582,7 +662,7 @@ export function makeLife(town) {
   }
   /** Is this figure out for work, school or the park now? */
   function due(f) {
-    const two = FACTORIES.includes(f.key), [from, long] = two ? [(f.slot % 2) * 0.5, 0.5] : HOURS[f.key] || [0, 0.5];
+    const two = FACTORIES.includes(f.key), [from, long] = two ? [(f.slot % 2) * 0.5, 0.5] : HOURS[f.long ? 'long' : f.key] || [0, 0.5];
     return part(clock / DAY - from - mix(f.i) * (two ? 0.02 : 0.05) + 1) < long;
   }
   function busy(f, dt) {
@@ -597,8 +677,15 @@ export function makeLife(town) {
     }
     f.y = ground(f.x, f.z) + 0.03;
   }
+  function aim(f, dt) {
+    if (f.guard) {
+      if (f.mode === 'spot' && (f.wait -= dt) < 0) (f.leg = 1 - f.leg), (f.wait = 2);
+      return f.beat[f.leg];
+    }
+    return due(f) ? f.job : f.club && part(clock / DAY - PLAY[0] - mix(f.i) * 0.04) < PLAY[1] ? f.club : f.rest;
+  }
   function live(f, dt) {
-    const goal = due(f) ? f.job : f.rest;
+    const goal = aim(f, dt);
     if (f.mode === 'boat') return;
     if (f.mode === 'wait') {
       const side = f.node === B ? 1 : 0, j = lines[side].indexOf(f);
@@ -670,6 +757,7 @@ export function makeLife(town) {
     clock += dt;
     sea = level;
     for (const b of boats) if (b.on) sail(b, dt);
+    for (const f of guards) live(f, dt);
     for (const f of people) {
       live(f, dt);
       f.hide = !!(f.mode === 'spot' && f.at.hide) || !!(f.mode === 'road' && f.ride);
@@ -677,7 +765,7 @@ export function makeLife(town) {
     for (let i = carts.length - 1; i >= 0; i--) if (haul(carts[i], dt)) carts.splice(i, 1);
   }
   return {
-    people, carts, boats, net, sync, tick, lines, cartLines,
+    people, guards, carts, boats, net, sync, tick, lines, cartLines,
     /** People on the trams now */
     riders: () => sum(people, f => (f.mode === 'road' && f.ride ? 1 : 0)),
   };

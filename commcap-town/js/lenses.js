@@ -2,6 +2,7 @@
 import * as Core from './core.js';
 import * as Rules from './rules.js';
 import * as Plan from './planned.js';
+import { idling, longOut } from './life.js';
 import { watts, millWatts, factoryWatts, gridShare, workShare, coalNeed, output } from './electric.js';
 const R = { ...Rules, ...Core },
   num = v => Math.round(v).toLocaleString('en');
@@ -15,6 +16,8 @@ export function shade(v) {
 }
 /** Every good that lies somewhere, on a shelf, in a store or on a cart */
 export const goodsHere = S => [...new Set([...S.stores.list.flatMap(x => Object.keys(x.goods).filter(g => x.goods[g] > 0)), ...S.stores.loads.map(t => t[0])])].sort((a, b) => (b === 'food') - (a === 'food') || (a < b ? -1 : 1));
+/** The district a household lives in, or an empty text without a home */
+export const where = (S, h) => (h.home != null ? S.lots[h.home].d : h.camp || '');
 export function lens(S, k, good) {
   const paint = {}, // building: colour
     labels = [], // { lot or d, head, small, bad }
@@ -67,21 +70,30 @@ export function lens(S, k, good) {
     for (const f of S.firms) if (watts(S, f)) at(S.lots.find(l => l.id === f.lot), watts(S, f));
   }
   if (k === 'work') {
-    for (const [id, list] of home) paint[id] = shade(100 - share(list, h => h.job === 'idle') * 1.5);
+    // Out of work: the longer, the redder, up to a year. On the communist side: the part of the week in which there is nothing to do.
+    const worry = h => (h.job === 'idle' ? 0.4 + 0.6 * Math.min(1, (h.weeks || 0) / 48) : h.work && h.group !== 'tomas' ? idling(S, h.work) : 0);
+    for (const [id, list] of home) paint[id] = shade(100 - (list.reduce((t, h) => t + worry(h), 0) / list.length) * 150);
+    for (const d in R.DISTRICTS) {
+      const out = H.filter(h => h.job === 'idle' && where(S, h) === d),
+        long = out.filter(longOut).length;
+      if (long > 2) labels.push({ d, head: `${num(out.length)} without work`, small: `${num(long)} for over half a year`, bad: true });
+    }
     const hands = S.side === 'plan' ? Plan.hands({ groups: S.groups, shift: { ...S.shift } }) : null,
-      at = (l, n, room) => {
-        paint[l.id] = shade((n / Math.max(1, room)) * 100);
-        labels.push({ lot: l.id, head: name(l), small: `${num(n)} at work${room - n >= 1 ? `, ${num(room - n)} places empty` : ''}`, bad: n < room * 0.6 });
+      at = (l, n, room, k) => {
+        const lost = idling(S, k);
+        paint[l.id] = shade((n / Math.max(1, room)) * 100 * (1 - lost));
+        labels.push({ lot: l.id, head: name(l), small: lost >= 0.1 ? `${num(n)} here, idle ${Math.round(lost * 100)}% of the time` : `${num(n)} at work${room - n >= 1 ? `, ${num(room - n)} ${Math.round(room - n) === 1 ? 'place' : 'places'} empty` : ''}`, bad: n < room * 0.6 || lost > 0.25 });
       };
     for (const kind of ['mill', 'kiln']) {
       const l = S.lots.find(l => l.kind === kind && l.on);
-      if (l) hands ? at(l, hands[kind], Plan.room(S, kind)) : at(l, S[kind].jobs, kind === 'mill' ? S.mill.cap : Math.max(86, S.kiln.jobs));
+      if (l) hands ? at(l, hands[kind], Plan.room(S, kind), kind) : at(l, S[kind].jobs, kind === 'mill' ? S.mill.cap : Math.max(86, S.kiln.jobs), kind);
     }
     for (const f of S.firms) {
       const l = S.lots.find(l => l.id === f.lot);
-      if (l?.on) at(l, hands ? hands[f.k] : f.hands, R.FIRMS[f.k].jobs * f.size);
+      if (l?.on) at(l, hands ? hands[f.k] : f.hands, R.FIRMS[f.k].jobs * f.size, f.k);
     }
   }
+  if (k === 'work') labels.sort((a, b) => !!b.bad - !!a.bad); // only six fit on the town
   if (k === 'mood') for (const [id, list] of home) paint[id] = shade(((list.reduce((t, h) => t + h.trust, 0) / list.length) - 25) * 2);
   return { paint, labels, ways };
 }
