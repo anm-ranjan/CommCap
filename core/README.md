@@ -41,6 +41,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `tests/stores.mjs` | Goods in places: a quiet town lacks nothing, shocks empty the shops, and the answers the player gets do help |
 | `tests/street.mjs` | A slump forced on purpose: people are worn down, goods are stolen, shutters close, everybody who minds has a remedy, and the town recovers |
 | `tests/spirits.mjs` | Machines that break down again and again, at three prices of spirits: people stand around and drink, everybody who minds has a remedy, it passes after the repairs, and no extreme price earns the most |
+| `tests/answers.mjs` | Patrols, public works and the youth centre, each tried alone in the same town in trouble: they do what the screen says, cost money, and stop when the money does |
 | `tests/campaign.mjs` | Lets the careful players from `commcap-town/tools` play on the core, with households or with groups. `tests/player/` puts the core in the place of `rules.js` |
 | `tests/speed.mjs` | How long the needs take in C++ and in JavaScript |
 
@@ -56,6 +57,7 @@ node core/tests/remedies.mjs native 0 1   # native or wasm, first town, number o
 node core/tests/stores.mjs native 0 1     # native or wasm, first town, number of towns
 node core/tests/street.mjs native 0 1     # native or wasm, first town, number of towns
 node core/tests/spirits.mjs native 0 1    # the same
+node core/tests/answers.mjs native market 0 1  # market or plan, first town, number of towns
 node core/tests/campaign.mjs wasm market 0 houses 4 # market or plan, town, houses or groups, terms. Takes minutes, so run it on Jarvis
 node core/tests/speed.mjs native
 ```

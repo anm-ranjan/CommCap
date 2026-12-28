@@ -198,6 +198,7 @@ export const PLANS = {
   power: { name: 'Power station', cost: 14000, timber: 10, bricks: 40, machines: 3, weeks: 24, staff: 0 },
   streets: { name: 'Paved streets', cost: 12000, timber: 0, bricks: 70, machines: 1, weeks: 22, staff: 0 },
   camp: { name: 'Emergency homes', cost: 4200, timber: 18, bricks: 0, machines: 0, weeks: 5, staff: 0, where: true },
+  centre: { name: 'Youth and family centre', cost: 4000, timber: 8, bricks: 4, machines: 0, weeks: 10, staff: 90, where: true },
   ward: { name: 'Fever ward in the hall', cost: 2400, timber: 4, bricks: 0, machines: 0, weeks: 4, staff: 0 },
 };
 // When a district has no free land left, these grow upwards. The number is how many floors can be added.
@@ -590,6 +591,9 @@ export function migrate(S) {
   S.part ??= 1;
   S.stat.mark ??= { ...S.stat.flows };
   S.policy.wealth ??= 0;
+  S.policy.patrol ??= 0;
+  S.centre ??= { harbour: 0, old: 0, quarry: 0 };
+  if (S.side !== 'plan') S.policy.jobs ??= 0;
   S.orders ??= [];
   S.heat ??= { timber: 1, machines: 1, bricks: 1 };
   S.heat.tea ??= 1;
@@ -864,6 +868,7 @@ export function finished(T, plan, d, lot) {
   else if (plan === 'clean') T.clean = true;
   else if (plan === 'ward') T.ward = 48;
   else if (plan === 'camp') T.camp[d] = CAMP.weeks;
+  else if (plan === 'centre') (T.centre ??= {})[d] = 1;
   else if (plan === 'power') {
     T.power++;
     make(T, 'coal', Grid.FIRST); // the first coal is part of the price
@@ -1476,6 +1481,7 @@ export function step(S) {
   if (P.dept) pay(S, 'state', 'karel', 520, 'Works department');
   if (S.tram && !S.broke) pay(S, 'state', 'build', 150, 'Tram');
   if (S.ward) pay(S, 'state', 'nandi', 90, 'Clinics');
+  centres(S, 1);
   if (S.hard && S.week % 80 === 0) S.hard--;
   S.roads = clamp(S.roads - 0.42 - carWear(S) + 0.44 * keep, 0, 100);
   accidents(S, keep);
@@ -1637,6 +1643,12 @@ export function accidents(S, keep) {
   }
 }
 
+/** Youth and family centres: staff are paid, and a new centre becomes known over a year. What they do for single families is in core/src/hardship.cpp. */
+export const centres = (S, part) => {
+  let open = 0;
+  for (const d in S.centre) if (S.centre[d] > 0) (S.centre[d] = Math.min(48, S.centre[d] + 1)), open++;
+  if (open) pay(S, 'state', 'rosa', open * 90 * part, 'Youth and family centres');
+};
 // ---------- Public works. You release the money in four parts; the builders do the rest. ----------
 export const price = (S, plan, bid, d) =>
   R((PLANS[plan].cost * BIDS[bid].cost * (taller(S, plan, d) ? 1.15 : 1)) / 100) * 100;
@@ -1658,6 +1670,7 @@ const ONCE = {
   clean: S => S.clean && 'This is done.',
   power: S => S.power >= 4 && 'The power station cannot grow any larger.',
   streets: S => S.paved && 'The streets are paved.',
+  centre: (S, d) => S.centre?.[d] > 0 && 'This district has its centre.',
   camp: (S, d) => S.camp[d] > 0 && `Emergency homes already stand here, for ${Math.ceil(S.camp[d] / 4)} more months.`,
   ward: S =>
     S.ward
@@ -1773,6 +1786,7 @@ function finish(S, p) {
       ward: 'The fever ward is ready. It can stay for a year.',
       power: S.power > 1 ? 'The power station has grown. More homes get electric light.' : 'The first electric lights are on. People stand in the street and look up.',
       streets: 'The streets are paved. The first cars honk at the carts.',
+      centre: `The youth and family centre in ${DISTRICTS[p.d]} is open, in rented rooms. It takes about a year until people trust it.`,
       camp: `Emergency homes stand in ${DISTRICTS[p.d]}. They hold ${CAMP.homes} families and last two years.`,
     }[p.plan] ||
       (up
@@ -3179,6 +3193,8 @@ export function act(S, a, byFoe = false) {
         tariff: [0, 100],
         upkeep: [0, 130],
         dole: [0, 80],
+        patrol: [0, 100],
+        jobs: [0, 40],
         pension: [50, 150],
         bread: [0, 50],
         duty: [0, 30],

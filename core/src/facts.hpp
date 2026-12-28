@@ -14,6 +14,8 @@ struct Strike { std::string at; double left = 0; };
 struct Facts {
   // both sides
   Numbers rent, camp, standing;
+  Numbers centre;    // weeks since each youth and family centre opened, up to a year
+  double townJobs = 0; // people in public works, paid by the town
   std::vector<std::pair<std::string, double>> shift; // in the order of the state firms
   std::optional<Strike> strike;
   bool open = false, ferry2 = false, tram = false, clean = false, paved = false, dredged = false, broke = false;

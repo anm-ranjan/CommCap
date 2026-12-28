@@ -58,8 +58,8 @@ void drinks(State &s) {
   collect(s, "state", [&](const Who &w) { return std::min(std::max(0.0, w.money - KEEP) * 0.1, price * SIP * thirst(s, *w.h).all() * sold); }, "Spirits sold");
   double worn = 0;
   for (auto &h : s.houses->list) {
-    const double goal = std::min(TOP, 100 * std::max(0.0, thirst(s, h).all() * part - USUAL));
-    h.worn = fine(h.worn + (goal - h.worn) * (goal > h.worn ? SINK / doctors : RISE * doctors));
+    const double goal = std::min(TOP, 100 * helped(s, h).fall * std::max(0.0, thirst(s, h).all() * part - USUAL));
+    h.worn = fine(h.worn + (goal - h.worn) * (goal > h.worn ? SINK / doctors : RISE * doctors * helped(s, h).rise));
     worn += h.worn > 25;
   }
   if (worn > static_cast<double>(s.houses->list.size()) * 0.08) tell(s, "drinking", "The canteen sells more bottles than soup. On paper, every plan is met.", "bad", {}, 96);

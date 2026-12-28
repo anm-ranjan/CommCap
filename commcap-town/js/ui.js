@@ -469,6 +469,8 @@ const PANEL = {
                   ? `Your looms are generation ${S.mill.level + 1}. Foreign mills are at about ${Math.min(7, Math.floor(S.week / 100) + 1)}. New ones let each weaver make far more, so cloth gets cheaper, and the mill may need fewer weavers. They would need ${num(E.wanted(S, S.mill.level + 1))} trained households, and the town has ${num(E.trained(S))}. With fewer, they run below what they could do.`
                   : ui.plan === 'dredge'
                     ? 'A deeper river carries high water past the town. It shows its worth only when the flood comes.'
+                    : ui.plan === 'centre'
+                      ? `A place for children and parents, in rented rooms. Fewer families sink into drinking, and those with children recover almost twice as fast. ${num(S.households.list.filter(h => h.worn > 25 && (h.home != null ? S.lots[h.home].d : h.camp) === ui.d).length)} families in ${R.DISTRICTS[ui.d]} are badly worn down now. The staff cost 90 a week, and it takes a year to work fully.`
                     : ui.plan === 'tram'
                       ? 'People reach work anywhere in town, and firms like a town with a tram.'
                       : ui.plan === 'power'
@@ -778,7 +780,7 @@ const PANEL = {
       50,
       '%',
       `Taken every year from savings above a limit and shared out. The gap between rich and poor is ${Math.round(R.gini(S) * 100)} of 100.`,
-    )}${set('dole', 'Jobless pay', 0, 80, '%', 'Share of the last wage for people without work.')}
+    )}${set('dole', 'Jobless pay', 0, 80, '%', 'Share of the last wage for people without work.')}${set('jobs', 'Public works', 0, 40, ' places', `Roads and drains. Takes those who have been out for longest, up to five a week, and each costs 60 a week. They leave as soon as ordinary work wants them. ${num(S.townJobs || 0)} work there now. The jobs end when the money does.`)}${set('patrol', ...PATROL())}
     ${schools()}
     <h3 id="bank">The bank</h3><p>Loans in town: <b>${num(S.bank.credit)}</b>. Land costs <b>${Math.abs(pct(S.bank.land - 1))}% ${S.bank.land >= 1 ? 'more' : 'less'}</b> than at the start. ${
       S.bank.bust
@@ -1697,6 +1699,8 @@ function deeds(l) {
 const slider = (k, name, min, max, unit, text, step = 1) =>
   `<label class="set"><span>${name}</span><b id="out-${k}">${S.policy[k]}${unit}</b><input type="range" id="set-${k}" data-k="${k}" data-u="${unit}" min="${min}" max="${max}" step="${step}" value="${S.policy[k]}"><small>${text}</small></label>`;
 const pct = v => Math.round(v * 100);
+/** The patrol setting is the same on both sides */
+const PATROL = () => ['Patrols', 0, 100, '%', `Theft falls within weeks, but nobody drinks less or finds work because of it. People feel watched, most of all in poor streets. At 100% they cost about ${num(R.population(S) * 0.6)} a week.`];
 /** The three school budgets, what they cost, and what has come of them */
 function schools() {
   const bill = E.bills(S),
@@ -1959,6 +1963,7 @@ function planPanel() {
     `Reported condition of the roads: ${Math.min(100, Math.round(S.roads + (S.reforms.press ? 0 : 6)))}%.`,
     10,
   )}
+  ${slide('patrol', ...PATROL(), 5)}
   ${schools()}
   <h3>The party</h3><div class="bars"><span>Mood in the streets</span><div><i style="width:${R.streets(S)}%;--c:${tone(R.streets(S))}"></i></div><b>${R.streets(S)}</b><span>Mood in the party</span><div><i style="width:${S.party}%;--c:${tone(S.party)}"></i></div><b>${Math.round(S.party)}</b></div><p class="soft">The congress weighs both, the streets a little more. If trust falls too low, people will not wait for a congress.</p>${slide(
     'perks',

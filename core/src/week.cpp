@@ -23,6 +23,9 @@
 
 namespace commcap {
 namespace {
+constexpr double RELIEF_WAGE = 36, RELIEF_TOOLS = 24, RELIEF_ROADS = 0.004; // public works: a week's wage, tools and stone for each of them, and what each mends
+constexpr int RELIEF_BACK = 2;  // people who go back to their own trade in one week
+constexpr int RELIEF_HIRES = 5; // people who can start or have to go in one week
 constexpr double LIMIT_DEBT = -8000, WORLD_CLOTH = 6.3, BRICK = 96, STATE_WAGE = 48, REPAIRS = 2.2, FEES = 2.4; // what a household pays each week for repairs, clinics and schools
 constexpr double LATE = 4, EVICTED = 12; // weeks of rent: when neighbours hear of it, and when the home is lost
 constexpr int BARRED = 24;                // weeks until an owner lets to such a family again
@@ -258,6 +261,27 @@ void jobs(State &s, double ships) {
     pay(s, w, "abroad", x * 0.5);
   }
 }
+/** Public works take people at once, and send them home as fast when the money stops. Not more are counted than still do other work. */
+void townJobs(State &s) {
+  double &hands = s.facts.townJobs;
+  const double places = s.houses ? s.facts.rule("jobs") : 0;
+  if (hands == 0 && places == 0) return;
+  const auto rest = [](const Group &g) { return g.moved - g.firm.value_or(0) - g.serv.value_or(0); };
+  int other = 0;
+  for (const auto &g : s.groups) other += std::max(0, rest(g));
+  hands = std::min<double>(hands, other);
+  // Ordinary work comes first: where a trade has work for all its people, a few go back to it. If it does not want them after all, they are out again and can return.
+  const Group *back = nullptr;
+  for (int i = 0; i < RELIEF_BACK && hands > 0; i++)
+    for (auto &g : s.groups) if (rest(g) > 0 && (g.out == 0 || &g == back)) { g.moved--, g.out++, hands--, back = &g; break; }
+  for (int i = 0; i < RELIEF_HIRES && hands != places; i++) {
+    const bool more = hands < places;
+    Group *who = nullptr;
+    for (auto &g : s.groups) if (more ? g.out > 0 && &g != back && (!who || g.out > who->out) : rest(g) > 0 && (!who || rest(g) > rest(*who))) who = &g;
+    if (!who) break;
+    who->moved += more ? 1 : -1, who->out += more ? -1 : 1, hands += more ? 1 : -1;
+  }
+}
 /** People who changed trades earn their wage where they are needed: in factories, small businesses, the harbour and the building yard */
 void newTrades(State &s) {
   Economy &e = s.eco;
@@ -269,17 +293,25 @@ void newTrades(State &s) {
     e.servHands += *g.serv;
     wages(s, "service", g, *g.serv, 42, By::Service);
   }
+  double town = s.facts.townJobs;
   for (const auto &g : s.groups) {
-    const int rest = g.moved - g.firm.value_or(0) - *g.serv;
+    int rest = g.moved - g.firm.value_or(0) - *g.serv;
+    if (const int mine = static_cast<int>(std::min<double>(town, rest)); mine > 0) {
+      pay(s, "state", g.id, mine * RELIEF_WAGE * s.facts.part, "Public works jobs", By::Other);
+      pay(s, "state", "build", mine * RELIEF_TOOLS * s.facts.part, "Public works jobs");
+      town -= mine, rest -= mine;
+    }
     if (rest > 0) wages(s, e.money.at("port") > 6000 ? "port" : e.money.at("shop") > 5000 ? "shop" : "build", g, rest, 44, By::Other);
   }
   int want = 0, moved = 0;
   bool open = false;
   for (const auto &f : s.firms) want += f.want, open = open || f.want > f.hands;
   for (const auto &g : s.groups) moved += g.moved;
+  moved -= static_cast<int>(s.facts.townJobs);
   const double vacant = clamp(s.portJobs - 44, 0, 40) + (e.money.at("shop") > 9000 ? 12 : 0) + (e.workLeft > 900 ? 10 : 0) + want + std::floor(e.servJobs);
   for (int i = 0; i < (s.facts.tram ? 2 : 1); i++) {
     if (s.week % (training(s) > 0.3 ? 1 : open ? 3 : 6) || !(moved + i < vacant)) continue;
+    if (s.facts.townJobs > 0) { s.facts.townJobs--; continue; } // somebody in public works takes the place, and is not passed over
     Group *most = nullptr;
     for (auto &g : s.groups) if (g.out > 1 && !profile(g.id).is("build") && (!most || static_cast<double>(g.out) / g.n > static_cast<double>(most->out) / most->n)) most = &g;
     if (most) most->out--, most->moved++;
@@ -289,6 +321,7 @@ void newTrades(State &s) {
     g.moved--;
     g.out++;
   }
+  townJobs(s);
   for (const auto &g : s.groups) if (g.out) pay(s, "state", g.id, ((g.out * income(s, whoIs(s, g)) * s.facts.rule("dole")) / 100) * s.facts.part, "Jobless pay", By::Idle);
   // Savings above ten weeks are spent on imported extras, a little each week
   if (s.houses) for (const char *to : {"shop", "abroad"}) collect(s, to, [](const Who &w) { return above(w, 420) * 0.05; });
@@ -318,8 +351,10 @@ void upkeep(State &s, double n) {
   if (e.dept) pay(s, "state", "karel", 520, "Works department");
   if (f.tram && !f.broke) pay(s, "state", "build", 150, "Tram");
   if (f.ward != 0) pay(s, "state", "nandi", 90, "Clinics");
+  centres(s, 1);
+  if (const double x = patrolCost(s); x > 0) pay(s, "state", "karel", x, "Patrols");
   if (s.hard && s.week % 80 == 0) s.hard--;
-  f.roads = clamp(f.roads - 0.42 - carWear(s) + 0.44 * keep, 0, 100);
+  f.roads = clamp(f.roads - 0.42 - carWear(s) + 0.44 * keep + RELIEF_ROADS * f.townJobs, 0, 100);
   accidents(s, keep);
   if (e.money.at("state") < 0) pay(s, "state", "abroad", (-e.money.at("state") * 0.2) / YEAR, "Interest"); // the overdraft costs 20% a year
   // A tax on fortunes is shared out among everybody else

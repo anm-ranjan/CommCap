@@ -61,6 +61,9 @@ constexpr Step STEPS[] = {
     {"wares", "wares", 20, "Brought in household machines from abroad", true},
     {"tarGoods", "tarGoods", -10, "Lowered the tariff on factory goods", true},
     {"home", "home", 25, "Sold more factory goods at home", false},
+    {"patrolup", "patrol", 25, "Sent more patrols", true},
+    {"patroldown", "patrol", -25, "Sent fewer patrols", false},
+    {"jobs", "jobs", 10, "Paid for public works", true},
     {"spiritsup", "spirits", 2, "Raised the price of spirits", false},
     {"spiritsdown", "spirits", -2, "Lowered the price of spirits", false},
     {"perks", "perks", -20, "Cut the privileges of officials", false},
@@ -156,7 +159,9 @@ void save(State &s, double cash, double flow) {
   if (!s.plan()) {
     if (k == "spender" && cash < 0 && debt(s) < 12000) {
       if (!order(s, action({{"t", "borrow"}, {"who", "bank"}, {"size", 15000}}), "Borrowed from the bank")) move(s, "tax", 2, "Raised the income tax");
-    } else if (rule("upkeep") > 60) move(s, "upkeep", -10, "Cut spending on repairs");
+    } else if (rule("jobs") > 0) move(s, "jobs", -10, "Cut the public works");
+    else if (rule("patrol") > 0) move(s, "patrol", -25, "Sent fewer patrols");
+    else if (rule("upkeep") > 60) move(s, "upkeep", -10, "Cut spending on repairs");
     else move(s, "tax", 1, "Raised the income tax");
     return;
   }

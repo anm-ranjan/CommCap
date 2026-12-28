@@ -11,6 +11,7 @@
 #include "profile.hpp"
 #include "questions.hpp"
 #include "spirits.hpp"
+#include "street.hpp"
 #include "wants.hpp"
 #include "week.hpp"
 #include "works.hpp"
@@ -253,6 +254,8 @@ void townWorks(State &s, const Hands &h, double part) {
   pay(s, "state", "abroad", b.primary * part * 0.2, "Primary schools");
   pay(s, "state", "rosa", b.trades * part, "Vocational school");
   pay(s, "state", "abroad", std::min(b.university, std::max(0.0, *e.fx)), "University places abroad");
+  centres(s, part);
+  if (const double x = patrolCost(s); x > 0) pay(s, "state", "karel", x, "Patrols");
   const auto boss = s.planned->bosses.find("build");
   const double real = keep * (f.reformed("press") ? 1 : 0.86 + 0.14 * (boss != s.planned->bosses.end() ? boss->second.honest : 1));
   f.roads = clamp(f.roads - 0.42 - carWear(s) + 0.46 * real, 0, 100);
@@ -287,7 +290,7 @@ void drain(State &s) {
 
 No setting(State &s, const Json &a) {
   struct Limit { const char *k; double from, to; };
-  static const Limit LIMITS[] = {{"wage", 20, 50}, {"spread", 0, 60}, {"foodPrice", 3, 16}, {"clothPrice", 3, 20}, {"rentPrice", 1, 10}, {"grain", 0, 300}, {"perks", 0, 100}, {"treats", 0, 100}, {"wares", 0, 100}, {"home", 0, 100}, {"upkeep", 0, 130}, {"pension", 50, 150}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"coal", 0, 12}, {"first", 0, 2}, {"spirits", 2, 20}};
+  static const Limit LIMITS[] = {{"wage", 20, 50}, {"spread", 0, 60}, {"foodPrice", 3, 16}, {"clothPrice", 3, 20}, {"rentPrice", 1, 10}, {"grain", 0, 300}, {"perks", 0, 100}, {"treats", 0, 100}, {"wares", 0, 100}, {"home", 0, 100}, {"upkeep", 0, 130}, {"pension", 50, 150}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"coal", 0, 12}, {"first", 0, 2}, {"spirits", 2, 20}, {"patrol", 0, 100}};
   const std::string k = a.word("k");
   const auto x = a.whole("v");
   const auto l = std::find_if(std::begin(LIMITS), std::end(LIMITS), [&](const Limit &y) { return k == y.k; });

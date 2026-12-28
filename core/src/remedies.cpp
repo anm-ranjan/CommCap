@@ -154,6 +154,8 @@ private:
   void way(const std::string &why, const Reason &);
   void shop(const Reason &);
   void stand(const Reason &);
+  void centre();
+  void townJobs();
 };
 
 /** Schooling, on both sides */
@@ -195,6 +197,7 @@ void Search::idle() {
     if (!count(s, "vocational")) add("vocational", "Fund a vocational school, so people can change trades", {"build", "vocational"}, {}, true);
   }
   add("dole", "Raise jobless pay", {"budget", "dole"}, rule("dole", 80));
+  if (s.houses) townJobs();
 }
 /** Every reason of the capitalist side */
 void Search::market(const std::string &why) {
@@ -425,6 +428,9 @@ void Search::shop(const Reason &x) {
     if (!from.empty()) add("fooddeal", "Buy cheaper food from " + partnerName(from[0]), {"trade", from[0]}, [](State &t) { t.facts.priceFood = 7; }, true);
   }
 }
+/** A youth and family centre in this district, unless there is one */
+void Search::centre() { if (commcap::centre(s, d) == 0) slowly("centre", here(build() + "a youth and family centre"), {"build", "centre", d}, preview("centre", d), "Works over one to two years, for families with children first"); }
+void Search::townJobs() { if (!s.plan() && f.rule("jobs") < 40) slowly("jobs", "Pay for public works, for those who have been out for longest", {"budget", "jobs"}, rule("jobs", std::min(40.0, f.rule("jobs") + 10)), true); }
 /** Nothing to do at work, on the communist side. The answer depends on what is missing. */
 void Search::stand(const Reason &x) {
   const std::string k = x.facts.at("k").text(), by = x.facts.at("by").text();
@@ -450,11 +456,21 @@ void Search::shared(int need, const Reason &x) {
       add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
     }
   } else if (why == "unsafe" || why == "shutters") { // the cause is long joblessness nearby. Nothing here works from one day to the next.
+    if (why == "unsafe" && f.rule("patrol") < 100) slowly("patrolup", "Send more patrols. Theft falls, and people feel watched", {"budget", "patrol"}, rule("patrol", std::min(100.0, f.rule("patrol") + 25)), "Works within weeks");
+    centre();
+    if (s.plan()) {
+      slowly("clinic", here(build() + "a clinic") + ", so that doctors have time for those who drink", {"build", "clinic", d}, preview("clinic", d), "Works over a year or two");
+      if (f.rule("spirits") < 20) slowly("spiritsup", "Raise the price of spirits. Less is drunk, and more is made at home", {"budget", "spirits"}, rule("spirits", std::min(20.0, f.rule("spirits") + 4)), true);
+      return;
+    }
+    townJobs();
     if (f.rule("dole") < 80) slowly("dole", "Raise jobless pay, so fewer people fall that far", {"budget", "dole"}, rule("dole", 80), true);
     slowly("clinic", here(build() + "a clinic") + ", so that doctors have time for those who drink", {"build", "clinic", d}, preview("clinic", d), "Works over a year or two");
     add("industry", "Invite a new industry, so there is work again", {"build", "industry"}, {}, true);
     if (!count(s, "vocational")) add("vocational", "Fund a vocational school, so people can change trades", {"build", "vocational"}, {}, true);
-  } else if (why == "drink") {
+  } else if (why == "watched") set("patroldown", "Send fewer patrols", "patrol", std::max(0.0, f.rule("patrol") - 25), "At once. Theft may come back");
+  else if (why == "drink") {
+    centre();
     slowly("clinic", here(build() + "a clinic") + ", so that doctors have time for them", {"build", "clinic", d}, preview("clinic", d), "Heals over a year or two");
     if (s.plan()) {
       const std::string by = x.facts.at("by").text();

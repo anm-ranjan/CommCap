@@ -122,7 +122,8 @@ void jobs(State &s, const Group &g, const Members &list) {
       if (free.empty()) break;
       Household *h = free[pick(s, free.size())];
       // Employers pass over those who have been out for long. After a few tries they take whoever comes.
-      if (to != static_cast<int>(Job::Idle)) for (int i = 0; i < 6 && h->worn > 0 && passedOver(*h, next(s.houses->rng)); i++) h = free[pick(s, free.size())];
+      if (to == static_cast<int>(Job::Other) && s.facts.rule("jobs") > 0) for (Household *x : free) { if (x->job == Job::Idle && x->weeks > h->weeks) h = x; } // public works take whoever has been out for longest
+      else if (to != static_cast<int>(Job::Idle)) for (int i = 0; i < 6 && h->worn > 0 && passedOver(*h, next(s.houses->rng)); i++) h = free[pick(s, free.size())];
       if (to == static_cast<int>(Job::Factory)) h = nearest(s, free, h);
       more[static_cast<int>(h->job)]++;
       h->job = static_cast<Job>(to);

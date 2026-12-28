@@ -301,7 +301,7 @@ std::vector<std::string> misplacedGoods(const State &s) {
     if (all != s.eco.goods.at(g.id)) out.push_back(std::string(g.id) + ": " + whole(all) + " in the stores instead of " + whole(s.eco.goods.at(g.id)));
   }
   for (const auto &x : s.stores->list) for (const auto &q : x.shelves) if (!(q.second.lack >= 0 && q.second.lack <= 1 && q.second.late >= 0 && q.second.late <= q.second.lack)) out.push_back("lot " + std::to_string(x.lot) + " has an impossible shelf for " + q.first);
-  for (const auto &x : s.stores->list) if (!(x.theft >= 0 && x.theft <= 1 && x.shut >= 0 && x.shut <= 0.5) || (x.shelves.empty() && x.theft + x.shut > 0) || (s.plan() && x.theft + x.shut > 0)) out.push_back("lot " + std::to_string(x.lot) + " has impossible thieves or shutters");
+  for (const auto &x : s.stores->list) if (!(x.theft >= 0 && x.theft <= 1 && x.shut >= 0 && x.shut <= 0.5) || (x.shelves.empty() && x.theft + x.shut > 0) || (s.plan() && x.shut > 0)) out.push_back("lot " + std::to_string(x.lot) + " has impossible thieves or shutters");
   return out;
 }
 
