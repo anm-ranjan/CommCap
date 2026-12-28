@@ -32,6 +32,8 @@ struct Household {
   double level = 0;      // the standard of living it is used to
   double owes = 0;       // rent it could not pay, capitalist side only
   int barred = 0;        // weeks until an owner lets to it again, after it lost its home
+  int weeks = 0;         // without work, in one piece until now
+  double worn = 0;       // how far that has worn it down, 0 to 100. See hardship.hpp
   bool leaves = false;   // it goes this week. Never saved.
   void join(const std::string &id);
 };

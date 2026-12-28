@@ -433,6 +433,12 @@ void Search::shared(int need, const Reason &x) {
       if (f.rule("bread") < 50) add("bread", "Pay part of everyone’s bread", {"budget", "bread"}, rule("bread", std::min(50.0, f.rule("bread") + 20)), true);
       add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
     }
+  } else if (why == "drink") {
+    add("clinic", here(build() + "a clinic") + ", so that doctors have time for them", {"build", "clinic", d}, preview("clinic", d), "Heals over a year or two");
+    if (x.facts.at("idle").flag) {
+      if (f.rule("dole") < 80) add("dole", "Raise jobless pay, so they fall more slowly", {"budget", "dole"}, rule("dole", 80), true);
+      idle();
+    }
   } else if (why == "arrears") {
     if (f.rule("dole") < 80) add("dole", "Raise jobless pay", {"budget", "dole"}, rule("dole", 80));
     if (f.rule("bread") < 50) add("bread", "Pay part of everyone’s bread", {"budget", "bread"}, rule("bread", std::min(50.0, f.rule("bread") + 20)));

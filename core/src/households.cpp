@@ -1,4 +1,5 @@
 #include "households.hpp"
+#include "hardship.hpp"
 #include "who.hpp"
 #include "wants.hpp"
 #include "places.hpp"
@@ -98,7 +99,8 @@ void children(State &s, const Group &g, const Members &list) {
     }
   }
 }
-/** Of those who look for work, the one with the shortest way to a factory */
+constexpr double DETOUR = 0.2; // minutes further that a factory looks for each point of wear, before it takes somebody who is worn down
+/** Of those who look for work, the one with the shortest way to a factory. Whoever is worn down seems further away. */
 Household *nearest(const State &s, const Members &free, Household *any) {
   if (!s.map) return any;
   double least = 0;
@@ -106,7 +108,7 @@ Household *nearest(const State &s, const Members &free, Household *any) {
   for (Household *h : free) {
     const int home = homeLot(s, *h);
     if (home < 0) continue;
-    for (const auto &f : s.firms) if (s.lot(f.lot)->on) if (const double x = minutes(s, home, f.lot); !best || x < least) best = h, least = x;
+    for (const auto &f : s.firms) if (s.lot(f.lot)->on) if (const double x = minutes(s, home, f.lot) + h->worn * DETOUR; !best || x < least) best = h, least = x;
   }
   return best ? best : any;
 }
@@ -119,6 +121,8 @@ void jobs(State &s, const Group &g, const Members &list) {
       for (auto *h : list) if (more[static_cast<int>(h->job)] < 0) free.push_back(h);
       if (free.empty()) break;
       Household *h = free[pick(s, free.size())];
+      // Employers pass over those who have been out for long. After a few tries they take whoever comes.
+      if (to != static_cast<int>(Job::Idle)) for (int i = 0; i < 6 && h->worn > 0 && passedOver(*h, next(s.houses->rng)); i++) h = free[pick(s, free.size())];
       if (to == static_cast<int>(Job::Factory)) h = nearest(s, free, h);
       more[static_cast<int>(h->job)]++;
       h->job = static_cast<Job>(to);
@@ -213,7 +217,7 @@ std::vector<std::string> mismatches(const State &s) {
   const auto same = [&](const std::string &what, double have, double want) { if (have != want) out.push_back(what + ": " + whole(have) + " instead of " + whole(want)); };
   int basic = 0, trade = 0, degree = 0;
   std::vector<int> ids;
-  for (const auto &h : s.houses->list) if (h.trust < 0 || h.trust > 100 || h.mood < 0 || h.mood > 100 || h.owes < 0 || (s.plan() && (h.owes || h.barred)) || (h.home >= 0 && h.barred)) out.push_back("household " + std::to_string(h.id) + " has impossible numbers");
+  for (const auto &h : s.houses->list) if (h.trust < 0 || h.trust > 100 || h.mood < 0 || h.mood > 100 || h.owes < 0 || (s.plan() && (h.owes || h.barred)) || (h.home >= 0 && h.barred) || h.weeks < 0 || h.worn < 0 || h.worn > 100 || (s.plan() && (h.weeks || h.worn > 0))) out.push_back("household " + std::to_string(h.id) + " has impossible numbers");
   for (const auto &h : s.houses->list) {
     basic += (h.school & Basic) != 0, trade += (h.school & Trade) != 0, degree += (h.school & Degree) != 0;
     ids.push_back(h.id);
@@ -247,7 +251,7 @@ Households Households::read(const Json &j) {
   for (const auto &h : j.at("list").items) {
     const auto job = std::find(JOB_NAMES.begin(), JOB_NAMES.end(), h.at("job").text());
     if (job == JOB_NAMES.end()) throw std::runtime_error("unknown job: " + h.at("job").text());
-    x.list.push_back({h.at("id").integer(), h.at("group").text(), &profile(h.at("group").text()), static_cast<Job>(job - JOB_NAMES.begin()), h.at("school").integer(), h.at("savings").number(), h.truth("speaks"), h.at("kids").integers(), h.find("home") ? h.at("home").integer() : -1, h.word("camp"), h.word("work"), h.find("at") ? h.at("at").integer() : -1, number(h, "trust"), number(h, "mood"), number(h, "level"), number(h, "owes"), static_cast<int>(number(h, "barred"))});
+    x.list.push_back({h.at("id").integer(), h.at("group").text(), &profile(h.at("group").text()), static_cast<Job>(job - JOB_NAMES.begin()), h.at("school").integer(), h.at("savings").number(), h.truth("speaks"), h.at("kids").integers(), h.find("home") ? h.at("home").integer() : -1, h.word("camp"), h.word("work"), h.find("at") ? h.at("at").integer() : -1, number(h, "trust"), number(h, "mood"), number(h, "level"), number(h, "owes"), static_cast<int>(number(h, "barred")), static_cast<int>(number(h, "weeks")), number(h, "worn")});
   }
   return x;
 }
@@ -265,6 +269,8 @@ Json Households::write() const {
     x["trust"] = h.trust, x["mood"] = h.mood, x["level"] = h.level;
     if (h.owes > 0) x["owes"] = h.owes;
     if (h.barred) x["barred"] = h.barred;
+    if (h.weeks) x["weeks"] = h.weeks;
+    if (h.worn > 0) x["worn"] = h.worn;
     rows.items.push_back(std::move(x));
   }
   j["rng"] = static_cast<int>(rng), j["last"] = last, j["list"] = std::move(rows);

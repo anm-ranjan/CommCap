@@ -15,6 +15,7 @@ export const WHY = {
   rent: v => `Homes are scarce, so rent in ${DISTRICTS[v.d]} has climbed to ${n1(v.rent)} a week.`,
   nohome: v => `There is no free home. ${v.living} households want to live in ${DISTRICTS[v.d]}, and there are homes for ${v.cap}.`,
   evicted: v => `They could not pay the rent and lost their home. No owner lets to them for ${v.left > 4 ? `${Math.ceil(v.left / 4)} more months` : 'about a month'}.`,
+  drink: v => v.idle ? `${v.weeks} weeks without work have worn them down. They drink more and fall ill more often.` : 'They have work again, but the long time without it still shows. They drink, and they are often ill.',
   arrears: v => `They owe ${v.owes} in rent, at ${n1(v.rent)} a week. After three unpaid months a family loses its home.`,
   waywork: v => `The way to work takes ${v.min} minutes${ride(v)}`, wayclinic: v => `The nearest clinic is ${v.min} minutes away${ride(v)}`, wayschool: v => `The children need ${v.min} minutes to school${ride(v)}`, waypark: v => `The nearest park is ${v.min} minutes away${ride(v)}`,
   emptyshop: v => `Their shop has too little ${v.good === 'food' ? 'bread' : v.good}: about ${v.short}% of what its customers want is missing. ${v.strain > 100 ? `The ${v.carts} carts have ${v.strain}% of the work they can do.${v.cut ? ' Most of their time goes to waiting for the ferry.' : v.roads < 70 ? ' Bad roads slow them down.' : ''}` : 'New goods are on their way.'}`,
@@ -48,7 +49,7 @@ export function reason(part, group) {
   return WHY[part.why](part.v) + (many && part.hit < group.n ? ` ${part.hit} of ${group.n} households feel this.` : '');
 }
 export const QUOTE = {
-  nohome: 'We sleep at my cousin’s, all of us on one floor. {Kin} asks when we go home.', evicted: 'They put our table in the street. The neighbours looked at it, and then at us.', arrears: 'I hear the landlord on the stairs, and we all stop talking.',
+  nohome: 'We sleep at my cousin’s, all of us on one floor. {Kin} asks when we go home.', evicted: 'They put our table in the street. The neighbours looked at it, and then at us.', drink: 'I said one glass. That was in the spring.', arrears: 'I hear the landlord on the stairs, and we all stop talking.',
   waywork: 'I leave in the dark and come home in the dark. In between I work.', wayclinic: 'With a fever, that road has no end.', wayschool: 'The children are tired before the first lesson begins.', waypark: 'There is a park. By the time we get there, it is time to go home.',
   emptyshop: 'They tell me the harbour is full. My shop is not at the harbour.',
   tents: 'When it rains, I hear every drop. {Kin} counts them.', fullpark: 'We queue for the bench now.', deartea: 'I use the same leaves three times.', notea: 'I dreamed of coffee. That is how far it has come.',

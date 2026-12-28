@@ -5,6 +5,7 @@
 #include "bank.hpp"
 #include "deals.hpp"
 #include "firms.hpp"
+#include "hardship.hpp"
 #include "learning.hpp"
 #include "ledger.hpp"
 #include "loans.hpp"
@@ -476,5 +477,6 @@ void step(State &s) {
   govern(s);
   s.plan() ? stepPlan(s) : stepMarket(s);
   follow(s);
+  hardship(s);
 }
 } // namespace commcap

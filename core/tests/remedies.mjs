@@ -16,6 +16,7 @@ function truth(S, who, needs, where) {
     checked++; const parts = needs[i].list.flatMap(n => n.parts), has = w => parts.find(p => p.why === w), is = (w, yes) => !!has(w) !== !!yes && wrong.push(`${where} household ${h.id} (${h.group} ${h.job}): ${w} is ${yes ? 'missing' : 'not true'}`), rich = h.group === 'yara';
     if (S.side === 'market' && !rich && h.group !== 'tomas') is('idle', h.job === 'idle');
     if (!rich) { is('tents', h.camp); is('evicted', h.home == null && !h.camp && h.barred); is('nohome', h.home == null && !h.camp && !h.barred); }
+    is('drink', ((h.worn || 0) - 10) * 0.75 > 0.5);
     // An empty shop is felt by those who buy there, and only as far as it is empty
     const q = S.stores.list.find(x => x.lot === mine[S.households.list.findIndex(x => x.id === h.id)])?.shelves || {}, short = Object.keys(EACH).reduce((a, g) => a + EACH[g] * (q[g] ? (S.side === 'plan' ? q[g].late : q[g].lack) : 0), 0) * (rich ? 0.25 : 1), felt = has('emptyshop')?.loss || 0;
     if (Math.abs(short - felt) > 1e-6 && short > 0.5) wrong.push(`${where} household ${h.id}: an empty shop costs ${felt} instead of ${short}`); if (felt) empty++;
@@ -42,7 +43,7 @@ for (const side of ['market', 'plan']) for (const seed of SEEDS.slice(+first, +f
       calls.push({ fn: 'step' });
     }
     S = ask(S, calls).state; if (S.foe.power) S.foe.power = false; // the player keeps the office here
-    const H = S.households.list, hard = H.filter(h => h.barred || h.home == null || h.owes || h.job === 'idle'), who = [...Array.from({ length: 8 }, () => one(...H)), ...(hard.length ? Array.from({ length: 8 }, () => one(...hard)) : [])];
+    const H = S.households.list, hard = H.filter(h => h.barred || h.home == null || h.owes || h.job === 'idle' || h.worn > 10), who = [...Array.from({ length: 8 }, () => one(...H)), ...(hard.length ? Array.from({ length: 8 }, () => one(...hard)) : [])];
     const needs = ask(S, who.map(h => ({ fn: 'needs', house: h.id }))).results, todo = [];
     truth(S, who, needs, `${side} ${seed} week ${S.week}`); if (part === 5) averages(S, `${side} ${seed} week ${S.week}`);
     who.forEach((h, i) => { for (const n of needs[i].list.filter(n => n.parts.length).sort((a, b) => b.pain - a.pain).slice(0, 3)) if (n.parts[0].loss >= 8) todo.push([h, n]); });

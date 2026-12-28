@@ -12,6 +12,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/needs.*`, `src/wants.*` | What people lack and why, on both sides, and their wishes for a better life |
 | `src/politics.*`, `src/foe.*` | The opponent's campaign, promises, debates, votes, and your work in opposition. |
 | `src/households.*` | Single households: who comes, leaves, retires, and changes work. How many work in each trade is still decided for the groups |
+| `src/hardship.*` | How long each household has been out of work, and how far that has worn it down: its health, and how often employers pass it over |
 | `src/who.*` | Whose needs or purse are meant, a group or a household. Shares payments among households, collects bills, and changes trust |
 | `src/roads.*` | The streets as whole steps, and the minutes between two lots on foot, by ferry or by tram |
 | `src/places.*` | Where each household lives and works. People look for a free home near their work |

@@ -5,6 +5,7 @@
 #include "learning.hpp"
 #include "people.hpp"
 #include "firms.hpp"
+#include "hardship.hpp"
 #include "places.hpp"
 #include "wants.hpp"
 #include <algorithm>
@@ -337,6 +338,7 @@ Feelings feel(State &s, Town &town, const Who &g, bool words = true) {
     if (!clinic && (kids || g.h)) learnNeeds(s, town, L);
   }
   if (f.fever != 0) L(Health, "fever", std::min(45.0, f.fever * 3));
+  if (g.h && g.h->worn > 0) L(Health, "drink", drinking(*g.h), [&] { return facts({{"weeks", g.h->weeks}, {"idle", g.h->job == Job::Idle}}); });
   if (g.h) shelves(s, town, g, L);
   if (g.h) reach(s, town, g, has[Cars], L);
   else if (cut) L(Reach, f.open ? "bridgeshut" : "ferry", (east ? 62 : 14) * (f.ferry2 ? 0.42 : 1), [&] { return facts({{"two", f.ferry2}}); });
