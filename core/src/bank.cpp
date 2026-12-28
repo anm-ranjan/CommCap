@@ -1,4 +1,5 @@
 #include "bank.hpp"
+#include "street.hpp"
 #include "ledger.hpp"
 #include "wants.hpp"
 #include <algorithm>
@@ -38,7 +39,7 @@ void services(State &s) {
   Economy &e = s.eco;
   const double loose = e.stalls ? 1.35 : 1;
   double got = 0;
-  got = collect(s, "service", [&](const Who &w) { return std::min(std::max(0.0, w.money - w.n * 110) * 0.012, w.n * 3.0) * loose * (1 - e.mono * 0.5); });
+  got = collect(s, "service", [&](const Who &w) { return std::min(std::max(0.0, w.money - w.n * 110) * 0.012, w.n * 3.0) * loose * (1 - e.mono * 0.5) * (w.h ? 1 - 0.5 * shuttered(s, *w.h) : 1); }); // half of what a closed shutter kept from them is spent elsewhere
   // Workshops of graduates sell abroad and pay more. Part of what they earn goes to the town.
   const double shops = std::min(workshops(s), e.servHands);
   pay(s, "abroad", "service", shops * SHOP_EARNS);

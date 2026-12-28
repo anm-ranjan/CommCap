@@ -17,6 +17,7 @@ function truth(S, who, needs, where) {
     if (S.side === 'market' && !rich && h.group !== 'tomas') is('idle', h.job === 'idle');
     if (!rich) { is('tents', h.camp); is('evicted', h.home == null && !h.camp && h.barred); is('nohome', h.home == null && !h.camp && !h.barred); }
     is('drink', ((h.worn || 0) - 10) * 0.75 > 0.5);
+    { const x = S.stores.list.find(x => x.lot === mine[S.households.list.findIndex(y => y.id === h.id)]) || {}; is('unsafe', Math.max(0, (x.theft || 0) - 0.05) / 0.95 * 35 * (rich ? 0.5 : 1) > 0.5); is('shutters', Math.max(0, (x.shut || 0) - 0.05) / 0.95 * 40 * (rich ? 0.25 : 1) > 0.5); }
     // An empty shop is felt by those who buy there, and only as far as it is empty
     const q = S.stores.list.find(x => x.lot === mine[S.households.list.findIndex(x => x.id === h.id)])?.shelves || {}, short = Object.keys(EACH).reduce((a, g) => a + EACH[g] * (q[g] ? (S.side === 'plan' ? q[g].late : q[g].lack) : 0), 0) * (rich ? 0.25 : 1), felt = has('emptyshop')?.loss || 0;
     if (Math.abs(short - felt) > 1e-6 && short > 0.5) wrong.push(`${where} household ${h.id}: an empty shop costs ${felt} instead of ${short}`); if (felt) empty++;

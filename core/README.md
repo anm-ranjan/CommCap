@@ -13,6 +13,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/politics.*`, `src/foe.*` | The opponent's campaign, promises, debates, votes, and your work in opposition. |
 | `src/households.*` | Single households: who comes, leaves, retires, and changes work. How many work in each trade is still decided for the groups |
 | `src/hardship.*` | How long each household has been out of work, and how far that has worn it down: its health, and how often employers pass it over |
+| `src/street.*` | What worn-down households do to their neighbours: theft, fear, and shops that close shutters and open them again. A street is a shop and its customers |
 | `src/who.*` | Whose needs or purse are meant, a group or a household. Shares payments among households, collects bills, and changes trust |
 | `src/roads.*` | The streets as whole steps, and the minutes between two lots on foot, by ferry or by tram |
 | `src/places.*` | Where each household lives and works. People look for a free home near their work |
@@ -37,6 +38,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `tests/households.mjs` | Plays whole campaigns with households. Counts goods, purses, trust, the vote, homes, places of work and ways again, and saves and loads every week |
 | `tests/remedies.mjs` | Asks single households what they lack, and whether the player can do something about it now |
 | `tests/stores.mjs` | Goods in places: a quiet town lacks nothing, shocks empty the shops, and the answers the player gets do help |
+| `tests/street.mjs` | A slump forced on purpose: people are worn down, goods are stolen, shutters close, everybody who minds has a remedy, and the town recovers |
 | `tests/campaign.mjs` | Lets the careful players from `commcap-town/tools` play on the core, with households or with groups. `tests/player/` puts the core in the place of `rules.js` |
 | `tests/speed.mjs` | How long the needs take in C++ and in JavaScript |
 
@@ -50,6 +52,7 @@ node core/tests/compare.mjs native 0 2    # native or wasm, first town, number o
 node core/tests/households.mjs native 0 1 # native or wasm, first town, number of towns
 node core/tests/remedies.mjs native 0 1   # native or wasm, first town, number of towns
 node core/tests/stores.mjs native 0 1     # native or wasm, first town, number of towns
+node core/tests/street.mjs native 0 1     # native or wasm, first town, number of towns
 node core/tests/campaign.mjs wasm market 0 houses 4 # market or plan, town, houses or groups, terms. Takes minutes, so run it on Jarvis
 node core/tests/speed.mjs native
 ```

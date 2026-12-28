@@ -107,6 +107,11 @@ private:
     if (!slow.later && slow.note.empty() && x > 0.1 && x < 0.5) slow = "A small step";
     out.push_back({id, text, std::move(go), jsRound(x), slow.later, slow.note, false, {}});
   }
+  /** For a remedy that heals slowly. An entry for another reason that gains nothing at once would hide it and then be dropped itself. */
+  void slowly(const std::string &id, const std::string &text, Go go, const Change &change, Slow slow) {
+    out.erase(std::remove_if(out.begin(), out.end(), [&](const Remedy &r) { return r.id == id && !(r.gain > 0 || r.later || !r.note.empty()); }), out.end());
+    add(id, text, std::move(go), change, std::move(slow));
+  }
   /** A setting that is there already is no remedy */
   void set(const std::string &id, const std::string &text, const char *k, double v, Slow slow = {}, Change change = {}) {
     if (f.rule(k) == v) return;
@@ -433,10 +438,15 @@ void Search::shared(int need, const Reason &x) {
       if (f.rule("bread") < 50) add("bread", "Pay part of everyone’s bread", {"budget", "bread"}, rule("bread", std::min(50.0, f.rule("bread") + 20)), true);
       add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
     }
+  } else if (why == "unsafe" || why == "shutters") { // the cause is long joblessness nearby. Nothing here works from one day to the next.
+    if (f.rule("dole") < 80) slowly("dole", "Raise jobless pay, so fewer people fall that far", {"budget", "dole"}, rule("dole", 80), true);
+    slowly("clinic", here(build() + "a clinic") + ", so that doctors have time for those who drink", {"build", "clinic", d}, preview("clinic", d), "Works over a year or two");
+    add("industry", "Invite a new industry, so there is work again", {"build", "industry"}, {}, true);
+    if (!count(s, "vocational")) add("vocational", "Fund a vocational school, so people can change trades", {"build", "vocational"}, {}, true);
   } else if (why == "drink") {
-    add("clinic", here(build() + "a clinic") + ", so that doctors have time for them", {"build", "clinic", d}, preview("clinic", d), "Heals over a year or two");
+    slowly("clinic", here(build() + "a clinic") + ", so that doctors have time for them", {"build", "clinic", d}, preview("clinic", d), "Heals over a year or two");
     if (x.facts.at("idle").flag) {
-      if (f.rule("dole") < 80) add("dole", "Raise jobless pay, so they fall more slowly", {"budget", "dole"}, rule("dole", 80), true);
+      if (f.rule("dole") < 80) slowly("dole", "Raise jobless pay, so they fall more slowly", {"budget", "dole"}, rule("dole", 80), true);
       idle();
     }
   } else if (why == "arrears") {

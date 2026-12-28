@@ -34,7 +34,7 @@ Store &store(State &s, int lot) {
   auto &list = s.stores->list;
   const auto i = std::lower_bound(list.begin(), list.end(), lot, [](const Store &x, int l) { return x.lot < l; });
   if (i != list.end() && i->lot == lot) return *i;
-  return *list.insert(i, Store{lot, {}, {}});
+  return *list.insert(i, Store{lot, {}, {}, 0, 0, {}});
 }
 const Store *seek(const State &s, int lot) { for (const auto &x : s.stores->list) if (x.lot == lot) return &x; return nullptr; }
 double have(const Store &x, const std::string &g) { const auto i = x.goods.find(g); return i == x.goods.end() ? 0 : i->second; }
@@ -239,6 +239,11 @@ double counter(State &s, const std::string &good, double staff) {
   s.eco.goods.at(good) -= all, s.eco.used.at(good) += all;
   return all;
 }
+void rob(State &s, Store &x, const std::string &good, double n) {
+  n = std::min(n, have(x, good));
+  if (n <= 0) return;
+  x.goods[good] -= n, s.eco.goods.at(good) -= n, s.eco.used.at(good) += n;
+}
 void haul(State &s) {
   if (!s.stores) return;
   Stores &x = *s.stores;
@@ -296,6 +301,7 @@ std::vector<std::string> misplacedGoods(const State &s) {
     if (all != s.eco.goods.at(g.id)) out.push_back(std::string(g.id) + ": " + whole(all) + " in the stores instead of " + whole(s.eco.goods.at(g.id)));
   }
   for (const auto &x : s.stores->list) for (const auto &q : x.shelves) if (!(q.second.lack >= 0 && q.second.lack <= 1 && q.second.late >= 0 && q.second.late <= q.second.lack)) out.push_back("lot " + std::to_string(x.lot) + " has an impossible shelf for " + q.first);
+  for (const auto &x : s.stores->list) if (!(x.theft >= 0 && x.theft <= 1 && x.shut >= 0 && x.shut <= 0.5) || (x.shelves.empty() && x.theft + x.shut > 0) || (s.plan() && x.theft + x.shut > 0)) out.push_back("lot " + std::to_string(x.lot) + " has impossible thieves or shutters");
   return out;
 }
 
@@ -308,6 +314,9 @@ Stores Stores::read(const Json &j) {
     t.lot = r.at("lot").integer();
     for (const auto &g : r.at("goods").members) t.goods[g.first] = g.second.number();
     if (const Json *q = r.find("shelves")) for (const auto &g : q->members) t.shelves[g.first] = {g.second.at("want").number(), g.second.at("lack").number(), g.second.at("late").number()};
+    if (const Json *v = r.find("theft")) t.theft = v->number();
+    if (const Json *v = r.find("shut")) t.shut = v->number();
+    if (const Json *v = r.find("taken")) for (const auto &g : v->members) t.taken[g.first] = g.second.number();
     x.list.push_back(std::move(t));
   }
   return x;
@@ -326,6 +335,11 @@ Json Stores::write() const {
       for (const auto &n : x.shelves) { Json k = Json::object(); k["want"] = n.second.want, k["lack"] = n.second.lack, k["late"] = n.second.late; q[n.first] = std::move(k); }
       r["shelves"] = std::move(q);
     }
+    if (x.theft > 0) r["theft"] = x.theft;
+    if (x.shut > 0) r["shut"] = x.shut;
+    Json part = Json::object();
+    for (const auto &n : x.taken) if (n.second > 0) part[n.first] = n.second;
+    if (!part.members.empty()) r["taken"] = std::move(part);
     rows.items.push_back(std::move(r));
   }
   j["list"] = std::move(rows);

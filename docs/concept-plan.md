@@ -545,6 +545,15 @@ Breaking a promise to the fund raises the interest and stops the money. Miss too
 
 The player chooses calm, normal or stormy. The level sets how many crises come, how early the warnings are, and how long the town can recover in between.
 
+### Difficulty levels, after stage 6
+
+Agreed with Tommie on 28 December 2026. Easy, normal and hard come after stage 6, because every stage before that still changes what a campaign feels like, and each level has to be tuned with whole campaigns.
+
+- **About six to eight weights change, and no others:** room for mistakes (how fast trust falls, how large the overdraft is), crises, how fast wear, theft and debt build and fade, how well the opponent finds weak points, and how fast hopes rise. Calm, normal and stormy become one part of the level, which players can still change by itself.
+- **The same on every level:** what causes what, a remedy for every need, true reasons, and the strengths and failures of both systems. The screen says what a level changes.
+- **Targets to test against, suggested:** a careful player wins about 95% of the votes on easy, 85 to 90% on normal and 60 to 70% on hard. Today's game was at 94% on the capitalist side and 90% on the communist side on 28 December.
+- **Until then:** new rules keep their strengths as named numbers in one place.
+
 ### No need without a solution
 
 Whenever the game shows that someone needs something, the player must have at least one way to act on it. If a way is blocked, the game says why. A test plays many games and looks for needs without a solution.

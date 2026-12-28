@@ -15,6 +15,8 @@ A pensioner household that can no longer pay for its home goes down these steps,
 3. **A state-run home for the old**, if the family's income gets too low. It costs the town money, and the pensioner pays a part from their own money.
 4. **The street**, for those who cannot afford even that.
 
+**The communist side gets state-run homes too.** Rents are low and nobody is evicted there, but the homes free flats for families on the housing list.
+
 ## Follows from the rules of the game
 
 - The player decides whether to fund state-run homes and how much. The town builds them itself.
@@ -32,4 +34,3 @@ A pensioner household that can no longer pay for its home goes down these steps,
 ## Open
 
 - Whether the rich choose a private home only when they need care, or as a comfort. It could be run by a private firm that pays taxes.
-- The communist side: rents are low and nobody is evicted there. State-run homes could still free flats for families on the housing list.

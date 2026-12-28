@@ -16,6 +16,7 @@
 #include "prices.hpp"
 #include "profile.hpp"
 #include "questions.hpp"
+#include "street.hpp"
 #include "wants.hpp"
 #include "works.hpp"
 #include <algorithm>
@@ -478,5 +479,6 @@ void step(State &s) {
   s.plan() ? stepPlan(s) : stepMarket(s);
   follow(s);
   hardship(s);
+  streets(s);
 }
 } // namespace commcap

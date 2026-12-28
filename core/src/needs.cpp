@@ -7,6 +7,7 @@
 #include "firms.hpp"
 #include "hardship.hpp"
 #include "places.hpp"
+#include "street.hpp"
 #include "wants.hpp"
 #include <algorithm>
 
@@ -25,6 +26,7 @@ struct Town {
   std::string sootAt;                   // where the smoke of the power station comes down
   double soot = 0;
   std::map<std::string, double> elsewhere; // by trade: households who learned it and work in another firm
+  std::map<int, Street> streets;        // by shop: who lives around it
   std::vector<int> clinics, schools, parks;
   struct Ways { std::optional<double> clinic, school, park; };
   std::map<int, Ways> ways;             // from each lot with a home, in minutes
@@ -74,6 +76,7 @@ Json facts(std::initializer_list<std::pair<const char *, Json>> list) {
 Town survey(State &s) {
   Town t;
   t.all = population(s), t.fresh = newcomers(s), t.want = wanting(s), t.offer = offer(s, t.want, t.want), t.lowCoal = coalShort(s, t.want[Appliances]), t.sootAt = smokeAt(s), t.soot = smoke(s);
+  if (!s.plan()) t.streets = neighbours(s);
   if (!s.plan()) t.gap = gini(s);
   else t.idleCash = idleCash(s);
   for (const std::string d : {"harbour", "old", "quarry"}) t.at[d] = {0, homes(s, d), camps(s, d), static_cast<double>(count(s, "park", d))};
@@ -340,6 +343,11 @@ Feelings feel(State &s, Town &town, const Who &g, bool words = true) {
   if (f.fever != 0) L(Health, "fever", std::min(45.0, f.fever * 3));
   if (g.h && g.h->worn > 0) L(Health, "drink", drinking(*g.h), [&] { return facts({{"weeks", g.h->weeks}, {"idle", g.h->job == Job::Idle}}); });
   if (g.h) shelves(s, town, g, L);
+  if (g.h && !plan && s.stores) {
+    const auto near = [&] { const auto x = town.streets.find(shopOf(s, *g.h)); const Street none; const Street &y = x == town.streets.end() ? none : x->second; return facts({{"d", d}, {"worn", y.worn}, {"n", y.n}, {"shut", jsRound(shuttered(s, *g.h) * 100)}}); };
+    L(Rest, "unsafe", unsafe(s, *g.h), near);
+    L(Cost, "shutters", missed(s, *g.h), near);
+  }
   if (g.h) reach(s, town, g, has[Cars], L);
   else if (cut) L(Reach, f.open ? "bridgeshut" : "ferry", (east ? 62 : 14) * (f.ferry2 ? 0.42 : 1), [&] { return facts({{"two", f.ferry2}}); });
   else if (!f.tram) L(Reach, "far", (east ? 18 : 9) * (1 - 0.6 * f.drive));

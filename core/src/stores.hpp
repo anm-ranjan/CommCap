@@ -26,6 +26,8 @@ struct Store {
   int lot = -1;
   std::map<std::string, double, std::less<>> goods;
   std::map<std::string, Shelf, std::less<>> shelves; // shops only
+  double theft = 0, shut = 0;  // how much is stolen here, 0 to 1, and the part of the shop that has closed, 0 to 0.5. See street.hpp
+  std::map<std::string, double, std::less<>> taken; // stolen parts that are not a whole unit yet
 };
 /** What the carts had to do in a week, so that better roads or a bridge can be tried on it */
 struct Haul { double trips = 0, dry = 0, water = 0; }; // loads, minutes on the road, and times at the river
@@ -60,6 +62,8 @@ void haul(State &);
 double counter(State &, const std::string &good, double staff = 1);
 /** The part of what it wanted that a household found in its shop this week */
 double filled(const State &, const Household &, const std::string &good);
+/** Goods that disappear from a shop. No more than it has. */
+void rob(State &, Store &, const std::string &good, double n);
 /** The shop where a household buys. -1: there is none */
 int shopOf(const State &, const Household &);
 const Shelf *shelfOf(const State &, const Household &, const std::string &good);

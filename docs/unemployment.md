@@ -1,6 +1,6 @@
 # Unemployment that changes the town
 
-A proposal of 28 December 2026. Tommie agreed to it the same day, see the end. Built so far, on the capitalist side: weeks without work and wear, their effect on health, and harder hiring (`core/src/hardship.*`). Measured numbers are marked as measured. All others are guesses until a test town has shown them.
+A proposal of 28 December 2026. Tommie agreed to it the same day, see the end. Built so far, on the capitalist side: weeks without work and wear, their effect on health, harder hiring (`core/src/hardship.*`), theft, fear and closing shops (`core/src/street.*`). Measured numbers are marked as measured. All others are guesses until a test town has shown them.
 
 ## Where the game stands
 
