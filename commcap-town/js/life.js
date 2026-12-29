@@ -657,7 +657,7 @@ export function makeLife(town) {
     f.x += (tx - f.x) * k;
     f.z += (tz - f.z) * k;
     f.y = Y[a] + (Y[b] - Y[a]) * t + 0.05;
-    if (f.cart) f.ry = Math.atan2(f.dx || 0, f.dz || 1);
+    if (f.cart) f.ry = Math.atan2(f.dx ?? 0, f.dz ?? 1); // ?? and not ||: on a road straight along x, dz is 0
     return false;
   }
   /** Is this figure out for work, school or the park now? */
