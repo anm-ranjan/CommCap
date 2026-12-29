@@ -97,7 +97,7 @@ Real remedies: repair machines, bring material in time, fill the shops, shorten 
 
 ## Where it stands
 
-All seven steps are built and tested (28 December). In step 7 no answer held all game was too good: public works all the time costs 13 points of the vote, spirits at 12 and constant patrols make no clear difference. Towns recover: joblessness is normal again half a year after a slump, worn families after about two years. **Open:** public works and patrols help people in a slump, but bring no votes. Tommie plays next.
+All seven steps are built and tested (28 December). In step 7 no answer held all game was too good: public works all the time costs 13 points of the vote, spirits at 12 and constant patrols make no clear difference. Towns recover: joblessness is normal again half a year after a slump, worn families after about two years. **Open:** public works and patrols help people in a slump, but bring no votes. Tommie played on 29 December and could ignore them. Since then neighbours blame the town for it: `docs/neighbours.md`.
 
 ## First version
 

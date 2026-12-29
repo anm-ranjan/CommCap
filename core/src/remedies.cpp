@@ -455,8 +455,8 @@ void Search::shared(int need, const Reason &x) {
       if (f.rule("bread") < 50) add("bread", "Pay part of everyone’s bread", {"budget", "bread"}, rule("bread", std::min(50.0, f.rule("bread") + 20)), true);
       add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
     }
-  } else if (why == "unsafe" || why == "shutters") { // the cause is long joblessness nearby. Nothing here works from one day to the next.
-    if (why == "unsafe" && f.rule("patrol") < 100) slowly("patrolup", "Send more patrols. Theft falls, and people feel watched", {"budget", "patrol"}, rule("patrol", std::min(100.0, f.rule("patrol") + 25)), "Works within weeks");
+  } else if (why == "unsafe" || why == "shutters" || why == "ignored") { // the cause is long joblessness nearby. Nothing here works from one day to the next.
+    if (why != "shutters" && f.rule("patrol") < 100) slowly("patrolup", "Send more patrols. Theft falls, and people feel watched", {"budget", "patrol"}, rule("patrol", std::min(100.0, f.rule("patrol") + 25)), "Works within weeks");
     centre();
     if (s.plan()) {
       slowly("clinic", here(build() + "a clinic") + ", so that doctors have time for those who drink", {"build", "clinic", d}, preview("clinic", d), "Works over a year or two");

@@ -781,7 +781,7 @@ const PANEL = {
       50,
       '%',
       `Taken every year from savings above a limit and shared out. The gap between rich and poor is ${Math.round(R.gini(S) * 100)} of 100.`,
-    )}${set('dole', 'Jobless pay', 0, 80, '%', 'Share of the last wage for people without work.')}${set('jobs', 'Public works', 0, 40, ' places', `Roads and drains. Takes those who have been out for longest, up to five a week, and each costs 60 a week. They leave as soon as ordinary work wants them. ${num(S.townJobs || 0)} work there now. The jobs end when the money does.`)}${set('patrol', ...PATROL())}
+    )}${set('dole', 'Jobless pay', 0, 80, '%', 'Share of the last wage for people without work.')}${set('jobs', 'Public works', 0, 40, ' places', `Roads and drains. Takes those who have been out for longest, up to five a week, and each costs 60 a week. They leave as soon as ordinary work wants them. Neighbours of worn-down families see it, and blame the town less. ${num(S.townJobs || 0)} work there now. The jobs end when the money does.`)}${set('patrol', ...PATROL())}
     ${schools()}
     <h3 id="bank">The bank</h3><p>Loans in town: <b>${num(S.bank.credit)}</b>. Land costs <b>${Math.abs(pct(S.bank.land - 1))}% ${S.bank.land >= 1 ? 'more' : 'less'}</b> than at the start. ${
       S.bank.bust
@@ -1712,7 +1712,7 @@ const slider = (k, name, min, max, unit, text, step = 1) =>
   `<label class="set"><span>${name}</span><b id="out-${k}">${S.policy[k]}${unit}</b><input type="range" id="set-${k}" data-k="${k}" data-u="${unit}" min="${min}" max="${max}" step="${step}" value="${S.policy[k]}"><small>${text}</small></label>`;
 const pct = v => Math.round(v * 100);
 /** The patrol setting is the same on both sides */
-const PATROL = () => ['Patrols', 0, 100, '%', `Theft falls within weeks, but nobody drinks less or finds work because of it. People feel watched, most of all in poor streets. At 100% they cost about ${num(R.population(S) * 0.6)} a week.`];
+const PATROL = () => ['Patrols', 0, 100, '%', `Theft falls within weeks, but nobody drinks less or finds work because of it.${planned() ? '' : ' Neighbours blame the town less.'} People feel watched, most of all in poor streets. At 100% they cost about ${num(R.population(S) * 0.6)} a week.`];
 /** The three school budgets, what they cost, and what has come of them */
 function schools() {
   const bill = E.bills(S),

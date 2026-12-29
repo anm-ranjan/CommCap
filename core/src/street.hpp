@@ -16,9 +16,11 @@ double watched(const State &, const Household &, const struct Street &);
 double unsafe(const State &, const Household &);
 /** Points of cost that a household loses because part of its shop has closed */
 double missed(const State &, const Household &);
+/** Points of faith that a household loses because its street goes down and the town does too little about it. Capitalist side only. */
+double ignored(const State &, const Household &, const struct Street &);
 /** The part of its shop that has closed for a household, 0 to 0.5 */
 double shuttered(const State &, const Household &);
-/** Who lives around a shop, and how many of them are badly worn down */
-struct Street { int n = 0, worn = 0; double press = 0; };
+/** Who lives around a shop, and how many of them are badly worn down. out, lost: the same for those still without work. help: how much of the blame public works, patrols and a centre take away, 0 to 1 */
+struct Street { int n = 0, worn = 0, out = 0; double press = 0, lost = 0, help = 0; };
 std::map<int, Street> neighbours(const State &);
 } // namespace commcap

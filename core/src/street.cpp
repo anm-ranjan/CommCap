@@ -20,6 +20,10 @@ constexpr double DETER = 0.65, CATCH = 0.05;     // of theft that full patrols p
 constexpr double SEEN = 0.8, CROWD = 1, STOPPED = 10; // points of faith: for everybody, more in a bad street, and more again for those who are stopped
 constexpr double BEAT = 0.6;                     // crowns a week for each household in town
 constexpr double INDOORS = 0.2;                  // of theft that a youth centre prevents: young people have somewhere to go
+constexpr double SHOP = 1.5;                      // how much more those who live from the shops mind theft and closed shutters
+constexpr double BLAME = 100, MIND = 0.02;        // points of faith, at the most, and the pressure of worn neighbours still without work at which the blame for them reaches half its height
+constexpr double PATIENT = 8;                    // weeks without work after which people expect the town to do something
+constexpr double GIVES = 0.5, GUARDS = 0.5, CARES = 0.5; // of the blame that public works for everybody, full patrols and a known centre take away
 constexpr int BADLY = 25;                        // wear at which a family counts as badly off in the texts
 
 const Store *shopFor(const State &s, const Household &h) {
@@ -30,6 +34,13 @@ const Store *shopFor(const State &s, const Household &h) {
 }
 /** What is above the trace, still from 0 to 1 */
 double noticed(double x) { return std::max(0.0, x - TRACE) / (1 - TRACE); }
+/** From 0 to 1. A few worn families hardly matter. Many of them close together matter much more, and there is a ceiling. */
+double crowded(double press, double half) { const double p = press / half; return p * p / (1 + p * p); }
+/** On the capitalist side shopkeepers and big owners live from the shops. On the communist side officials notice little of a street. rich: how much of it */
+double minds(const State &s, const Household &h, double rich) {
+  if (s.plan()) return h.kind->owner() ? rich : 1;
+  return h.kind->owner() || (h.kind->is("shop") && h.job == Job::Own) ? SHOP : 1;
+}
 /** One closed shutter for each quarter of the shop */
 int shutters(double shut) { return floorInt(shut / SHOWS + 0.5); }
 } // namespace
@@ -37,19 +48,28 @@ int shutters(double shut) { return floorInt(shut / SHOWS + 0.5); }
 double patrols(const State &s) { return s.houses ? s.facts.rule("patrol") / 100 * s.facts.part : 0; }
 double patrolCost(const State &s) { return patrols(s) * BEAT * population(s); }
 double watched(const State &s, const Household &h, const Street &x) { return patrols(s) * (SEEN + CROWD * std::min(1.0, x.press / HALF) + (h.worn > BADLY ? STOPPED : 0)); }
-double unsafe(const State &s, const Household &h) { const Store *x = shopFor(s, h); return x ? noticed(x->theft) * FEAR * (h.kind->owner() ? 0.5 : 1) : 0; }
-double missed(const State &s, const Household &h) { return noticed(shuttered(s, h)) * CLOSED * (h.kind->owner() ? 0.25 : 1); }
+double unsafe(const State &s, const Household &h) { const Store *x = shopFor(s, h); return x ? noticed(x->theft) * FEAR * minds(s, h, 0.5) : 0; }
+double missed(const State &s, const Household &h) { return noticed(shuttered(s, h)) * CLOSED * minds(s, h, 0.25); }
+double ignored(const State &s, const Household &h, const Street &x) {
+  const Store *shop = s.plan() ? nullptr : shopFor(s, h);
+  return shop ? BLAME * (noticed(shop->theft) + crowded(x.lost, MIND)) / 2 * (1 - x.help) : 0;
+}
 double shuttered(const State &s, const Household &h) { const Store *x = shopFor(s, h); return x ? x->shut : 0; }
 std::map<int, Street> neighbours(const State &s) {
   std::map<int, Street> out;
   if (!s.stores) return out;
+  double waiting = 0; // everybody who has been out for long and is not in public works
+  for (const auto &h : s.houses->list) waiting += h.job == Job::Idle && h.weeks > PATIENT;
+  const double works = s.facts.townJobs > 0 ? s.facts.townJobs / (s.facts.townJobs + waiting) : 0, force = patrols(s);
   for (const auto &h : s.houses->list) {
     const int lot = shopOf(s, h);
     if (lot < 0) continue;
     Street &x = out[lot];
-    x.n++, x.worn += h.worn > BADLY, x.press += std::clamp((h.worn - DEEP) / SPAN, 0.0, 1.0);
+    const double steals = std::clamp((h.worn - DEEP) / SPAN, 0.0, 1.0);
+    x.n++, x.worn += h.worn > BADLY, x.press += steals;
+    if (h.job == Job::Idle) x.out += h.worn > BADLY, x.lost += steals; // whoever works again is no longer a reproach to the town
   }
-  for (auto &x : out) x.second.press /= x.second.n;
+  for (auto &x : out) x.second.press /= x.second.n, x.second.lost /= x.second.n, x.second.help = 1 - (1 - GIVES * works) * (1 - GUARDS * force) * (1 - CARES * centre(s, s.lot(x.first)->d));
   return out;
 }
 void streets(State &s) {
@@ -59,8 +79,7 @@ void streets(State &s) {
   for (auto &x : s.stores->list) {
     if (x.shelves.empty()) continue;
     const auto here = all.find(x.lot);
-    // A few worn families hardly matter. Many of them close together matter much more, and there is a ceiling.
-    const double p = here == all.end() ? 0 : here->second.press / HALF, goal = p * p / (1 + p * p) * (1 - DETER * force) * (1 - INDOORS * centre(s, s.lot(x.lot)->d));
+    const double goal = crowded(here == all.end() ? 0 : here->second.press, HALF) * (1 - DETER * force) * (1 - INDOORS * centre(s, s.lot(x.lot)->d));
     x.theft = fine(x.theft + (goal - x.theft) * (goal > x.theft ? STEAL : CALM + CATCH * force));
     for (const char *g : {"food", "cloth"}) {
       const auto shelf = x.shelves.find(g);

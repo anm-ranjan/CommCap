@@ -4,7 +4,7 @@
 process.env.COMMCAP_CORE = process.argv[2] || 'native';
 const { ask } = await import('./player/core.mjs'), js = f => import(new URL('../../commcap-town/js/' + f, import.meta.url).href);
 const R = await js('rules.js'), { makeTown, roadMap } = await js('town.js'), { SEEDS } = await js('seeds.js');
-const first = +process.argv[3] || 0, many = +process.argv[4] || 1, faults = [], rows = [], check = (ok, text) => ok || faults.push(text), MINDED = ['unsafe', 'shutters', 'drink'];
+const first = +process.argv[3] || 0, many = +process.argv[4] || 1, faults = [], rows = [], check = (ok, text) => ok || faults.push(text), MINDED = ['unsafe', 'shutters', 'drink', 'ignored'];
 const START = 24, END = START + 72, QUIET = END + 192;
 for (const seed of SEEDS.slice(first, first + many)) {
   const { town, ...open } = R.newGame(makeTown(seed), seed, 'calm', 'market'), where = `seed ${seed}`, row = { seed, out: 0, worn: 0, theft: 0, shut: 0, asked: 0, without: 0 };

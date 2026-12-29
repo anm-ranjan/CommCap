@@ -350,7 +350,11 @@ Feelings feel(State &s, Town &town, const Who &g, bool words = true) {
     const auto near = [&] { const auto x = town.streets.find(shopOf(s, *g.h)); const Street none; const Street &y = x == town.streets.end() ? none : x->second; return facts({{"d", d}, {"worn", y.worn}, {"n", y.n}, {"shut", jsRound(shuttered(s, *g.h) * 100)}}); };
     L(Rest, "unsafe", unsafe(s, *g.h), near);
     if (f.rule("patrol") > 0) { const auto x = town.streets.find(shopOf(s, *g.h)); L(Faith, "watched", watched(s, *g.h, x == town.streets.end() ? Street{} : x->second), [&] { return facts({{"d", d}, {"stopped", g.h->worn > 25}}); }); }
-    if (!plan) L(Cost, "shutters", missed(s, *g.h), near);
+    if (!plan) {
+      L(Cost, "shutters", missed(s, *g.h), near);
+      const auto x = town.streets.find(shopOf(s, *g.h));
+      if (x != town.streets.end()) L(Faith, "ignored", ignored(s, *g.h, x->second), [&] { return facts({{"d", d}, {"worn", x->second.out}, {"n", x->second.n}, {"help", jsRound(x->second.help * 100)}}); });
+    }
   }
   if (g.h) reach(s, town, g, has[Cars], L);
   else if (cut) L(Reach, f.open ? "bridgeshut" : "ferry", (east ? 62 : 14) * (f.ferry2 ? 0.42 : 1), [&] { return facts({{"two", f.ferry2}}); });
