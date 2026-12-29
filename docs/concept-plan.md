@@ -967,6 +967,8 @@ Over 150 years the world moves from the first railways to the near future. New t
 
 Each stage is playable and must pass its test before the next one starts. All nine run on the web. Tommie approved this order on 27 December 2026.
 
+**Changed on 29 December 2026:** the second town (stage 6) comes sooner. Stage 5 ends with better schools. Culture and tourism, the press and most of the new goods follow after the second town. Notes: [second-town.md](second-town.md).
+
 1. **One town, one crisis.** One territory, 12 kinds of building that rise by themselves once funded, 12 characters, 5 resources, 4 trading partners and one tariff.
    - Test: a new player can say why a character is unhappy and fix it without help.
    - Test: 1,000 random towns grow with no overlaps, floating parts or impossible slopes.

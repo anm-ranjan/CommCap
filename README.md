@@ -57,8 +57,8 @@ Both systems have real strengths and real failures. The game does not tell you w
 | 2. Two economies | The same town under either system | Done |
 | 3. People and power | Families, opponents, schools, newcomers, growing wishes | Done |
 | 4. A living town | Homes, jobs and ways to work for every household, goods on the move | Done |
-| 5. A growing town | A town that spreads, more goods in four tiers, unemployment, culture and tourism, the press | Next |
-| 6. A country | Several towns joined by roads, rail and ports. Favours and scandals | Planned |
+| 5. A growing town | A town that spreads, coal and power, unemployment, homes for the old, better schools | In progress |
+| 6. A country | Two towns first, then several, joined by roads, rail and ports. After the second town: more goods, culture and tourism, the press. Favours and scandals | Next |
 | 7. A trading world | 15 territories, visas, flights, currencies, research, climate | Planned |
 | 8. The contest | Diplomacy, security deals, war | Planned |
 | 9. Dynasty | 150 years, passed down through a family | Planned |
