@@ -5,3 +5,6 @@ Progress_Report/
 # Built from core/src by core/build.sh
 core/build/
 HANDOVER.md
+
+# 3D work by Codex on Jarvis, a repository of its own
+/godot/

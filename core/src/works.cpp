@@ -1,5 +1,6 @@
 #include "works.hpp"
 #include "electric.hpp"
+#include "land.hpp"
 #include "who.hpp"
 #include "ledger.hpp"
 #include "profile.hpp"
@@ -29,6 +30,7 @@ constexpr Plan PLANS[] = {
     {"streets", "Paved streets", 12000, 0, 70, 1, 22, false, true, 0},
     {"camp", "Emergency homes", 4200, 18, 0, 0, 5, true, true, 0},
     {"centre", "Youth and family centre", 4000, 8, 4, 0, 10, true, true, 0},
+    {"land", "New land", 8000, 10, 40, 0, 16, true, true, 0},
     {"ward", "Fever ward in the hall", 2400, 4, 0, 0, 4, false, true, 0},
 };
 constexpr Bid BIDS[] = {{"cheap", 0.85, 1, 0.5, 0.9}, {"solid", 1.05, 1, 1, 1}, {"foreign", 0.95, 1.6, 0.95, 0.25}, {"state", 0.75, 1, 0.9, 1}, {"own", 0.88, 0.8, 1, 1}};
@@ -48,6 +50,7 @@ std::optional<std::string> once(const State &s, const std::string &plan, const s
   if (plan == "power") return when(f.power >= 4, "The power station cannot grow any larger.");
   if (plan == "streets") return when(f.paved, "The streets are paved.");
   if (plan == "centre") { const auto c = f.centre.find(d); return when(c != f.centre.end() && c->second > 0, "This district has its centre."); }
+  if (plan == "land") return landLeft(s, d) ? std::nullopt : std::optional<std::string>(landOpen(s, d) ? "This land is open already." : "There is no free land at the edge here.");
   if (plan == "camp") {
     const double left = f.camp.at(d);
     if (left > 0) return "Emergency homes already stand here, for " + whole(std::ceil(left / 4)) + " more months.";
@@ -75,6 +78,7 @@ std::string news(const State &s, const Project &p, const Plan &plan, const Lot *
   if (id == "power") return s.facts.power > 1 ? "The power station has grown. More homes get electric light." : "The first electric lights are on. People stand in the street and look up.";
   if (id == "streets") return "The streets are paved. The first cars honk at the carts.";
   if (id == "centre") return "The youth and family centre in " + districtName(p.d) + " is open, in rented rooms. It takes about half a year until people trust it.";
+  if (id == "land") return "New land is open at the edge of " + districtName(p.d) + ". " + (s.plan() ? "The building firm puts up houses there as long as homes are short." : "Owners build there as long as homes are short. The further out, the lower the rent and the longer the way.");
   if (id == "camp") return "Emergency homes stand in " + districtName(p.d) + ". They hold 40 families and last two years.";
   if (up && id == "park") return "The park in " + districtName(l->d) + " is larger now.";
   if (up) return "The " + lower(plan.name) + " in " + districtName(l->d) + (id == "flats" ? " have" : " has") + " a new floor.";
@@ -163,6 +167,7 @@ void finished(State &s, const Plan &plan, const std::string &d, int lot) {
   else if (id == "ward") f.ward = 48;
   else if (id == "camp") f.camp[d] = CAMP_WEEKS;
   else if (id == "centre") f.centre[d] = 1;
+  else if (id == "land") openLand(s, d);
   else if (id == "power") {
     f.power++;
     make(s, "coal", FIRST_COAL); // the first coal is part of the price

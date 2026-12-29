@@ -83,8 +83,15 @@ export function makeView(host, town, on) {
   // Roads and the bridge
   const link = town.link, m2 = town.roads[1];
   function ribbon(k, r, i0, i1, lift, w = ROAD, color = C.road) { for (let i = i0; i < i1; i++) { const f = j => { const a = r.pts[Math.max(0, j - 1)], b = r.pts[Math.min(r.pts.length - 1, j + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l * w, nz = (b[0] - a[0]) / l * w, [x, z] = r.pts[j], y = r.y[j] + lift; return [[x - nx, y, z - nz], [x + nx, y, z + nz]]; }, [a, b] = f(i), [c, d] = f(i + 1), dn = p => [p[0], p[1] - .4, p[2]]; k.quad(b, d, c, a, color); k.quad(dn(a), a, c, dn(c), C.kerb); k.quad(dn(c), c, a, dn(a), C.kerb); k.quad(dn(d), d, b, dn(b), C.kerb); k.quad(dn(b), b, d, dn(d), C.kerb); } }
-  { const k = new Kit(); for (const r of town.roads) if (r === m2) { ribbon(k, r, 0, link.from, .04); ribbon(k, r, link.to, r.pts.length - 1, .04); } else ribbon(k, r, 0, r.pts.length - 1, r.kind === 'main' ? .04 : .02); const p = town.pier; k.box(p.x, p.y - .2, (p.z0 + p.z1) / 2, p.w, .22, p.z1 - p.z0, C.wood); for (let z = p.z0 + 1.6; z < p.z1; z += 1.8) for (const s of [-1, 1]) k.box(p.x + s * (p.w / 2 - .15), -2.4, z, .2, 3.6, .2, C.dark); k.box(p.x + .7, p.y, p.z1 - 1.2, .18, 2.4, .18, C.dark).box(p.x + .1, p.y + 2.3, p.z1 - 1.2, 1.7, .14, .14, C.dark); scene.add(k.mesh(mat)); }
-  let bridge = null, bridgeAt = -1;
+  { const k = new Kit(); for (const r of town.roads) if (r.land) continue; else if (r === m2) { ribbon(k, r, 0, link.from, .04); ribbon(k, r, link.to, r.pts.length - 1, .04); } else ribbon(k, r, 0, r.pts.length - 1, r.kind === 'main' ? .04 : .02); const p = town.pier; k.box(p.x, p.y - .2, (p.z0 + p.z1) / 2, p.w, .22, p.z1 - p.z0, C.wood); for (let z = p.z0 + 1.6; z < p.z1; z += 1.8) for (const s of [-1, 1]) k.box(p.x + s * (p.w / 2 - .15), -2.4, z, .2, 3.6, .2, C.dark); k.box(p.x + .7, p.y, p.z1 - 1.2, .18, 2.4, .18, C.dark).box(p.x + .1, p.y + 2.3, p.z1 - 1.2, 1.7, .14, .14, C.dark); scene.add(k.mesh(mat)); }
+  let bridge = null, bridgeAt = -1, streets = null, streetsAt = '';
+  /** The streets of new land grow from the town outwards while the crew works. Then the trees in their way are gone, too. */
+  function drawLand(S) {
+    const part = {}; for (const d in town.land || {}) { const p = S.projects.find(p => p.plan === 'land' && p.d === d); part[d] = S.lots.some(l => l.land && l.d === d && l.kind !== 'taken') ? 1 : p ? Math.floor(p.done * 5) / 20 : 0; }
+    const key = JSON.stringify(part); if (key === streetsAt) return; streetsAt = key; if (streets) { scene.remove(streets); streets.geometry.dispose(); streets = null; }
+    const k = new Kit(); for (const d in part) if (part[d] > 0) { const list = town.roads.filter(r => r.land === d), all = list.reduce((n, r) => n + r.pts.length - 1, 0); let left = Math.ceil(all * part[d]); for (const r of list) { const n = Math.min(left, r.pts.length - 1); if (n > 0) ribbon(k, r, 0, n, .02); left -= n; } }
+    if (k.p.length) scene.add(streets = k.mesh(mat)); plant(d => part[d] > 0); gl.shadowMap.needsUpdate = true;
+  }
   function drawBridge(part, shut) { // 0..1; the pillars come first, then the deck grows from one bank
     const key = Math.round(part * 12) + (shut ? 100 : 0); if (key === bridgeAt) return; bridgeAt = key; if (bridge) { scene.remove(bridge); bridge.geometry.dispose(); bridge = null; } if (part <= 0) return;
     const k = new Kit(), { from, to } = link, piers = []; for (let i = link.b0 + 5; i <= link.b1 - 4; i += 7) piers.push(i); const np = Math.ceil(Math.min(1, part * 2) * piers.length);
@@ -126,7 +133,7 @@ export function makeView(host, town, on) {
   function refresh(S) {
     const look = S.lots.filter(l => l.on && l.kind === 'shop').map(l => { const x = S.stores?.list.find(x => x.lot === l.id); return { b: town.lots[l.id], shut: shutters(x?.shut), bad: neglect(x?.theft) }; }), clubs = Object.keys(S.centre || {}).map(d => rooms(S, town, d)).filter(x => x != null);
     const on = S.lots.filter(l => l.on || l.rise), sites = S.projects.map(p => ({ lot: siteOf(S, p), done: p.done })).filter(p => p.lot != null), s = on.map(l => l.id + 'u' + (l.up || 0) + (l.rise ? 'r' + (l.rise >> 1) : '')).join() + '|' + sites.map(p => p.lot + ':' + Math.floor(p.done * 3)).join() + '|' + look.map(x => x.b.id + ':' + x.shut + ':' + x.bad).join() + '|' + clubs.join();
-    const bp = S.projects.find(p => p.plan === 'bridge'); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); life.sync(S); dress(); stack(S); rails(S.tram); meet(S);
+    const bp = S.projects.find(p => p.plan === 'bridge'); drawLand(S); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); life.sync(S); dress(); stack(S); rails(S.tram); meet(S);
     if (s === sig) return; sig = s; const k = new Kit(); live.clear(); part.clear();
     for (const l of on) { const b = town.lots[l.id], c0 = k.c.length; if (l.rise) drawSite(k, b, 1 - l.rise / (b.kind === 'works' ? 20 : 10)); else { drawLot(k, b, l.up || 0, S.firms.find(f => f.lot === l.id)?.k, look.find(x => x.b === b)?.shut); if (clubs.includes(l.id)) sign(k, b); live.set(l.id, b); const bad = ['cottage', 'flats', 'shop'].includes(l.kind) && streetOf(b, look)?.bad; if (bad) { const q = rgb('#6b655c'), m = bad * .11; for (let i = c0; i < k.c.length; i += 3) { k.c[i] += (q.r - k.c[i]) * m; k.c[i + 1] += (q.g - k.c[i + 1]) * m; k.c[i + 2] += (q.b - k.c[i + 2]) * m; } } } part.set(l.id, [c0, k.c.length]); } for (const p of sites) { const l = S.lots.find(l => l.id === p.lot); drawSite(k, town.lots[p.lot], p.done / 4, !!l.on, l.up || 0); }
     lamps(look);
@@ -137,7 +144,8 @@ export function makeView(host, town, on) {
   const D = new T.Object3D(), inst = (geo, m, n, shadow) => { const q = new T.InstancedMesh(geo, m, Math.max(1, n)); q.castShadow = !!shadow; q.frustumCulled = false; scene.add(q); return q; }, one = f => { const k = new Kit(); f(k); return k.mesh(mat).geometry; };
   const leaf = [new T.MeshLambertMaterial({ vertexColors: true }), new T.MeshLambertMaterial({ vertexColors: true })], tr = [[], []]; for (const t of town.trees) tr[t[4] < .45 ? 0 : 1].push(t);
   const forest = [inst(one(k => { k.cyl(0, 0, 0, .1, .07, .5, C.wood, 5, false); k.cyl(0, .4, 0, .62, .3, .8, '#4c7a4a', 6).cyl(0, 1, 0, .45, .02, .95, '#55864f', 6); }), leaf[0], tr[0].length, 1), inst(one(k => k.tree(0, 0, 0, 1.7, '#7fa850')), leaf[1], tr[1].length, 1)];
-  forest.forEach((f, i) => { f.count = tr[i].length; tr[i].forEach(([x, y, z, s, r], j) => { D.position.set(x, y - .08, z); D.scale.setScalar(s); D.rotation.set(0, r * 40, 0); D.updateMatrix(); f.setMatrixAt(j, D.matrix); }); });
+  function plant(felled) { forest.forEach((f, i) => { f.count = tr[i].length; tr[i].forEach(([x, y, z, s, r, d], j) => { D.position.set(x, y - .08, z); D.scale.setScalar(d && felled(d) ? 0 : s); D.rotation.set(0, r * 40, 0); D.updateMatrix(); f.setMatrixAt(j, D.matrix); }); f.instanceMatrix.needsUpdate = true; }); }
+  plant(() => false);
   const SEASON = ['#e8ffd8', '#ffffff', '#ffb163', '#cfc9bd'];
 
   // Things that move: people, carts, the ferry, ships, smoke

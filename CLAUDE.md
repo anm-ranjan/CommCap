@@ -79,10 +79,11 @@ When a test needs somebody to play the game, let Claude play it on Jarvis, and t
 Character design in Unreal Engine and Blender will happen on Jarvis, a separate Ubuntu machine. Always keep a copy of this codebase there, in `/archive/CommCap`. After each finished set of changes, run this from the root of this repository:
 
 ```bash
-rsync -av --exclude .git --exclude commcap.zip --exclude .DS_Store ./ Jarvis.local:/archive/CommCap/
+rsync -av --exclude .git --exclude core/build --exclude /godot --exclude commcap.zip --exclude .DS_Store ./ Jarvis.local:/archive/CommCap/
 ```
 
 - If Jarvis cannot be reached, carry on and tell the user that the copy is out of date.
+- `/archive/CommCap/godot` exists only on Jarvis. Codex makes the 3D parts there, in a git repository of its own. Claude Code writes only in its `contract/` folder and its handover files.
 - Do not add `--delete`. Files made on Jarvis, such as models, may exist only there.
 - This folder is the master for code. Before syncing, add `-n` to preview, and do not overwrite code that was edited on Jarvis without asking.
 

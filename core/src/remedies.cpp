@@ -1,5 +1,6 @@
 #include "remedies.hpp"
 #include "allot.hpp"
+#include "land.hpp"
 #include "kin.hpp"
 #include "electric.hpp"
 #include "bank.hpp"
@@ -123,6 +124,14 @@ private:
   std::string here(const std::string &what) const { return what + " in " + districtName(d); }
   std::string build() const { return s.plan() ? "Order " : "Fund "; }
   void raisePension(double by) { add("pension", "Raise the pensions", {"budget", "pension"}, rule("pension", std::min(150.0, f.rule("pension") + by))); }
+  /** New land in the own district, or else wherever there is some: homes help the whole town */
+  void land() {
+    for (const std::string &x : {d, std::string("old"), std::string("quarry"), std::string("harbour")}) {
+      if (block(s, *findPlan("land"), x)) continue;
+      add("land", "Open new land in " + districtName(x) + ", so that the town can build there", {"build", "land", x}, {}, s.plan() ? "Works over years, house by house" : "Works over years, house by house. Rents fall with the distance");
+      return;
+    }
+  }
   void lessTax() {
     if (p.is("pension") && f.rule("pension") < 150) raisePension(30);
     if (f.rule("tax") > 10) add("tax", "Lower the income tax, so more is left", {"budget", "tax"}, rule("tax", std::max(10.0, f.rule("tax") - 4)));
@@ -207,6 +216,7 @@ void Search::market(const std::string &why) {
   capital(why);
   if (why == "crowded" || why == "rent") {
     add("flats", here("Fund flats"), {"build", "flats", d}, preview("flats", d), true);
+    land();
     if (why == "rent") lessTax();
   } else if (why == "pension") raisePension(30);
   else if (why == "idle") idle();
@@ -278,6 +288,7 @@ void Search::planned(const std::string &why) {
   } else if (why == "list") {
     if (s.houses && allotment(s) != ByWait) set("bywait", "Give homes to whoever has waited longest, so everybody knows their turn", "allot", ByWait);
     add("flats", here("Order flats"), {"build", "flats", d}, preview("flats", d));
+    land();
     add("crews", "Move more people to the building firm", {"budget", "build"}, {}, true);
   } else if (why == "queuefood") {
     add("grain", "Order more grain from abroad", {"budget", "grain"}, food(0.5), true);
@@ -466,7 +477,7 @@ void Search::shared(int need, const Reason &x) {
   else if (why == "nohome" || why == "evicted") {
     add("camp", here("Put up emergency homes"), {"build", "camp", d}, preview("camp", d), "Ready in weeks, and gone in two years");
     if (p.is("pension")) moreRooms(true);
-    if (why == "nohome") add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
+    if (why == "nohome") add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true), land();
     else { // so that the rent can be paid once a landlord takes them again
       if (p.is("pension") && f.rule("pension") < 150) add("pension", "Raise the pensions", {"budget", "pension"}, rule("pension", std::min(150.0, f.rule("pension") + 30)), true);
       if (!p.is("pension") && f.rule("dole") < 80) add("dole", "Raise jobless pay", {"budget", "dole"}, rule("dole", 80), true);

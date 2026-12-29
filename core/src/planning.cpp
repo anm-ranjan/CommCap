@@ -1,6 +1,7 @@
 #include "planning.hpp"
 #include "kin.hpp"
 #include "allot.hpp"
+#include "land.hpp"
 #include "electric.hpp"
 #include "deals.hpp"
 #include "firms.hpp"
@@ -554,6 +555,7 @@ void stepPlan(State &s) {
   comforts(s, n);
   ships += wantsWeek(s);
   ships += factories(s, h);
+  settle(s);
   finishCottages(s);
   pay(s, "abroad", "state", f.quarantine != 0 ? 500 : clamp(crew(h, "port") / 44, 0.3, 1.15) * 1400 + ships * 6 + static_cast<double>(e.deals.size()) * 220, "Harbour");
   household(s, n, h, part);

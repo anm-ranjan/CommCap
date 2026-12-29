@@ -15,6 +15,9 @@ export const NEED = {
   old: { hall: 2, school: 1, clinic: 1, vocational: 1, flats: 2, park: 1, shop: 3 },
   quarry: { kiln: 1, farm: 3, flats: 3, clinic: 1, school: 1, park: 1, shop: 1, works: 1 },
 };
+// New land at the edge of a district: what it has room for beside its cottages, the largest first. Only the flats must fit.
+const LAND = ['works', 'flats', 'flats', 'clinic', 'park', 'shop'], LEAST = 8, ACRE = 26; // cottages at least and at most
+const ANGLES = [0, 0.3, -0.3, 0.6, -0.6].flatMap(a => [[a, Math.sqrt(1 - a * a)], [a, -Math.sqrt(1 - a * a)]]), AHEAD = [[1, 0], [0.95, 0.312], [0.95, -0.312], [0.8, 0.6], [0.8, -0.6]]; // a new street leaves an old one across it, or runs on from its end
 const COTTAGES = { harbour: 20, old: 26, quarry: 24 };
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = t => t * t * (3 - 2 * t), dist = (ax, az, bx, bz) => Math.sqrt((ax - bx) ** 2 + (az - bz) ** 2);
@@ -219,8 +222,90 @@ function attempt(seed) {
   }
   station.id = lots.length; lots.push(station);
   for (let i = trees.length - 1; i >= 0; i--) if (boxToPoint(station, trees[i][0], trees[i][2]) < 0.35 + trees[i][3] * 0.95) trees.splice(i, 1);
+  const fresh = {}; // the districts with new land
+  for (const d of ['harbour', 'old', 'quarry']) if (openLand(d, false) || openLand(d, true)) fresh[d] = true;
+
+  /** New land: a street into empty ground at the edge, side streets, and plots. It uses no chance, and it comes last, so everything above stays as it was.
+   * Nothing is there until the player opens it. cross: the street may run over a few spare plots, which then stay empty from the start. */
+  function openLand(d, cross) {
+    const [mx, mz] = heart.old, tries = [];
+    for (const r of roads) {
+      if (r === quay || r.land) continue;
+      for (let i = 2; i < r.pts.length; i++) {
+        const at = r === m1 ? (i < third ? 'harbour' : 'old') : r === m2 ? (i < b0 ? 'old' : 'quarry') : r.district;
+        if (at !== d || r.bridge[i] || (r === m2 && i > link.from - 8 && i < link.to + 8)) continue;
+        const p = r.pts[i], u = along(r, i);
+        for (const [a, b] of i > r.pts.length - 3 ? [...ANGLES, ...AHEAD] : ANGLES) {
+          const v = [u[0] * a - u[1] * b, u[1] * a + u[0] * b], L = reach(p, v, r, 46, cross);
+          if (L >= 12) tries.push([L + dist(mx, mz, p[0] + v[0] * L, p[1] + v[1] * L) * 0.3, p, v, L, r, i]);
+        }
+      }
+    }
+    tries.sort((a, b) => b[0] - a[0]);
+    const seen = [];
+    for (const [, p, v, L, r, i] of tries) {
+      const e = [p[0] + v[0] * L, p[1] + v[1] * L]; if (seen.some(s => dist(...s, ...e) < 6)) continue; // nearly the same street again
+      seen.push(e); if (seen.length > 20) return false;
+      if (settle(d, p, v, L, r, i)) return true;
+    }
+    return false;
+  }
+  function along(r, i) { const q = r.pts[Math.min(i + 3, r.pts.length - 1)], w = r.pts[Math.max(0, i - 3)], l = dist(...q, ...w); return [(q[0] - w[0]) / l, (q[1] - w[1]) / l]; }
+  /** How far a straight street can run from here over dry, empty ground, clear of all other streets */
+  function reach([x0, z0], [vx, vz], parent, most, cross) {
+    const past = roads.map(r => [r === parent, r.pts.filter(q => dist(x0, z0, ...q) < most + 7)]), by = lots.filter(b => dist(x0, z0, b.x, b.z) < most + 9 && !(cross && spare.includes(b) && !b.taken));
+    let L = 0;
+    for (let s = 0.5; s <= most; s += 0.5) {
+      const x = x0 + vx * s, z = z0 + vz * s;
+      if (x < 5 || z < 5 || x > SIZE - 5 || z > SIZE - 5 || (s > 2.5 && heightAt(h, x, z) < 0.8) || by.some(b => boxToPoint(b, x, z) < ROAD + 0.4)) break;
+      if (past.some(([own, pts]) => (!own || s >= 7.9) && pts.some(q => (q[0] - x) * (q[0] - x) + (q[1] - z) * (q[1] - z) < 40.96))) break;
+      L = s;
+    }
+    return Math.floor(L / 2) * 2;
+  }
+  function settle(d, p, v, L, parent, i, not = []) {
+    const before = { roads: roads.length, lots: lots.length, all: all.length }, ground = h.slice(), mine = [];
+    const undo = () => { roads.length = before.roads; lots.length = before.lots; all.length = before.all; h.set(ground); return false; };
+    const street = ([x, z], [vx, vz], len, r, j) => { const s = add(even([[x, z], [x + vx * len, z + vz * len]]), 'street', d, LIMIT.street, r.y[j], r.id); if (!s) return null; if (s.bridge.some(Boolean)) { roads.pop(); return null; } s.land = d; mine.push(s); return s; };
+    let spine = null; for (let l = L; l >= 12 && !spine; l -= 4) spine = street(p, v, l, parent, i); if (!spine) return undo();
+    for (let j = 14; j < spine.pts.length; j += 14) for (const side of [1, -1]) {
+      if (not.includes(j * side)) continue;
+      const n = [-v[1] * side, v[0] * side]; let s = null;
+      for (let l = reach(spine.pts[j], n, spine, 24); l >= 8 && !s; l -= 2) s = street(spine.pts[j], n, l, spine, j);
+      if (s) s.from = j * side;
+    }
+    const gives = lots.filter(b => mine.some(r => r.pts.some(q => boxToPoint(b, ...q) < ROAD + 0.4)));
+    if (gives.length > 3) return undo();
+    grade(mine, gives);
+    const steep = mine.filter(r => r.pts.some(([x, z], j) => { const [ux, uz] = along(r, j); return [-1, -0.5, 0, 0.5, 1].some(k => { const y = heightAt(h, x - uz * ROAD * k, z + ux * ROAD * k); return y > r.y[j] + 0.025 || y < r.y[j] - 0.7; }); }));
+    if (steep.length) { undo(); return steep.includes(spine) ? (L > 16 ? settle(d, p, v, L - 6, parent, i, not) : false) : settle(d, p, v, L, parent, i, [...not, ...steep.map(r => r.from)]); }
+    for (const r of mine) for (const p of r.pts) all.push(p[0], p[1]);
+    const way = (r, j) => j + (r === spine ? 0 : Math.abs(r.from)), spots = mine.flatMap(r => r.pts.flatMap((_, j) => (j < 3 || j > r.pts.length - 2 ? [] : [[r, j, 1], [r, j, -1]]))).sort((p, q) => way(p[0], p[1]) - way(q[0], q[1]) || p[0].id - q[0].id || p[1] - q[1] || p[2] - q[2]), put = b => { b.land = d; b.id = lots.length; lots.push(b); };
+    let flats = 0, n = 0;
+    for (const k of LAND) for (const s of k === 'works' ? spots.slice().reverse() : spots) { const b = place(...s, k); if (b) { put(b); if (k === 'flats') flats++; break; } }
+    for (const s of spots) { const b = place(...s, 'cottage'); if (b) { put(b); if (++n >= ACRE) break; } }
+    if (!flats || n < LEAST) return undo();
+    const bare = mine.filter(r => r !== spine && lots.slice(before.lots).filter(b => b.road === r.id).length < 3).map(r => r.from); // a side street for one or two houses is not worth its stones
+    if (bare.length) { undo(); return settle(d, p, v, L, parent, i, [...not, ...bare]); }
+    const last = Math.max(...lots.slice(before.lots).filter(b => b.road === spine.id).map(b => b.at), ...mine.slice(1).map(r => Math.abs(r.from)));
+    if (spine.pts.length - 1 - last > 12 && last > 24) { undo(); return settle(d, p, v, Math.ceil(last / 4) * 2 + 4, parent, i, not); } // nor is a road into empty fields
+    for (const b of gives) b.taken = true, b.gives = d;
+    for (const t of trees) { // trees stand on the new ground, and those in the way go when the land is opened
+      t[1] = heightAt(h, t[0], t[2]);
+      if (!t[5] && (mine.some(r => r.pts.some(p => dist(...p, t[0], t[2]) < 2.2 + t[3])) || lots.slice(before.lots).some(b => boxToPoint(b, t[0], t[2]) < 0.35 + t[3] * 0.95))) t[5] = d;
+    }
+    return true;
+  }
+  /** Cuts and fills under the new streets, but leaves the ground under everything that is there already */
+  function grade(list, gives) {
+    for (let zi = 0; zi < N; zi++) for (let xi = 0; xi < N; xi++) {
+      let best = 5, y = 0; for (const r of list) r.pts.forEach((p, j) => { const q = Math.abs(p[0] - xi) < 5 && Math.abs(p[1] - zi) < 5 ? dist(...p, xi, zi) : 9; if (q < best) best = q, y = r.y[j]; });
+      const k = zi * N + xi; if (best >= 5 || near[k] < flat + 0.8 || lots.some(b => !gives.includes(b) && boxToPoint(b, xi, zi) < 1.5)) continue;
+      h[k] += (y - 0.16 - h[k]) * (1 - ramp(best, flat, 5));
+    }
+  }
   const rz = v => river(v);
-  return { seed, h, roads, link, lots, pier, trees, river: Array.from({ length: N }, (_, z) => rz(z)), heart };
+  return { seed, h, roads, link, lots, pier, trees, river: Array.from({ length: N }, (_, z) => rz(z)), heart, land: fresh };
 }
 /** A town for this start number. Redraws until every check passes, and says how often it had to. */
 export function makeTown(seed, log) {

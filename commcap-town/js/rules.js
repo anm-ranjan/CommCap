@@ -199,6 +199,7 @@ export const PLANS = {
   streets: { name: 'Paved streets', cost: 12000, timber: 0, bricks: 70, machines: 1, weeks: 22, staff: 0 },
   camp: { name: 'Emergency homes', cost: 4200, timber: 18, bricks: 0, machines: 0, weeks: 5, staff: 0, where: true },
   centre: { name: 'Youth and family centre', cost: 4000, timber: 8, bricks: 4, machines: 0, weeks: 10, staff: 90, where: true },
+  land: { name: 'New land', cost: 8000, timber: 10, bricks: 40, machines: 0, weeks: 16, staff: 0, where: true }, // only with households: core/src/land.cpp
   ward: { name: 'Fever ward in the hall', cost: 2400, timber: 4, bricks: 0, machines: 0, weeks: 4, staff: 0 },
 };
 // When a district has no free land left, these grow upwards. The number is how many floors can be added.
@@ -424,6 +425,8 @@ export function fate(S) {
     slice = (TERM - 64 - 24) / list.length;
   S.plan = list.map((id, i) => ({ id, w: Math.floor(from + slice * (i + 0.15 + next(S) * 0.7)) }));
 }
+/** A plot of the town as the rules know it. New land stays closed until the player opens it, and `as` says what it is for. */
+export const plotOf = b => ({ id: b.id, kind: b.taken || b.land ? 'taken' : b.kind, d: b.district, on: 0, low: b.y < 2.3, ...(b.land && { land: true, as: b.kind }) });
 /** Warnings the player can see now, with the weeks that are left */
 export const signs = S =>
   S.plan
@@ -525,7 +528,7 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
   };
   for (const g of S.groups) S.money[g.id] = g.n * 40;
   // Buildings stand on lots that the town generator reserved
-  S.lots = town.lots.map(b => ({ id: b.id, kind: b.taken ? 'taken' : b.kind, d: b.district, on: 0, low: b.y < 2.3 }));
+  S.lots = town.lots.map(plotOf);
   for (const [k, d] of PUBLIC_START) S.lots.find(l => l.kind === k && l.d === d && !l.on).on = 1;
   for (const d of Object.keys(COTTAGES))
     S.lots
@@ -1675,6 +1678,10 @@ const ONCE = {
   power: S => S.power >= 4 && 'The power station cannot grow any larger.',
   streets: S => S.paved && 'The streets are paved.',
   centre: (S, d) => S.centre?.[d] > 0 && 'This district has its centre.',
+  land: (S, d) => {
+    const mine = S.households ? S.lots.filter(l => l.land && l.d === d) : [];
+    return mine.some(l => l.as) ? false : mine.some(l => l.kind !== 'taken') ? 'This land is open already.' : 'There is no free land at the edge here.';
+  },
   camp: (S, d) => S.camp[d] > 0 && `Emergency homes already stand here, for ${Math.ceil(S.camp[d] / 4)} more months.`,
   ward: S =>
     S.ward
@@ -1791,6 +1798,7 @@ function finish(S, p) {
       power: S.power > 1 ? 'The power station has grown. More homes get electric light.' : 'The first electric lights are on. People stand in the street and look up.',
       streets: 'The streets are paved. The first cars honk at the carts.',
       centre: `The youth and family centre in ${DISTRICTS[p.d]} is open, in rented rooms. It takes about half a year until people trust it.`,
+      land: `New land is open at the edge of ${DISTRICTS[p.d]}.`,
       camp: `Emergency homes stand in ${DISTRICTS[p.d]}. They hold ${CAMP.homes} families and last two years.`,
     }[p.plan] ||
       (up
@@ -1850,7 +1858,7 @@ export function plot(S, k) {
     const l = S.lots.find(l => l.kind === 'works' && l.d === d && !S.firms.some(f => f.lot === l.id));
     if (l) return l.id;
   }
-  return null;
+  return S.lots.find(l => l.kind === 'works' && l.land && !S.firms.some(f => f.lot === l.id))?.id ?? null; // new land takes any industry
 }
 export function courts(S, k, pull) {
   const F = FIRMS[k],
@@ -1859,7 +1867,7 @@ export function courts(S, k, pull) {
   if (plot(S, k) == null)
     return {
       ok: false,
-      why: own ? 'We are as large here as we want to be for now.' : 'You have no site left for us. Both are taken.',
+      why: own ? 'We are as large here as we want to be for now.' : 'You have no site left for us. All are taken.',
     };
   if (pull === 'grant' && S.money.state < 8000) return { ok: false, why: 'You offer money that you do not have.' };
   if (S.burnt[k] > S.week) return { ok: false, why: 'We left once. Give us time before you ask again.' };

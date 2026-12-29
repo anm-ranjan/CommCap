@@ -49,11 +49,27 @@ function station(S, T) {
   }
   x.goods.coal = (x.goods.coal || 0) + S.goods.coal - lies;
 }
+/** Games from before new land could be opened get its plots, closed. Where houses already stand in the way of its street, there is none. */
+function edge(S, T) {
+  const list = T.lots.filter(b => b.land);
+  if (!list.length || S.lots.length > list[0].id) return;
+  for (const b of T.lots.slice(S.lots.length, list[0].id)) S.lots.push({ id: b.id, kind: 'taken', d: b.district, on: 0, low: b.y < 2.3 }); // no room for the power station
+  const gives = T.lots.filter(b => b.gives),
+    shut = gives.filter(b => S.lots[b.id].on || S.lots[b.id].rise).map(b => b.gives);
+  for (const b of gives) if (!shut.includes(b.gives)) S.lots[b.id].kind = 'taken';
+  for (const b of list) {
+    const l = Rules.plotOf(b);
+    if (shut.includes(b.land)) delete l.as;
+    S.lots.push(l);
+  }
+  delete S.map; // the streets now lead there, too
+}
 /** Any saved or new game gets what it lacks, also the streets, the households and the stocks in their places */
 export function migrate(S, T) {
   Rules.migrate(S);
   delete S.town;
   station(S, T);
+  edge(S, T);
   S.map ??= roadMap(T);
   if (!S.households) become(S, ask(S, [{ fn: 'split' }]).state);
   return S;
@@ -67,6 +83,9 @@ export function act(S, a) {
   become(S, r.state);
   return null;
 }
+
+/** New land in a district: { left, open, why }. why: the reason why nobody starts a house there now */
+export const land = (S, d) => once(S, { fn: 'land', d });
 
 // ---------- Questions. x is one of the twelve groups or a single household. ----------
 export const needs = (S, x) => (single(x) ? once(S, { fn: 'needs', house: x.id }) : town(S).needs[at(S, x)]);

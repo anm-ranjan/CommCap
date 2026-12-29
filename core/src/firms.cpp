@@ -292,6 +292,8 @@ std::optional<int> plot(const State &s, const std::string &id) {
   for (const std::string d : findIndustry(id)->at)
     for (const auto &l : s.lots)
       if (l.kind == "works" && l.d == d && std::none_of(s.firms.begin(), s.firms.end(), [&](const Firm &f) { return f.lot == l.id; })) return l.id;
+  for (const auto &l : s.lots) // new land takes any industry
+    if (l.kind == "works" && l.land && std::none_of(s.firms.begin(), s.firms.end(), [&](const Firm &f) { return f.lot == l.id; })) return l.id;
   return {};
 }
 Verdict courts(const State &s, const std::string &id, const std::string &pull) {
@@ -299,7 +301,7 @@ Verdict courts(const State &s, const std::string &id, const std::string &pull) {
   if (!x || (pull != "none" && pull != "grant" && pull != "free")) return {false, {}, "Unknown offer."};
   const Firm *own = nullptr;
   for (const auto &f : s.firms) if (f.k == id) { own = &f; break; }
-  if (!plot(s, id)) return {false, {}, own ? "We are as large here as we want to be for now." : "You have no site left for us. Both are taken."};
+  if (!plot(s, id)) return {false, {}, own ? "We are as large here as we want to be for now." : "You have no site left for us. All are taken."};
   if (pull == "grant" && s.eco.money.at("state") < 8000) return {false, {}, "You offer money that you do not have."};
   if (const auto b = s.eco.burnt.find(id); b != s.eco.burnt.end() && b->second > s.week) return {false, {}, "We left once. Give us time before you ask again."};
   const Place p = place(s, *x);

@@ -8,6 +8,7 @@
 #include "deals.hpp"
 #include "firms.hpp"
 #include "hardship.hpp"
+#include "land.hpp"
 #include "kin.hpp"
 #include "learning.hpp"
 #include "ledger.hpp"
@@ -194,6 +195,7 @@ void rents(State &s) {
 /** Where homes are short, rents climb, and owners build cottages if there is timber */
 void housing(State &s) {
   Economy &e = s.eco;
+  settle(s);
   placesWorth(s);
   if (s.houses) rents(s);
   for (const std::string d : {"harbour", "old", "quarry"}) {
@@ -205,7 +207,7 @@ void housing(State &s) {
     double &rent = s.facts.rent.at(d);
     rent += (8 * (1 + std::min(1.1, lacking * 3)) * (1 + std::max(0.0, e.bank->land - 1) * 0.26) - rent) * 0.03;
     if (!s.houses) for (const auto &g : s.groups) if (d == profile(g.id).home && g.id != "yara") pays(s, g.id, "owners", g.n * rent);
-    const auto mine = [&](const Lot &l) { return l.kind == "cottage" && l.d == d; };
+    const auto mine = [&](const Lot &l) { return l.kind == "cottage" && l.d == d && !l.land; }; // new land has its own builders
     const auto lot = std::find_if(s.lots.begin(), s.lots.end(), [&](const Lot &l) { return mine(l) && !l.on; });
     if (!(lacking > 0.02) || lot == s.lots.end() || std::any_of(s.lots.begin(), s.lots.end(), [&](const Lot &l) { return mine(l) && l.rise.value_or(0); })) continue;
     if (!(e.money.at("owners") > 4500) || e.goods.at("timber") < 26 || e.goods.at("bricks") < 30 || s.week % 6) continue;

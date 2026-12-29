@@ -29,7 +29,7 @@ export function inspect(t) {
     }
     for (const s of t.roads) if (s.id < r.id) s.pts.forEach((o, j) => { if (Math.hypot(o[0] - p[0], o[1] - p[1]) < 2 * ROAD) { const known = (r.parent === s.id && r.s[i] < 3.5) || (r.parent === s.parent && r.s[i] < 3.5 && s.s[j] < 3.5); if (!known) say('unknown crossing', `${r.kind} ${s.kind}`); else if (Math.abs(s.y[j] - r.y[i]) > 0.5) say('step at junction', (s.y[j] - r.y[i]).toFixed(2)); } });
   });
-  for (const [tx, , tz, size] of t.trees) for (let a = 0; a < 8; a++) { const x = tx + Math.cos(a * 0.785) * size * 0.75, z = tz + Math.sin(a * 0.785) * size * 0.75, o = cell.get(Math.floor(z / C) * W + Math.floor(x / C)); if (o != null) say('tree in building', ''); }
+  for (const [tx, , tz, size, , land] of t.trees) if (!land) for (let a = 0; a < 8; a++) { const x = tx + Math.cos(a * 0.785) * size * 0.75, z = tz + Math.sin(a * 0.785) * size * 0.75, o = cell.get(Math.floor(z / C) * W + Math.floor(x / C)); if (o != null) say('tree in building', ''); }
   return bad;
 }
 const inside = (c, x, z) => Math.abs((x - c.x) * c.ux + (z - c.z) * c.uz) < c.w / 2 - 0.03 && Math.abs(-(x - c.x) * c.uz + (z - c.z) * c.ux) < c.d / 2 - 0.03;

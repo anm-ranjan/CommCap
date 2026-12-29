@@ -1,6 +1,6 @@
 # The centre and the suburbs
 
-Proposed by Tommie on 29 December 2026. Steps 1 and 2 of the order below are built. Tommie decided the order the same day: after the homes for the old, together with new land, and before the water network.
+Proposed by Tommie on 29 December 2026. Steps 1 to 3 of the order below are built. Tommie decided the order the same day: after the homes for the old, together with new land, and before the water network.
 
 ## The idea
 
@@ -62,6 +62,33 @@ Code: `core/src/allot.cpp` and `assignHomes()` in `core/src/places.cpp`. Test: `
 - Longest wait came out level with closest to work: 1.2 points (error 2.9).
 - **The automatic player hardly ever changes this rule**, so its campaigns say nothing about switching during a game.
 - A hard-line opponent gives homes to officials, a reformer to whoever has waited longest.
+
+## Step 3 as built on 29 December: new land
+
+Code: `openLand()` in `commcap-town/js/town.js` reserves the plots, `core/src/land.cpp` holds the rules. Test: `core/tests/land.mjs`.
+
+- **Where:** each district can have one area at its edge, with a street, side streets of at least three buildings each, 8 to 26 plots for houses, two for flats, and mostly a shop, a clinic, a park and works. Of the 30 towns 10 have one area, 17 have two and 3 have three. Where plots fence a district in, the new street runs over up to three spare plots, which stay empty from the start.
+- **Opening it:** a public work for about 8,000 crowns, 10 timber and 40 bricks. Before that its plots are closed and its trees stand.
+- **The town builds by itself:** one house at a time in each area, a new one every six weeks at most, and a shop after four houses. On the capitalist side owners pay, on the communist side the treasury. They build while the town has less than 4% more homes than it needs.
+- **The screen says why nobody builds:** enough homes, no timber, no bricks, no money, or every plot taken.
+- **Flats, clinics, parks and schools** there are ordered as everywhere. Any industry may settle on the works plot.
+- **Old saves** get the plots, closed. If houses stand where the street has to go, that area is not offered.
+- **Without a player** (6 towns, 10 years, opened in year 3, timber bought in both cases): on the capitalist side 1.6 to 16.5 homeless households became 0 to 1.1. On the communist side building often waits for timber.
+
+76 campaigns of four terms, before the side streets were tidied up:
+
+| With new land against without | Capitalist, 30 towns | Communist, 8 towns |
+| --- | --- | --- |
+| Votes, all terms | +3.9 (3.5) | -3.0 (2.2) |
+| Votes, last term | +17.7 (8.4), 81.5 against 63.8 | **-16.5 (6.9), 50.8 against 67.3** |
+| Votes won | 108 of 120 against 107 | 29 of 32 against 30 |
+| People, last term | +36 (12) | +120 (14) |
+| Homeless households, terms 1 to 4 | 23.3, 2.1, 1.4, 1.4 against 41.3, 9.1, 3.4, 1.6 | 27.4, 0.4, 3.9, 7.6 against 28.7, 6.7, 0.9, 0.3 |
+| Evictions a game | 21.1 against 13.1, difference 8.0 (12.4) | none |
+
+Standard errors are in brackets.
+
+Open: why communist towns with new land lose votes in the last term.
 
 ## Order of work, suggested
 

@@ -298,7 +298,7 @@ function start(state) {
       const t = p.wait ? `Waiting for ${p.wait}` : `${R.PLANS[p.plan].name} ${Math.round(p.done * 25)}%`;
       if (['bridge', 'dredge', 'tram', 'ferry'].includes(p.plan)) return [t, ...view.bridgeSpot()];
       const b =
-        R.siteOf(S, p) != null
+        p.plan === 'land' ? town.lots.find(l => l.land === p.d) : R.siteOf(S, p) != null
           ? town.lots[R.siteOf(S, p)]
           : town.lots.find(l => l.kind === { looms: 'mill', clean: 'kiln', ward: 'hall', roads: 'harbour' }[p.plan]);
       return b ? [t, b.x, b.y + 5, b.z] : null; // streets have no building of their own yet
@@ -458,7 +458,7 @@ const PANEL = {
       }
       ${
         lot == null
-          ? `<p class="reply no">${R.block(S, ui.plan, ui.d)}</p>`
+          ? `<p class="reply no">${R.block(S, ui.plan, ui.d)}${ui.plan === 'land' && R.land(S, ui.d).why ? ` ${R.land(S, ui.d).why}` : ''}</p>`
           : `${
               tall
                 ? `<p class="hold">No free land is left here, so ${ui.plan === 'park' ? 'the park grows along the street' : 'the building that stands gets a new floor'}. That costs 15% more.</p>`
@@ -470,6 +470,8 @@ const PANEL = {
                   ? `Your looms are generation ${S.mill.level + 1}. Foreign mills are at about ${Math.min(7, Math.floor(S.week / 100) + 1)}. New ones let each weaver make far more, so cloth gets cheaper, and the mill may need fewer weavers. They would need ${num(E.wanted(S, S.mill.level + 1))} trained households, and the town has ${num(E.trained(S))}. With fewer, they run below what they could do.`
                   : ui.plan === 'dredge'
                     ? 'A deeper river carries high water past the town. It shows its worth only when the flood comes.'
+                    : ui.plan === 'land'
+                      ? `${planned() ? 'You pay for the streets. The building firm then puts up houses there from the treasury' : 'You pay for the streets. Owners then build houses and a shop there with their own money'}, one after the other, as long as the town is short of homes. There is room for ${num(S.lots.filter(l => l.as === 'cottage' && l.d === ui.d).length * 5 + S.lots.filter(l => l.as === 'flats' && l.d === ui.d).length * 30)} families, if you add flats. ${planned() ? 'The ways are longer than from the old streets.' : 'The further out a home lies, the lower its rent and the longer the way.'}`
                     : ui.plan === 'centre'
                       ? `A place for children and parents, in rented rooms. Fewer families sink into drinking, and those with children recover almost twice as fast. ${num(S.households.list.filter(h => h.worn > 25 && (h.home != null ? S.lots[h.home].d : h.camp) === ui.d).length)} families in ${R.DISTRICTS[ui.d]} are badly worn down now. The staff cost 90 a week, and it takes half a year to work fully.`
                     : ui.plan === 'tram'
@@ -1553,7 +1555,7 @@ const LENS = {
     open_()
       ? choices(Object.entries(R.DISTRICTS).map(([d, n]) => works('flats', d, `Flats, ${n}`)))
       : ''
-  }${growing()}`,
+  }${landHere()}${growing()}`,
   goods() {
     const list = goodsHere(S);
     if (!list.includes(ui.ware)) ui.ware = list[0];
@@ -1593,6 +1595,14 @@ const LENS = {
   },
   mood: () => PANEL.people(),
 };
+/** New land: where some can be opened, and what happens on the land that is open */
+function landHere() {
+  const all = Object.entries(R.DISTRICTS).map(([d, n]) => [d, n, R.land(S, d)]),
+    left = open_() ? all.filter(x => x[2].left) : [],
+    plots = d => S.lots.filter(l => l.land && l.d === d && l.kind === 'cottage'),
+    text = (d, x) => `${num(plots(d).filter(l => l.on).length)} of ${num(plots(d).length)} houses stand. ${x.why || 'The next one is being built or starts soon.'}`;
+  return `${left.length ? `<h3>New land at the edge</h3><p class="soft">You pay for the streets, and the town builds there by itself.</p>${choices(left.map(([d, n]) => works('land', d, `New land, ${n}`)))}` : ''}${all.filter(x => x[2].open).map(([d, n, x]) => `<h3>New land in ${n}</h3><p>${text(d, x)}</p>`).join('')}${all.some(x => /timber/.test(x[2].why)) ? choices([{ go: 'fixlack', v: 'timber', text: 'Find timber', small: 'A supplier, or the open market' }]) : ''}`;
+}
 /** A project as an answer, with the reason when it is impossible */
 function works(plan, d, text) {
   const no = R.block(S, plan, d);
@@ -2283,7 +2293,7 @@ const GO = {
     if (e) return toast(e, 'bad');
     const p = S.projects[S.projects.length - 1];
     ui.plan = null;
-    plan === 'bridge' ? view.lookBridge() : R.siteOf(S, p) != null && view.lookLot(R.siteOf(S, p));
+    plan === 'bridge' ? view.lookBridge() : plan === 'land' ? view.lookLot(S.lots.find(l => l.land && l.d === p.d).id) : R.siteOf(S, p) != null && view.lookLot(R.siteOf(S, p));
     view.refresh(S);
     toast(speed ? 'Funded. The crew is on its way.' : 'Funded. Work starts when time runs.', 'good');
     draw(true);

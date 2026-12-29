@@ -18,6 +18,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/retire.*` | Savings for old age, owners who retire, and private homes for the wealthy |
 | `src/site.*` | Rent by place, and what a home is worth to a household: the way to work, the rent and the centre |
 | `src/allot.*` | The rule for homes on the communist side: closest to work, longest wait, or officials first |
+| `src/land.*` | New land at the edge of a district: who opens it, who builds there, and why nobody does |
 | `src/spirits.*` | The communist side: hours at work with nothing to do, what makes people drink, the price of spirits, and what drinking costs at work and at the machines |
 | `src/who.*` | Whose needs or purse are meant, a group or a household. Shares payments among households, collects bills, and changes trust |
 | `src/roads.*` | The streets as whole steps, and the minutes between two lots on foot, by ferry or by tram |
@@ -49,6 +50,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `tests/retire.mjs` | Twenty years of savings for old age: no money appears or gets lost, private homes are used, and no wealthy pensioner lives in a state-run home |
 | `tests/site.mjs` | Rent by place over years: the average stays, no rent jumps, few families move, and the homes near the centre fill with money |
 | `tests/allot.mjs` | The same town under each of the three rules for homes: each has its strength and its price, and whoever minds the favours has a remedy |
+| `tests/land.mjs` | The same town with and without new land, on both sides, and new land in an old save |
 | `tests/spirits.mjs` | Machines that break down again and again, at three prices of spirits: people stand around and drink, everybody who minds has a remedy, it passes after the repairs, and no extreme price earns the most |
 | `tests/answers.mjs` | Patrols, public works and the youth centre, each tried alone in the same town in trouble: they do what the screen says, cost money, and stop when the money does |
 | `tests/branch.mjs` | One town, one history, several answers to the same slump: every answer goes on from the same saved week. The fair way to compare answers |
@@ -71,6 +73,7 @@ node core/tests/carehomes.mjs native market 0 1 30 60 50  # market or plan, firs
 node core/tests/retire.mjs native 0 1 960   # first town, number of towns, weeks
 node core/tests/site.mjs native 0 1 720     # first town, number of towns, weeks
 node core/tests/allot.mjs native 0 1 288    # first town, number of towns, weeks
+node core/tests/land.mjs native market 0 1 480    # side, first town, number of towns, weeks
 node core/tests/spirits.mjs native 0 1    # the same
 node core/tests/answers.mjs native market 0 1  # market or plan, first town, number of towns
 node core/tests/campaign.mjs wasm market 0 houses 4 # market or plan, town, houses or groups, terms. Takes minutes, so run it on Jarvis

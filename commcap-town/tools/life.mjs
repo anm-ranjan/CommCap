@@ -75,7 +75,7 @@ let slow = 0, frames = 0, time = 0, sync = 0, syncs = 0, most = 0, through = 0, 
     most = Math.max(most, life.people.length);
   };
   // The game as it is played now, on the C++ rules, with a few orders on the way
-  await Core.ready; const S = Core.newGame(town, SEEDS[i], 'normal', side), ORDERS = ['flats', 'bridge', 'clinic', 'park', 'school', 'camp', 'tram', 'flats', 'centre']; let left = 0;
+  await Core.ready; const S = Core.newGame(town, SEEDS[i], 'normal', side), ORDERS = ['flats', 'bridge', 'clinic', 'park', 'school', 'camp', 'tram', 'flats', 'centre', 'land']; let left = 0;
   while (!S.over) {
     if (S.ask) Core.act(S, { t: 'answer', id: S.ask.id, v: 0 });
     if (S.week % 24 === 2) Core.act(S, { t: 'build', plan: ORDERS[(S.week / 24 | 0) % ORDERS.length], bid: side === 'plan' ? 'state' : 'solid', d: ['quarry', 'old', 'harbour'][(S.week / 24 | 0) % 3] });

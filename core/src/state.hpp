@@ -43,6 +43,8 @@ struct Lot {
   Json raw;
   bool low = false;            // it floods first
   std::optional<double> worth; // of the place, against the average home. Capitalist side only, see site.hpp
+  std::string as;              // new land that is still closed: what the plot is for. Its kind is "taken" until then.
+  bool land = false;           // at the edge, see land.hpp
   int floors() const { return up.value_or(0); }
 };
 /** A factory. The part from mood on belongs to private firms only. */

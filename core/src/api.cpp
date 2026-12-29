@@ -1,4 +1,5 @@
 // The only door into the core: JSON in, JSON out. The browser, the tests and later Unreal use the same calls.
+#include "land.hpp"
 #include "bank.hpp"
 #include "deals.hpp"
 #include "decisions.hpp"
@@ -126,6 +127,11 @@ static Json run(const Json &request) {
     else if (fn == "industry") r = industry(s);
     else if (fn == "millConfidence") millConfidence(s);
     else if (fn == "ships") r = ships(s);
+    else if (fn == "land") {
+      const std::string d = c.at("d").text();
+      r["left"] = landLeft(s, d), r["open"] = landOpen(s, d);
+      if (landOpen(s, d)) if (const auto why = landWaits(s, d)) r["why"] = *why;
+    }
     else if (fn == "block") {
       const Plan &p = *findPlan(c.at("plan").text());
       if (const auto no = block(s, p, c.at("d").text())) r = *no;
