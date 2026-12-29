@@ -14,7 +14,7 @@ const std::array<const char *, NEEDS> SLOGAN = {
     "Nobody should wait for a doctor until it is too late.", "These children need a school, not a speech.", "People lose hours every week just getting across this town.",
     "This town hall has stopped listening.", "People need more than work and sleep.", "Other towns move with the times. Ours still washes by hand."};
 // Which building answers which need
-const std::array<std::vector<std::string>, NEEDS> HELPS = {{{"flats", "camp"}, {"vocational", "looms", "bridge"}, {"looms"}, {"clinic", "ward"}, {"school", "vocational", "bridge"}, {"bridge", "ferry", "tram", "roads"}, {"hall"}, {"park", "clean"}, {"power", "streets"}}};
+const std::array<std::vector<std::string>, NEEDS> HELPS = {{{"flats", "camp"}, {"vocational", "looms", "bridge"}, {"looms"}, {"clinic", "ward"}, {"school", "vocational", "bridge"}, {"bridge", "ferry", "tram", "tramline", "roads"}, {"hall"}, {"park", "clean"}, {"power", "streets"}}};
 
 /** People with little schooling are easier to persuade */
 double swayed(const State &s) { return 1.5 - 0.7 * basic(s); }

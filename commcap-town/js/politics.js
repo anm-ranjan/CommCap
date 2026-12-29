@@ -61,7 +61,7 @@ const HELPS = {
   cost: ['looms'],
   health: ['clinic', 'ward'],
   learn: ['school', 'vocational', 'bridge'],
-  reach: ['bridge', 'ferry', 'tram', 'roads'],
+  reach: ['bridge', 'ferry', 'tram', 'tramline', 'roads'],
   faith: ['hall'],
   rest: ['park', 'clean'],
   more: ['power', 'streets'],

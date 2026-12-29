@@ -249,7 +249,7 @@ void townWorks(State &s, const Hands &h, double part) {
   Facts &f = s.facts;
   Economy &e = s.eco;
   const double keep = f.rule("upkeep") / 100 * (f.broke ? part * 0.6 : 1), staff = std::max(0, count(s, "clinic") - 1) * 180 * part;
-  pay(s, "state", "abroad", (130 + count(s, "flats") * 95 + (f.open ? 60 : 0) + (f.tram ? 80 : 0)) * keep, "Upkeep");
+  pay(s, "state", "abroad", (130 + count(s, "flats") * 95 + (f.open ? 60 : 0) + (f.tram ? 80 : 0) + 30 * lines(s)) * keep, "Upkeep");
   const Bills b = bills(s);
   pay(s, "state", "nandi", staff * 0.7, "Clinics");
   pay(s, "state", "abroad", staff * 0.3, "Clinics");

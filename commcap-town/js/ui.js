@@ -298,7 +298,7 @@ function start(state) {
       const t = p.wait ? `Waiting for ${p.wait}` : `${R.PLANS[p.plan].name} ${Math.round(p.done * 25)}%`;
       if (['bridge', 'dredge', 'tram', 'ferry'].includes(p.plan)) return [t, ...view.bridgeSpot()];
       const b =
-        p.plan === 'land' ? town.lots.find(l => l.land === p.d) : R.siteOf(S, p) != null
+        ['land', 'tramline'].includes(p.plan) ? town.lots.find(l => l.land === p.d) : R.siteOf(S, p) != null
           ? town.lots[R.siteOf(S, p)]
           : town.lots.find(l => l.kind === { looms: 'mill', clean: 'kiln', ward: 'hall', roads: 'harbour' }[p.plan]);
       return b ? [t, b.x, b.y + 5, b.z] : null; // streets have no building of their own yet
@@ -474,6 +474,8 @@ const PANEL = {
                       ? `${planned() ? 'You pay for the streets. The building firm then puts up houses there from the treasury' : 'You pay for the streets. Owners then build houses and a shop there with their own money'}, one after the other, as long as the town is short of homes. There is room for ${num(S.lots.filter(l => l.as === 'cottage' && l.d === ui.d).length * 5 + S.lots.filter(l => l.as === 'flats' && l.d === ui.d).length * 30)} families, if you add flats. ${planned() ? 'The ways are longer than from the old streets.' : 'The further out a home lies, the lower its rent and the longer the way.'}`
                     : ui.plan === 'centre'
                       ? `A place for children and parents, in rented rooms. Fewer families sink into drinking, and those with children recover almost twice as fast. ${num(S.households.list.filter(h => h.worn > 25 && (h.home != null ? S.lots[h.home].d : h.camp) === ui.d).length)} families in ${R.DISTRICTS[ui.d]} are badly worn down now. The staff cost 90 a week, and it takes half a year to work fully.`
+                    : ui.plan === 'tramline'
+                      ? 'Hardly anybody would save time on it now. It pays once more families live there.'
                     : ui.plan === 'tram'
                       ? 'People reach work anywhere in town, and firms like a town with a tram.'
                       : ui.plan === 'power'
@@ -485,7 +487,7 @@ const PANEL = {
                         : ui.plan === 'vocational'
                           ? `The looms and engines need ${num(E.wanted(S))} trained households, and the town has ${num(E.trained(S))}. Teenagers learn for three years, so it takes time. People without work find new work sooner.`
                           : 'Nobody lacks this much right now.'
-            }</p>${ui.plan === 'power' ? `<p class="hold">${powerLine()}</p>` : ''}
+            }</p>${ui.plan === 'power' ? `<p class="hold">${powerLine()}</p>` : ''}${ui.plan === 'tramline' ? `<p class="hold">${plural(suburb(ui.d), 'household lives', 'households live')} on the new land in ${R.DISTRICTS[ui.d]}. The tram takes them to the main road, where they change.${planned() ? '' : ' Homes there get a little dearer, because the town is closer.'}</p>` : ''}
       <h3>${planned() ? 'Who builds it' : 'Who gets the job?'}</h3><div class="acts">${bids
         .map(b =>
           btn(
@@ -1595,13 +1597,15 @@ const LENS = {
   },
   mood: () => PANEL.people(),
 };
+/** Households that live on the new land of a district */
+const suburb = d => S.households.list.filter(h => h.home != null && S.lots[h.home].land && S.lots[h.home].d === d).length;
 /** New land: where some can be opened, and what happens on the land that is open */
 function landHere() {
   const all = Object.entries(R.DISTRICTS).map(([d, n]) => [d, n, R.land(S, d)]),
     left = open_() ? all.filter(x => x[2].left) : [],
     plots = d => S.lots.filter(l => l.land && l.d === d && l.kind === 'cottage'),
     text = (d, x) => `${num(plots(d).filter(l => l.on).length)} of ${num(plots(d).length)} houses stand. ${x.why || 'The next one is being built or starts soon.'}`;
-  return `${left.length ? `<h3>New land at the edge</h3><p class="soft">You pay for the streets, and the town builds there by itself.</p>${choices(left.map(([d, n]) => works('land', d, `New land, ${n}`)))}` : ''}${all.filter(x => x[2].open).map(([d, n, x]) => `<h3>New land in ${n}</h3><p>${text(d, x)}</p>`).join('')}${all.some(x => /timber/.test(x[2].why)) ? choices([{ go: 'fixlack', v: 'timber', text: 'Find timber', small: 'A supplier, or the open market' }]) : ''}`;
+  return `${left.length ? `<h3>New land at the edge</h3><p class="soft">You pay for the streets, and the town builds there by itself.</p>${choices(left.map(([d, n]) => works('land', d, `New land, ${n}`)))}` : ''}${all.filter(x => x[2].open).map(([d, n, x]) => `<h3>New land in ${n}</h3><p>${text(d, x)}${S.lines?.[d] ? ' The tram runs there.' : ''}</p>${open_() && !S.lines?.[d] ? choices([works('tramline', d, 'Tram line to this land')]) : ''}`).join('')}${all.some(x => /timber/.test(x[2].why)) ? choices([{ go: 'fixlack', v: 'timber', text: 'Find timber', small: 'A supplier, or the open market' }]) : ''}`;
 }
 /** A project as an answer, with the reason when it is impossible */
 function works(plan, d, text) {
@@ -1665,6 +1669,7 @@ function deeds(l) {
   if (!l.on && !f) return state + choices(acts);
   if (['cottage', 'flats'].includes(k)) {
     acts.push(...['flats', 'park', 'clinic', 'school'].map(p => works(p, l.d, `${R.PLANS[p].name} here`)));
+    if (l.land && !S.lines?.[l.d]) acts.push(works('tramline', l.d, 'Tram line to this land'));
     if (planned()) dials = ['rentPrice'], (more = allot());
   }
   if (k === 'mill') {
@@ -2293,7 +2298,7 @@ const GO = {
     if (e) return toast(e, 'bad');
     const p = S.projects[S.projects.length - 1];
     ui.plan = null;
-    plan === 'bridge' ? view.lookBridge() : plan === 'land' ? view.lookLot(S.lots.find(l => l.land && l.d === p.d).id) : R.siteOf(S, p) != null && view.lookLot(R.siteOf(S, p));
+    plan === 'bridge' ? view.lookBridge() : ['land', 'tramline'].includes(plan) ? view.lookLot(S.lots.find(l => l.land && l.d === p.d).id) : R.siteOf(S, p) != null && view.lookLot(R.siteOf(S, p));
     view.refresh(S);
     toast(speed ? 'Funded. The crew is on its way.' : 'Funded. Work starts when time runs.', 'good');
     draw(true);

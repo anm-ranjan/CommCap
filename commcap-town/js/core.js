@@ -70,7 +70,7 @@ export function migrate(S, T) {
   delete S.town;
   station(S, T);
   edge(S, T);
-  S.map ??= roadMap(T);
+  if (!S.map?.lines) S.map = roadMap(T); // older games do not know the tram lines to new land
   if (!S.households) become(S, ask(S, [{ fn: 'split' }]).state);
   return S;
 }

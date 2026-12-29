@@ -57,7 +57,7 @@ function count(S) {
 /** Goods that lie in the wrong place would let a shop sell what it does not have */
 function shops(S, where) {
   const [r] = ask(S, [{ fn: 'stores' }]).results, stand = S.lots.filter(l => l.kind === 'shop' && l.on), H = S.households.list.map((h, i) => [h, r.shops[i]]).filter(([h]) => h.home != null).filter((_, i) => i % 40 === 0);
-  const m = ask(S, H.flatMap(([h]) => stand.map(l => ({ fn: 'ways', from: h.home, to: l.id })))).results.map(x => x[3]);
+  const m = ask(S, H.flatMap(([h]) => stand.map(l => ({ fn: 'ways', from: h.home, to: l.id })))).results.map(([steps, , water]) => { const dry = S.bridge.open && !S.bridge.shut; return (steps - (dry ? 0 : water)) / 25 + (water && !dry ? (S.ferry2 ? 10 : 20) : 0); }); // on foot: a tram must not change who shops where
   H.forEach(([h, mine], i) => { const ways = m.slice(i * stand.length, (i + 1) * stand.length), got = ways[stand.findIndex(l => l.id === mine)]; if (got !== Math.min(...ways)) faults.push(`${where}: household ${h.id} walks ${got} minutes to its shop instead of ${Math.min(...ways)}`); });
   note(S.side, 'carts', r.carts); note(S.side, `work of the carts %, ${S.bridge.open ? 'bridge' : 'ferry'}`, r.strain * 100); note(S.side, 'carts too busy %', r.strain > 1 ? 100 : 0);
   for (const x of S.stores.list) for (const g in x.shelves || {}) { note(S.side, `shop lacks ${g} %`, x.shelves[g].lack * 100); note(S.side, `of it late ${g} %`, x.shelves[g].late * 100); }
@@ -92,7 +92,8 @@ for (const side of ['market', 'plan']) for (const seed of SEEDS.slice(first, fir
     if (y % 8 === 1) { // the same year once more, saved and loaded after every call
       let c = old;
       for (const x of calls) { const was = c; c = ask(c, [x]).state; if (x.fn !== 'step') continue;
-        for (const h of c.households.list) { const o = was.households.list.find(k => k.id === h.id); if (!o) continue; if (h.barred > (o.barred || 0)) { evicted++; if (o.job !== 'idle' && !['tomas'].includes(o.group)) working++; const rent = S.rent[S.lots[o.home].d] ?? 8; if (!(o.owes > rent * 8)) faults.push(`${where(y)}: household ${h.id} lost its home and owed only ${o.owes}`); } if (h.owes > 0) late++;
+        for (const h of c.households.list) { const o = was.households.list.find(k => k.id === h.id); if (!o) continue; if (h.barred > (o.barred || 0)) { evicted++; if (o.job !== 'idle' && !['tomas'].includes(o.group)) working++; const rent = (S.rent[S.lots[o.home].d] ?? 8) * (S.lots[o.home].worth ?? 1); // each place has its own rent
+          if (!(o.owes > rent * 8)) faults.push(`${where(y)}: household ${h.id} lost its home and owed only ${o.owes}`); } if (h.owes > 0) late++;
           const idle = h.job === 'idle' && side === 'market'; if ((h.weeks || 0) !== (idle ? (o.weeks || 0) + 1 : 0)) faults.push(`${where(y)}: household ${h.id} is ${h.job} and counts ${h.weeks || 0} weeks without work after ${o.weeks || 0}`);
           const by = (h.worn || 0) - (o.worn || 0); if (side === 'plan' ? Math.abs(by) > 5 || h.worn > 80 : idle ? by < 0 || by > 3 || (h.weeks <= 8 && by) : by > 0) faults.push(`${where(y)}: household ${h.id} is ${h.job}, and its wear changed by ${by}`); } }
       if (sorted(c) !== sorted(b.state)) faults.push(`${where(y)}: saving every week changes the game: ${differ(c, b.state).slice(0, 4).join(', ')}`);

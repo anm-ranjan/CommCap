@@ -15,6 +15,7 @@ struct Facts {
   // both sides
   Numbers rent, camp, standing;
   Numbers centre;    // weeks since each youth and family centre opened, up to a year
+  Numbers lines;     // 1 for each district whose new land has a tram line
   double townJobs = 0; // people in public works, paid by the town
   std::vector<std::pair<std::string, double>> shift; // in the order of the state firms
   std::optional<Strike> strike;
@@ -33,6 +34,7 @@ struct Facts {
   double cold = 0, tired = 0, queueFood = 0, queueCloth = 0;
   bool closed = false;
 
+  bool line(const std::string &d) const { const auto i = lines.find(d); return i != lines.end() && i->second != 0; }
   bool linked() const { return open && !(bridgeShut != 0); }
   double rule(const char *k) const { const auto i = policy.find(k); return i == policy.end() ? 0 : i->second; }
   bool reformed(const char *k) const { const auto i = reforms.find(k); return i != reforms.end() && i->second != 0; }

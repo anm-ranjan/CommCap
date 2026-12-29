@@ -141,9 +141,10 @@ void relieve(State &s, double before) {
   for (auto &x : s.stores->list) for (auto &q : x.shelves) { const double less = q.second.late * (1 - std::min(1.0, part)); q.second.late -= less, q.second.lack -= std::min(q.second.lack, less); }
 }
 
+/** The nearest shop on foot. It also says to which street a family belongs, so a new tram must not change it. */
 int shopOf(const State &s, const Household &h) {
   const Stores &x = *s.stores;
-  const int key = s.facts.linked() + 2 * s.facts.ferry2 + 4 * s.facts.tram, home = homeLot(s, h);
+  const int key = s.facts.linked() + 2 * s.facts.ferry2, home = homeLot(s, h);
   if (x.nearKey != key) x.near.clear(), x.nearKey = key;
   if (home >= static_cast<int>(x.near.size())) x.near.resize(home + 1, -2);
   if (home >= 0 && x.near[home] != -2) return x.near[home];
@@ -152,7 +153,7 @@ int shopOf(const State &s, const Household &h) {
   for (const auto &l : s.lots) {
     if (l.kind != "shop" || !l.on) continue;
     if (home < 0) { if (best < 0 || l.d == district(s, h)) best = l.id; if (l.d == district(s, h)) break; continue; }
-    if (const double m = minutes(s, home, l.id); best < 0 || m < way) best = l.id, way = m;
+    if (const double m = onFoot(s, home, l.id); best < 0 || m < way) best = l.id, way = m;
   }
   if (home >= 0) x.near[home] = best;
   return best;

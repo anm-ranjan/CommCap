@@ -200,6 +200,7 @@ export const PLANS = {
   camp: { name: 'Emergency homes', cost: 4200, timber: 18, bricks: 0, machines: 0, weeks: 5, staff: 0, where: true },
   centre: { name: 'Youth and family centre', cost: 4000, timber: 8, bricks: 4, machines: 0, weeks: 10, staff: 90, where: true },
   land: { name: 'New land', cost: 8000, timber: 10, bricks: 40, machines: 0, weeks: 16, staff: 0, where: true }, // only with households: core/src/land.cpp
+  tramline: { name: 'Tram line to new land', cost: 3000, timber: 10, bricks: 12, machines: 1, weeks: 14, staff: 50, where: true }, // core/src/works.cpp
   ward: { name: 'Fever ward in the hall', cost: 2400, timber: 4, bricks: 0, machines: 0, weeks: 4, staff: 0 },
 };
 // When a district has no free land left, these grow upwards. The number is how many floors can be added.
@@ -876,6 +877,7 @@ export function finished(T, plan, d, lot) {
   else if (plan === 'ward') T.ward = 48;
   else if (plan === 'camp') T.camp[d] = CAMP.weeks;
   else if (plan === 'centre') (T.centre ??= {})[d] = 1;
+  else if (plan === 'tramline') (T.lines ??= {})[d] = 1;
   else if (plan === 'power') {
     T.power++;
     make(T, 'coal', Grid.FIRST); // the first coal is part of the price
@@ -1682,6 +1684,12 @@ const ONCE = {
     const mine = S.households ? S.lots.filter(l => l.land && l.d === d) : [];
     return mine.some(l => l.as) ? false : mine.some(l => l.kind !== 'taken') ? 'This land is open already.' : 'There is no free land at the edge here.';
   },
+  tramline: (S, d) => {
+    if (S.lines?.[d]) return 'The tram runs there already.';
+    const mine = S.households ? S.lots.filter(l => l.land && l.d === d) : [];
+    if (!mine.some(l => l.kind !== 'taken')) return mine.some(l => l.as) ? 'Nobody lives there yet. Open the new land first.' : 'There is no new land here.';
+    return !S.tram && 'It starts at the tram on the main road, so that one has to run first.';
+  },
   camp: (S, d) => S.camp[d] > 0 && `Emergency homes already stand here, for ${Math.ceil(S.camp[d] / 4)} more months.`,
   ward: S =>
     S.ward
@@ -1799,6 +1807,7 @@ function finish(S, p) {
       streets: 'The streets are paved. The first cars honk at the carts.',
       centre: `The youth and family centre in ${DISTRICTS[p.d]} is open, in rented rooms. It takes about half a year until people trust it.`,
       land: `New land is open at the edge of ${DISTRICTS[p.d]}.`,
+      tramline: `The tram now runs to the new land in ${DISTRICTS[p.d]}.`,
       camp: `Emergency homes stand in ${DISTRICTS[p.d]}. They hold ${CAMP.homes} families and last two years.`,
     }[p.plan] ||
       (up

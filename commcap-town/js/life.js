@@ -1,6 +1,6 @@
 // Who walks where, worked out from the real numbers. This file reads the state and never changes it.
 // It knows no graphics, so Node can test it: tools/life.mjs. view.js draws what it says.
-import { ROAD, SIZE, heightAt } from './town.js';
+import { ROAD, SIZE, heightAt, tramWay } from './town.js';
 import { linked, person, siteOf } from './rules.js';
 import { hands } from './planned.js';
 import { SCHOOL, kidsOf } from './people.js';
@@ -214,6 +214,8 @@ export function makeLife(town) {
   const net = network(town), { X, Z, Y, ids, A, B, deck } = net, { link, pier } = town, m2 = town.roads[1], quay = town.roads[2];
   const people = [], guards = [], carts = [], lines = [[], []], cartLines = [[], []];
   const boats = [0, 1].map(o => ({ o, t: o, dir: o ? -1 : 1, rest: 2, on: false, riders: [], cart: null, x: 0, z: 0, ry: 0 }));
+  const rails = Object.fromEntries(Object.keys(town.land || {}).map(d => [d, new Set(tramWay(town, d).flatMap(([r, a, b]) => ids[r].slice(a, b + 1)))])); // the points beside each line to new land
+  let running = []; // the lines that run now
   let open = false, tram = false, clock = 0, sea = 0, first = true, serial = 0;
 
   // ---------- Places ----------
@@ -225,7 +227,32 @@ export function makeLife(town) {
     const dx = x - b.x, dz = z - b.z;
     return Math.abs(dx * b.ux + dz * b.uz) < b.w / 2 + m && Math.abs(-dx * b.uz + dz * b.ux) < b.d / 2 + m;
   };
-  const ground = (x, z) => (Math.abs(x - pier.x) < pier.w / 2 && z > pier.z0 ? pier.y : Math.max(heightAt(town.h, x, z), 0.05));
+  // Pieces of street by square, two units wide. A bridge is left out: nobody below it is lifted.
+  const paved = new Map(), cell = (x, z) => Math.floor(x / 2) * 1000 + Math.floor(z / 2), VERGE = 0.25;
+  town.roads.forEach(r => {
+    for (let i = 1; i < r.pts.length; i++) {
+      if (r.bridge?.[i - 1] || r.bridge?.[i]) continue;
+      const [a, b] = r.pts[i - 1], [c, d] = r.pts[i], m = ROAD + VERGE, put = { r, i, a, b, u: c - a, v: d - b };
+      for (let x = Math.floor((Math.min(a, c) - m) / 2); x <= Math.floor((Math.max(a, c) + m) / 2); x++)
+        for (let z = Math.floor((Math.min(b, d) - m) / 2); z <= Math.floor((Math.max(b, d) + m) / 2); z++) {
+          const k = x * 1000 + z;
+          paved.has(k) ? paved.get(k).push(put) : paved.set(k, [put]);
+        }
+    }
+  });
+  let closed = new Set(); // districts whose new land is not open yet: its streets are not there
+  /** The floor under a figure: the pier, the ground, or the street that lies above it. Beside a street it falls away over a short verge. */
+  const ground = (x, z) => {
+    if (Math.abs(x - pier.x) < pier.w / 2 && z > pier.z0) return pier.y;
+    const y = Math.max(heightAt(town.h, x, z), 0.05);
+    let top = y;
+    for (const { r, i, a, b, u, v } of paved.get(cell(x, z)) || []) {
+      if (r.land && closed.has(r.land)) continue;
+      const t = clamp(((x - a) * u + (z - b) * v) / (u * u + v * v || 1), 0, 1), off = Math.hypot(x - a - u * t, z - b - v * t) - ROAD;
+      if (off < VERGE) top = Math.max(top, y + (r.y[i - 1] + (r.y[i] - r.y[i - 1]) * t + 0.02 - y) * Math.min(1, 1 - off / VERGE));
+    }
+    return top;
+  };
   /** Free ground around a point of the road, nearest first, where people can stand without being in the way */
   function free(node, reach = 6.5) {
     const x0 = X[node], z0 = Z[node], out = [];
@@ -277,6 +304,8 @@ export function makeLife(town) {
     const was = open;
     open = linked(S);
     tram = !!S.tram && open;
+    running = Object.keys(rails).filter(d => S.lines?.[d]);
+    closed = new Set(S.lots.filter(l => l.as).map(l => l.d));
     boats[0].on = !open;
     boats[1].on = !open && !!S.ferry2;
     if (was !== open) crossing();
@@ -629,9 +658,9 @@ export function makeLife(town) {
           }
         }
         if (best == null || d[best] === Infinity) return false;
-        // long trips along the main road go by tram, once it runs
-        const main = net.road[f.node] < 2 && net.road[best] < 2;
-        f.ride = tram && !f.cart && !f.kid && main && (f.ride || d[f.node] > FAR);
+        // long trips along the main road and to new land go by tram, once it runs. ride: main, or the district of the line
+        const line = net.road[f.node] < 2 && net.road[best] < 2 ? tram && 'main' : running.find(k => rails[k].has(f.node) && rails[k].has(best));
+        f.ride = (!f.cart && !f.kid && (f.ride || d[f.node] > FAR) && line) || false;
         f.next = best;
         f.t = 0;
       }
@@ -766,7 +795,7 @@ export function makeLife(town) {
   }
   return {
     people, guards, carts, boats, net, sync, tick, lines, cartLines,
-    /** People on the trams now */
-    riders: () => sum(people, f => (f.mode === 'road' && f.ride ? 1 : 0)),
+    /** People on the trams now: on the main road, or on the line to the new land of a district */
+    riders: (k = 'main') => sum(people, f => (f.mode === 'road' && f.ride === k ? 1 : 0)),
   };
 }

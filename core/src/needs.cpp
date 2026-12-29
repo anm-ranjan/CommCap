@@ -48,6 +48,7 @@ constexpr double GAP = 0.15; // from here on fortunes seem unfair to single hous
 constexpr double OWN_SHARE = 0.3; // how much each percent of the pension that goes to the home for the old hurts
 constexpr double NO_KIDS = 0.4; // schools matter less to those without children, but they do matter
 constexpr double EASY = 3, TO_WORK = 3, TO_SCHOOL = 2, TO_CLINIC = 2, TO_PARK = 1.5;
+constexpr double TIRED = 40, HALFWAY = 5; // points of rest that the way to work can cost at the most, and the minutes above EASY at which half of it is reached. The first minutes count most, and a ferry does not take everything.
 double newcomers(const State &s) { return s.folk.arrived - (s.flow.h.empty() ? 0 : s.flow.h.front()); }
 /** How many had to leave the trade they knew. Newcomers never had one here. */
 double sentAway(const State &s, const std::string &work) {
@@ -259,14 +260,18 @@ void reach(const State &s, Town &town, const Who &w, const Supply &car, Losses &
   const int home = homeLot(s, *w.h);
   if (home < 0 || !s.map) return;
   const double ride = f.linked() ? 1 - 0.6 * car.want * car.has : 1; // a car helps, but it does not swim
-  const auto way = [&](const char *why, std::optional<double> m, double each) {
-    if (m) L(Reach, why, std::max(0.0, *m - EASY) * each * ride, [&] { return facts({{"min", jsRound(*m)}, {"d", w.d}, {"cut", !f.linked()}, {"tram", f.tram}}); });
+  const bool off = f.tram && s.lot(home)->land && !f.line(s.lot(home)->d); // the tram stops before it gets here
+  const auto way = [&](const char *why, std::optional<double> m, double loss, Need need = Reach) {
+    if (m) L(need, why, loss * ride, [&] { return facts({{"min", jsRound(*m)}, {"d", w.d}, {"cut", !f.linked()}, {"tram", f.tram}, {"off", off}}); });
   };
   const auto &x = waysFrom(s, town, home);
-  way("waywork", commute(s, *w.h), TO_WORK);
-  way("wayclinic", x.clinic, TO_CLINIC);
-  if (std::any_of(w.h->kids.begin(), w.h->kids.end(), [](int age) { return age >= 6 && age < 14; })) way("wayschool", x.school, TO_SCHOOL);
-  if (!w.owner()) way("waypark", x.park, TO_PARK);
+  const auto over = [](std::optional<double> m) { return m ? std::max(0.0, *m - EASY) : 0; };
+  const auto work = commute(s, *w.h);
+  way("waywork", work, over(work) * TO_WORK);
+  way("wayrest", work, TIRED * over(work) / (over(work) + HALFWAY), Rest); // the same way takes the evening, too
+  way("wayclinic", x.clinic, over(x.clinic) * TO_CLINIC);
+  if (std::any_of(w.h->kids.begin(), w.h->kids.end(), [](int age) { return age >= 6 && age < 14; })) way("wayschool", x.school, over(x.school) * TO_SCHOOL);
+  if (!w.owner()) way("waypark", x.park, over(x.park) * TO_PARK);
 }
 /** Goods that lie in town, but not in the own shop. On the capitalist side also what is missing altogether: there it shows as empty shelves, not as a queue. */
 void shelves(const State &s, const Town &town, const Who &w, Losses &L) {

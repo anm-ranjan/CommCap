@@ -312,8 +312,20 @@ export function makeTown(seed, log) {
   for (let i = 0; i < 400; i++) { const t = attempt((seed + i * 7919) | 0); if (typeof t !== 'string') return { ...t, start: seed, draws: i + 1 }; log?.(t); }
   throw new Error('No valid town found for ' + seed);
 }
+/** The way of a tram line to new land, from the main road outwards: [road, first step, last step]. The new street, and the old side streets that lead to it. */
+export function tramWay(town, d) {
+  const { roads, lots } = town, spine = roads.find(r => r.land === d);
+  if (!spine) return [];
+  const from = r => { const at = roads[r.parent].pts.findIndex(p => Math.abs(p[0] - r.pts[0][0]) + Math.abs(p[1] - r.pts[0][1]) < 0.05); if (at < 0) throw new Error(`Street ${r.id} does not begin on another road`); return at; };
+  const last = Math.max(...lots.filter(b => b.road === spine.id).map(b => b.at), ...roads.filter(r => r.land && r.parent === spine.id).map(from)); // to the last house or side street
+  const way = [[spine.id, 0, Math.min(last, spine.pts.length - 1)]];
+  for (let r = spine; r.parent > 1; r = roads[r.parent]) way.unshift([r.parent, 0, from(r)]);
+  return way;
+}
+/** The tracks as points in order: the main road from the harbour over the bridge, or a line from the main road to new land */
+export const track = (town, d) => (d ? tramWay(town, d) : town.roads.slice(0, 2).map(r => [r.id, 0, r.pts.length - 1])).flatMap(([r, a, b], i) => town.roads[r].pts.slice(a + (i ? 1 : 0), b + 1).map((p, j) => [p[0], town.roads[r].y[a + (i ? 1 : 0) + j], p[1]]));
 /** The streets for the rules in C++, which know no coordinates: whole steps of half a unit, about three metres.
- * roads: [road it leaves, at which step, length]. lots: [road, step]. river: the steps of road 1 on both banks. */
+ * roads: [road it leaves, at which step, length]. lots: [road, step]. river: the steps of road 1 on both banks. lines: for each district with new land, the roads of its tram line and how far it follows them. */
 export function roadMap(town) {
   const { roads, lots, link } = town;
   return {
@@ -325,5 +337,6 @@ export function roadMap(town) {
     }),
     lots: lots.map(b => [b.road, b.at]),
     river: [link.from, link.to],
+    lines: Object.fromEntries(Object.keys(town.land || {}).map(d => [d, tramWay(town, d).map(([r, , to]) => [r, to])])),
   };
 }

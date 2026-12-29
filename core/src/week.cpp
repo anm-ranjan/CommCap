@@ -357,7 +357,7 @@ void upkeep(State &s, double n) {
   pay(s, "state", "rosa", b.trades, "Vocational school");
   pay(s, "state", "abroad", b.university, "University places abroad");
   if (e.dept) pay(s, "state", "karel", 520, "Works department");
-  if (f.tram && !f.broke) pay(s, "state", "build", 150, "Tram");
+  if (f.tram && !f.broke) pay(s, "state", "build", 150 + 50 * lines(s), "Tram");
   if (f.ward != 0) pay(s, "state", "nandi", 90, "Clinics");
   centres(s, 1);
   careWeek(s, f.part);

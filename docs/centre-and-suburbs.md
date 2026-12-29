@@ -1,6 +1,6 @@
 # The centre and the suburbs
 
-Proposed by Tommie on 29 December 2026. Steps 1 to 3 of the order below are built. Tommie decided the order the same day: after the homes for the old, together with new land, and before the water network.
+Proposed by Tommie on 29 December 2026. Steps 1 to 4 of the order below are built and tested. Tommie decided the order the same day: after the homes for the old, together with new land, and before the water network.
 
 ## The idea
 
@@ -88,7 +88,39 @@ Code: `openLand()` in `commcap-town/js/town.js` reserves the plots, `core/src/la
 
 Standard errors are in brackets.
 
-Open: why communist towns with new land lose votes in the last term.
+**The loss of the communist towns in the last term was most likely chance.** 32 more campaigns with the final streets, 16 communist towns with and without new land: -3.6 (3.7) in the last term, +2.2 (1.3) over all terms, 62 against 61 of 64 votes won. The eight towns that were not in the first test gave +3.1 (4.4) in the last term.
+
+## Step 4 as built on 29 December: tram lines to new land
+
+Code: `core/src/roads.cpp` for the minutes, `tramWay()` in `commcap-town/js/town.js` for the route. Test: `core/tests/tram.mjs`. The project is called `tramline`, the state field `lines`.
+
+- **One line for each area**, from the main road over the old side streets to its last house. About 3,000 crowns (6,000 at first), 10 timber, 12 bricks and a machine, and 14 weeks. Staff cost 50 a week on the capitalist side, upkeep 30 on the communist side.
+- **It needs** the tram on the main road and the opened land. The screen says which one is missing.
+- **People change** at the main road, which costs another minute. It runs when the bridge is broken, too.
+- **Before building it** (30 towns, 53 areas): from new land the average way to the big workplaces took 7.7 minutes on foot and 6.2 with the tram on the main road.
+- **Rents out there rise**, because rent follows the minutes to the centre: from about 6.9 to 7.6 crowns in 8 towns.
+- **Without a player** (8 towns on each side): the loss from long ways on new land falls by about half, for example from 20.3 to 9.6 in town 0. More people with distant jobs move there, so the average way falls less.
+- Whoever lives or works on new land gets the line offered as a remedy, and the reason says that the tram does not come this far.
+- **Shops, clinics and work** needed nothing new: a shop comes after four houses, clinics and parks are ordered, and any industry may settle on the works plot.
+
+**At first nobody needed them.** In 33 pairs of campaigns the careful player never built a line. One need among nine moves the mood by only 0.07 for each point of loss, and a line gave 1 to 5 mood points (households times lift) for each 1,000 crowns, where schools give about 30 and clinics about 50. Tommie agreed to two changes on 29 December:
+
+- **A long way to work also costs free time** (`wayrest`, need Rest, both sides). It takes up to 40 points and half of that at 5 minutes above the 3 that nobody minds. The first minutes count most, and a ferry does not take everything at once. A line now lifts the mood two to three times as much, for half the money.
+- **The nearest shop is chosen on foot** (`onFoot()` in `core/src/roads.cpp`). The shop also says to which street a family belongs. Before, a new line could move families into the troubled street of another shop: in town 1 it lowered the mood by 70 points in total, now it lifts it by 66.
+
+**Whole campaigns with these changes** (24 capitalist and 16 communist towns, four terms each, difference in points of the vote, standard error in brackets):
+
+| Compared town by town | Capitalist | Communist |
+| --- | --- | --- |
+| New rules against old, all terms | +7.3 (3.3) | +0.6 (1.3) |
+| New rules against old, last term | +14.4 (5.5) | +3.4 (4.2) |
+| Votes won, new against old | 94 against 85 of 96 | 62 against 62 of 64 |
+| Main tram ordered, against the free player | +0.3 (2.0) | -1.3 (1.4) |
+| Lines ordered as well, against the main tram only | -0.2 (2.3) | +2.6 (1.0) |
+
+So the changes do not make the game harder. The careful player now builds the main tram in 18 of 24 capitalist towns instead of 5, and lines in 1 of 24 capitalist and 3 of 16 communist towns. On the capitalist side the lines change no votes that could be measured.
+
+**Fixed recipes with new land** (16 towns on each side, before these two changes): opening land first won term 1 in 5 of 16 capitalist and 1 of 16 communist towns, exactly like just building, and no later term. So it is no recipe that always wins.
 
 ## Order of work, suggested
 

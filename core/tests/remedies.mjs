@@ -22,6 +22,7 @@ function truth(S, who, needs, where) {
     // An empty shop is felt by those who buy there, and only as far as it is empty
     const q = S.stores.list.find(x => x.lot === mine[S.households.list.findIndex(x => x.id === h.id)])?.shelves || {}, short = Object.keys(EACH).reduce((a, g) => a + EACH[g] * (q[g] ? (S.side === 'plan' ? q[g].late : q[g].lack) : 0), 0) * (rich ? 0.25 : 1), felt = has('emptyshop')?.loss || 0;
     if (Math.abs(short - felt) > 1e-6 && short > 0.5) wrong.push(`${where} household ${h.id}: an empty shop costs ${felt} instead of ${short}`); if (felt) empty++;
+    { const p = has('waywork'), r = has('wayrest'); if (p && (!r || r.v.min !== p.v.min)) wrong.push(`${where} household ${h.id}: a long way to work costs no free time`); }
     if (h.home == null) return;
     const m = near.get(h), pupil = h.kids.some(a => a >= 6 && a < 14);
     for (const w in KINDS) { const p = has(w); if (p && p.v.min !== Math.round(m[w])) wrong.push(`${where} household ${h.id}: ${w} says ${p.v.min} minutes, and it is ${m[w]}`); if (m[w] > 5 && (w !== 'wayschool' || pupil) && (w !== 'waypark' || !rich)) is(w, true); if (m[w] <= 3 || (w === 'wayschool' && !pupil)) is(w, false); }

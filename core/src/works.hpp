@@ -38,5 +38,7 @@ void works(State &);
 void centres(State &, double part);
 /** What the centre of a district has reached, 0 to 1. After half a year it is fully known. */
 double centre(const State &, const std::string &district);
+/** How many tram lines run to new land */
+int lines(const State &);
 void accidents(State &, double keep);
 } // namespace commcap

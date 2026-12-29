@@ -1,6 +1,6 @@
 // Graphics only. Reads the town and the game state, never changes them.
 import * as T from '../vendor/three.module.min.js';
-import { SIZE, ROAD, heightAt } from './town.js';
+import { SIZE, ROAD, heightAt, track } from './town.js';
 import { linked, siteOf } from './rules.js';
 import { coalNeed, output } from './electric.js';
 import { makeLife, neglect, shutters, rooms, idling } from './life.js';
@@ -133,7 +133,7 @@ export function makeView(host, town, on) {
   function refresh(S) {
     const look = S.lots.filter(l => l.on && l.kind === 'shop').map(l => { const x = S.stores?.list.find(x => x.lot === l.id); return { b: town.lots[l.id], shut: shutters(x?.shut), bad: neglect(x?.theft) }; }), clubs = Object.keys(S.centre || {}).map(d => rooms(S, town, d)).filter(x => x != null);
     const on = S.lots.filter(l => l.on || l.rise), sites = S.projects.map(p => ({ lot: siteOf(S, p), done: p.done })).filter(p => p.lot != null), s = on.map(l => l.id + 'u' + (l.up || 0) + (l.rise ? 'r' + (l.rise >> 1) : '')).join() + '|' + sites.map(p => p.lot + ':' + Math.floor(p.done * 3)).join() + '|' + look.map(x => x.b.id + ':' + x.shut + ':' + x.bad).join() + '|' + clubs.join();
-    const bp = S.projects.find(p => p.plan === 'bridge'); drawLand(S); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); life.sync(S); dress(); stack(S); rails(S.tram); meet(S);
+    const bp = S.projects.find(p => p.plan === 'bridge'); drawLand(S); drawBridge(S.bridge.open ? 1 : bp ? Math.max(.02, bp.done / 4 * .97) : 0, S.bridge.shut > 0); life.sync(S); dress(); stack(S); rails(S); meet(S);
     if (s === sig) return; sig = s; const k = new Kit(); live.clear(); part.clear();
     for (const l of on) { const b = town.lots[l.id], c0 = k.c.length; if (l.rise) drawSite(k, b, 1 - l.rise / (b.kind === 'works' ? 20 : 10)); else { drawLot(k, b, l.up || 0, S.firms.find(f => f.lot === l.id)?.k, look.find(x => x.b === b)?.shut); if (clubs.includes(l.id)) sign(k, b); live.set(l.id, b); const bad = ['cottage', 'flats', 'shop'].includes(l.kind) && streetOf(b, look)?.bad; if (bad) { const q = rgb('#6b655c'), m = bad * .11; for (let i = c0; i < k.c.length; i += 3) { k.c[i] += (q.r - k.c[i]) * m; k.c[i + 1] += (q.g - k.c[i + 1]) * m; k.c[i + 2] += (q.b - k.c[i + 2]) * m; } } } part.set(l.id, [c0, k.c.length]); } for (const p of sites) { const l = S.lots.find(l => l.id === p.lot); drawSite(k, town.lots[p.lot], p.done / 4, !!l.on, l.up || 0); }
     lamps(look);
@@ -150,7 +150,7 @@ export function makeView(host, town, on) {
 
   // Things that move: people, carts, the ferry, ships, smoke
   // Where everybody is comes from life.js, which reads the real numbers. Here they only get a shape and a colour.
-  const life = makeLife(town), CROWD = 340;
+  const life = makeLife(town), CROWD = 364, SEATS = 40; // the last figures ride: 16 on the main road, 8 on each line to new land
   const TRADE = { kiln: '#b4523a', farm: '#e0b83e', mill: '#2d6f8a', shop: '#8a5aa0', service: '#8a5aa0', port: '#3fa7a0', build: '#ee8a2a', clinic: '#ffffff', school: '#4d8a4a', pension: '#a9a39a', owner: '#35302e', out: '#5f5a57', strike: '#e0a02f', patrol: '#1f2f52', cannery: '#7fb6d8', furniture: '#8a5f3c', engines: '#7a2f2a', appliances: '#d86a8a', pupil: '#e8564a', street: '#e8564a' };
   const LOAD = { bricks: '#c2583c', food: '#e6c04a', cloth: '#6f9fc4', tea: '#6d8a4a', coal: '#2b2a2e', machines: '#8b9298', timber: '#a9784a', fish: '#9cc3d6', furniture: '#7d4a3a', engines: '#4b4a50', appliances: '#f0ece2' };
   const figure = inst(one(k => k.cyl(0, 0, 0, .13, .09, .34, C.white, 6).cyl(0, .34, 0, .09, .07, .16, '#a06a48', 6)), new T.MeshLambertMaterial({ vertexColors: true }), CROWD);
@@ -197,8 +197,14 @@ export function makeView(host, town, on) {
   const hull = (k, c, l) => { k.box(0, -.25, 0, 1.5, .8, l, c).box(0, -.25, l / 2 + .35, .9, .8, .75, c).box(0, .5, 0, 1.6, .1, l + .1, C.white); };
   const ship = one(k => { hull(k, C.dark, 5.4); k.box(0, .6, -1.2, 1.1, .9, 1.7, C.white).windows(-.3, .3, .95, -.35, 3, 1, C.slate, .2, .25).cyl(0, 1.5, -1.3, .3, .26, 1.1, C.red, 8).box(0, .6, 1.4, 1.1, .5, 1.6, C.wood).cyl(0, .6, .3, .06, .04, 2.4, C.wood, 4); }), boat = new T.Mesh(one(k => { k.box(0, -.15, 0, 1.3, .4, 2.2, C.wood).box(0, .25, .2, .7, .3, .8, C.brick).cyl(.45, .2, -.8, .05, .05, 1, C.dark, 4); }), mat); scene.add(boat); const boat2 = new T.Mesh(boat.geometry, mat); boat2.visible = false; scene.add(boat2);
   // Tram: rails in the middle of the main road, carts keep to the edges once it runs
-  const trams = inst(one(k => k.box(0, .1, 0, .34, .14, 1.5, C.dark).box(0, .24, 0, .36, .42, 1.6, C.red).box(0, .66, 0, .32, .07, 1.5, C.white).windows(-.09, .09, .36, .8, 2, 1, C.glass, .12, .2)), mat, 2); trams.count = 0; let track = null;
-  function rails(yes) { trams.count = yes ? 2 : 0; if (!yes || track) return; const k = new Kit(); for (let i = 0; i < trunk.length - 1; i++) { const a = trunk[i], b = trunk[i + 1], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz); if (!l) continue; const f = (p, o) => [p[0] - dz / l * o, p[1] + .075, p[2] + dx / l * o]; for (const o of [-.14, .1]) k.quad(f(a, o + .04), f(b, o + .04), f(b, o), f(a, o), C.dark); } scene.add(track = k.mesh(mat)); track.castShadow = false; }
+  const trams = inst(one(k => k.box(0, .1, 0, .34, .14, 1.5, C.dark).box(0, .24, 0, .36, .42, 1.6, C.red).box(0, .66, 0, .32, .07, 1.5, C.white).windows(-.09, .09, .36, .8, 2, 1, C.glass, .12, .2)), mat, 5); trams.count = 0; let tracks = null, laid = '';
+  const LINES = Object.keys(town.land || {}), shuttles = Object.fromEntries(LINES.map((d, i) => [d, { pts: track(town, d), s: 5, v: 3, i }])); // one tram goes to and fro on each line to new land
+  /** The tracks lie as soon as a line runs. Trams that do not run wait below the ground. */
+  function rails(S) {
+    const list = [...(S.tram ? [trunk] : []), ...LINES.filter(d => S.lines?.[d]).map(d => shuttles[d].pts)], key = `${!!S.tram} ${LINES.filter(d => S.lines?.[d])}`; if (key === laid || (!laid && !list.length)) return; laid = list.length ? key : '';
+    if (tracks) { scene.remove(tracks); tracks.geometry.dispose(); tracks = null; } trams.count = list.length ? 5 : 0; D.position.set(0, -20, 0); D.rotation.set(0, 0, 0); D.scale.setScalar(1); D.updateMatrix(); for (let i = 0; i < 5; i++) trams.setMatrixAt(i, D.matrix); trams.instanceMatrix.needsUpdate = true; if (!list.length) return;
+    const k = new Kit(); for (const pts of list) for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz); if (!l) continue; const f = (p, o) => [p[0] - dz / l * o, p[1] + .075, p[2] + dx / l * o]; for (const o of [-.14, .1]) k.quad(f(a, o + .04), f(b, o + .04), f(b, o), f(a, o), C.dark); } scene.add(tracks = k.mesh(mat)); tracks.castShadow = false;
+  }
   const rides = [{ s: 4, v: 3 }, { s: trunk.length * .6, v: -3 }];
   const fleet = Array.from({ length: 3 }, (_, i) => { const m = new T.Mesh(ship, mat); m.castShadow = false; m.visible = false; scene.add(m); return { m, t: -1, i }; });
   const puff = new T.InstancedMesh(new T.IcosahedronGeometry(.42, 1), new T.MeshLambertMaterial({ color: '#efece6', transparent: true, opacity: .42, depthWrite: false }), 40); puff.frustumCulled = false; scene.add(puff);
@@ -252,7 +258,7 @@ export function makeView(host, town, on) {
       if (crate && n < 80) { loads.setColorAt(n, rgb(C.wood)); put(loads, n++, f.x, f.y - .02, f.z, f.i, .72); } // whoever sits at the quay sits on a crate
       if (f.carry && !f.hide && n < 80) { loads.setColorAt(n, rgb(C.wood)); put(loads, n++, f.x, f.y + hop + .58, f.z, 0, .55); }
     });
-    for (let i = Math.min(all.length, CROWD - 16); i < CROWD; i++) put(figure, i, 0, -9, 0, 0, 0);
+    for (let i = Math.min(all.length, CROWD - SEATS); i < CROWD; i++) put(figure, i, 0, -9, 0, 0, 0);
     carts.count = Math.min(24, life.carts.length);
     for (let i = 0; i < carts.count; i++) { const c = life.carts[i]; put(carts, i, c.x, c.y, c.z, c.ry, .8); if (c.full) { loads.setColorAt(n, rgb(LOAD[c.good])); put(loads, n++, c.x, c.y + .29, c.z, c.ry, .8); } }
     loads.count = n;
@@ -262,7 +268,7 @@ export function makeView(host, town, on) {
   /** Riders stand on the steps of the trams: as many as are really on their way */
   function board(at) {
     const all = life.riders();
-    for (let i = 0; i < 16; i++) { const r = rides[i % 2], j = i >> 1; if (i >= all) continue; const s = r.s + (Math.floor(j / 2) - 1.5) * .7, p = at(s), a = at(s - .7), b = at(s + .7), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, o = j % 2 ? .25 : -.25; put(figure, CROWD - 16 + i, p[0] - (b[2] - a[2]) / l * o, p[1] + .2, p[2] + (b[0] - a[0]) / l * o, 0, .9); }
+    for (let i = 0; i < 16; i++) { const r = rides[i % 2], j = i >> 1; if (i >= all) continue; const s = r.s + (Math.floor(j / 2) - 1.5) * .7, p = at(s), a = at(s - .7), b = at(s + .7), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, o = j % 2 ? .25 : -.25; put(figure, CROWD - SEATS + i, p[0] - (b[2] - a[2]) / l * o, p[1] + .2, p[2] + (b[0] - a[0]) / l * o, 0, .9); }
     figure.instanceMatrix.needsUpdate = true;
   }
   /** dt in seconds of picture time, run is 0 when paused */
@@ -274,6 +280,15 @@ export function makeView(host, town, on) {
     const lane = S.tram ? .5 : .33;
     autos.count = Math.min(16, Math.ceil((S.life?.drive || 0) * 40)); for (let i = 0; i < autos.count; i++) { const c = drives[i], L = trunk.length - 2; c.s += c.v * k * 2; if (c.s < 1 || c.s > L) { c.v = -c.v; c.s = c.s < 1 ? 1 : L; } if (!open && c.s > cut0 && c.s < cut1) { c.s = c.s < (cut0 + cut1) / 2 ? cut0 : cut1; c.v = -c.v; } const j = Math.floor(c.s), f = c.s - j, a = trunk[j], b = trunk[j + 1], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, g = c.v > 0 ? 1 : -1; D.position.set(a[0] + dx * f - dz / l * lane * g, a[1] + (b[1] - a[1]) * f + .05, a[2] + dz * f + dx / l * lane * g); D.rotation.set(0, Math.atan2(dx * g, dz * g), 0); D.scale.setScalar(.85); D.updateMatrix(); autos.setMatrixAt(i, D.matrix); } if (autos.count) autos.instanceMatrix.needsUpdate = true;
     if (S.tram) { const L = trunk.length - 3, at = s => { const j = Math.floor(s), f = s - j, a = trunk[j], b = trunk[j + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }; if (Math.abs(rides[0].s - rides[1].s) < 5 && (rides[1].s - rides[0].s) * (rides[0].v - rides[1].v) > 0) for (const r of rides) r.v = -r.v; rides.forEach((r, i) => { r.s += r.v * k * (S.bridge.shut ? 0 : 2); if (r.s < 2) { r.s = 2; r.v = Math.abs(r.v); } if (r.s > L) { r.s = L; r.v = -Math.abs(r.v); } const p = at(r.s), a = at(Math.max(0, r.s - .7)), b = at(Math.min(L + 1, r.s + .7)); D.position.set(p[0], p[1] + .05, p[2]); D.rotation.set(0, Math.atan2(b[0] - a[0], b[2] - a[2]), 0); D.scale.setScalar(1); D.updateMatrix(); trams.setMatrixAt(i, D.matrix); }); trams.instanceMatrix.needsUpdate = true; board(p => at(Math.max(0, Math.min(L + 1, p)))); }
+    for (const d of LINES) {
+      const r = shuttles[d], L = r.pts.length - 2; if (!S.lines?.[d]) continue;
+      const at = s => { s = Math.max(0, Math.min(L, s)); const j = Math.floor(s), f = s - j, a = r.pts[j], b = r.pts[j + 1]; return [0, 1, 2].map(q => a[q] + (b[q] - a[q]) * f); };
+      r.s += r.v * k * 2; if (r.s < 5) { r.s = 5; r.v = Math.abs(r.v); } if (r.s > L - 1) { r.s = L - 1; r.v = -Math.abs(r.v); } // it stops short of the main road, where the other trams pass
+      const p = at(r.s), a = at(r.s - .7), b = at(r.s + .7), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, all = life.riders(d);
+      D.position.set(p[0], p[1] + .05, p[2]); D.rotation.set(0, Math.atan2(b[0] - a[0], b[2] - a[2]), 0); D.scale.setScalar(1); D.updateMatrix(); trams.setMatrixAt(2 + r.i, D.matrix);
+      for (let i = 0; i < Math.min(8, all); i++) { const o = i % 2 ? .25 : -.25, q = at(r.s + ((i >> 1) - 1.5) * .7); put(figure, CROWD - SEATS + 16 + r.i * 8 + i, q[0] - (b[2] - a[2]) / l * o, q[1] + .2, q[2] + (b[0] - a[0]) / l * o, 0, .9); }
+    }
+    if (laid) trams.instanceMatrix.needsUpdate = figure.instanceMatrix.needsUpdate = true;
     { const up = S.water ? .95 : 0; water.position.y += (-2.45 + up - water.position.y) * Math.min(1, dt * .8); }
     for (const f of fleet) { f.m.visible = f.t >= 0; if (f.t < 0) continue; f.t += k * .085; const t = f.t < 1 ? f.t : f.t < 1.6 ? 1 : 2.6 - f.t, q = 1 - (1 - t) * (1 - t); if (f.t > 2.6) { f.t = -1; continue; } const a = pathAt(q), b = pathAt(Math.min(1, q + .01)), c = pathAt(Math.max(0, q - .01)); f.m.position.set(a[0], water.position.y + 2.5 + Math.sin(clock * 1.4 + f.i) * .04, a[1]); f.m.rotation.y = Math.atan2(b[0] - c[0], b[1] - c[1]) + (f.t > 1.6 ? 0 : 0); }
     let n = 0; for (const b of town.lots) { const c = CHIMNEY[b.kind]; if (!c || !live.has(b.id)) continue; const power = b.kind === 'station' ? Math.min(1, coalNeed(S) / 60) * (output(S) > 0 ? 1 : 0) : b.kind === 'mill' ? S.mill.jobs / 82 * (1 - idling(S, 'mill')) : S.kiln.jobs / 86 * (1 - idling(S, 'kiln')), fx = b.uz * b.side, fz = -b.ux * b.side; for (let i = 0; i < 10; i++) { const t = (clock * .09 + i / 10) % 1; D.position.set(b.x + fz * c[0] + fx * c[2] + t * 5, b.y + c[1] + t * 5.5, b.z - fx * c[0] + fz * c[2] - t * 1.6); D.rotation.set(0, 0, 0); D.scale.setScalar(i / 10 < power ? (.45 + t * 2.1) * (t > .8 ? (1 - t) * 5 : 1) : 0); D.updateMatrix(); if (n < 40) puff.setMatrixAt(n++, D.matrix); } } puff.count = n; puff.instanceMatrix.needsUpdate = true;

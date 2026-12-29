@@ -30,6 +30,7 @@ Facts Facts::read(const Json &j) {
   f.rent = table(j, "rent");
   f.camp = table(j, "camp");
   f.centre = table(j, "centre");
+  f.lines = table(j, "lines");
   f.townJobs = num(j, "townJobs");
   f.wage = table(j, "wage");
   f.policy = table(j, "policy");
@@ -87,6 +88,7 @@ void Facts::write(Json &j) const {
   const auto number = [](Json &at, const char *k, double v, double or_ = 0) { if (num(at, k, or_) != v) at[k] = v; };
   put("camp", camp);
   put("centre", centre);
+  put("lines", lines);
   number(j, "townJobs", townJobs);
   put("wage", wage);
   put("policy", policy);

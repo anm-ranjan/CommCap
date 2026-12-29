@@ -2,11 +2,11 @@
 // town.json never changes during a game. Each state file is one moment. The format is described in /archive/CommCap/godot/3D_Godot_Handover.md on Jarvis.
 // Usage: node tools/snapshot.mjs <folder> [seed ...]     three towns if no seed is given
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { makeTown, SIZE, ROAD, LIMIT, FOOT } from '../js/town.js';
+import { makeTown, track, SIZE, ROAD, LIMIT, FOOT } from '../js/town.js';
 import { SEEDS } from '../js/seeds.js';
 import * as R from '../js/rules.js';
 import * as Core from '../js/core.js';
-import { coalNeed, output } from '../js/electric.js';
+import { coalNeed, output, gridShare } from '../js/electric.js';
 import { makeLife, neglect, shutters, rooms, idling } from '../js/life.js';
 
 export const FORMAT = 1;
@@ -27,9 +27,9 @@ export function stateOf(T, S, life) {
     const shop = S.stores?.list.find(x => x.lot === l.id), work = site.get(l.id) ?? (l.rise ? 1 - l.rise / (l.kind === 'works' ? 20 : 10) : null), built = !!l.on && !l.rise;
     return { id: l.id, built, site: work == null ? null : r3(work), level: l.up || 0, firm: S.firms.find(f => f.lot === l.id)?.k ?? null, shutters: shop ? shutters(shop.shut) : 0, neglect: shop ? neglect(shop.theft) : 0, centre: clubs.includes(l.id), smoke: built ? r3(Math.max(0, Math.min(1, smoke(l)))) : 0, goods: shop?.goods ?? {} };
   });
-  const people = [...life.people, ...life.guards].filter(f => !f.hide).map(f => ({ job: f.key ?? null, act: f.mode === 'spot' ? f.at.act : 'walk', kid: !!f.kid, guard: !!f.guard, carry: !!f.carry, x: r3(f.x), y: r3(f.y), z: r3(f.z) }));
+  const people = [...life.people, ...life.guards].filter(f => !f.hide).map(f => ({ id: f.guard ? 100000 + life.guards.indexOf(f) : f.i /* stays with the figure, also while it is indoors and missing here */, job: f.key ?? null, act: f.mode === 'spot' ? f.at.act : 'walk', kid: !!f.kid, guard: !!f.guard, carry: !!f.carry, x: r3(f.x), y: r3(f.y), z: r3(f.z) }));
   const carts = life.carts.map(c => ({ good: c.full ? c.good : null, x: r3(c.x), y: r3(c.y), z: r3(c.z), ry: r3(c.ry) }));
-  return { format: FORMAT, seed: T.seed, side: S.side, week: S.week, season: Math.floor((S.week % 48) / 12), highWater: !!S.water, land: Object.fromEntries(Object.keys(T.land).map(d => { const p = S.projects.find(p => p.plan === 'land' && p.d === d); return [d, S.lots.some(l => l.land && l.d === d && l.kind !== 'taken') ? 1 : p ? r3(p.done / 4) : 0]; })), tram: !!S.tram, secondFerry: !!S.ferry2, bridge: { built: S.bridge.open ? 1 : bridge ? r3(bridge.done / 4) : 0, broken: S.bridge.shut > 0 }, lots, people, carts, boats: life.boats.filter(b => b.on).map(b => ({ x: r3(b.x), z: r3(b.z), ry: r3(b.ry) })) };
+  return { format: FORMAT, seed: T.seed, side: S.side, week: S.week, season: Math.floor((S.week % 48) / 12), highWater: !!S.water, land: Object.fromEntries(Object.keys(T.land).map(d => { const p = S.projects.find(p => p.plan === 'land' && p.d === d); return [d, S.lots.some(l => l.land && l.d === d && l.kind !== 'taken') ? 1 : p ? r3(p.done / 4) : 0]; })), tram: !!S.tram, tramLines: S.tram ? [null, ...Object.keys(S.lines || {}).filter(d => S.lines[d])].map(d => track(T, d).map(p => p.map(r3))) : [], homeLight: S.power ? r3(0.3 + 0.7 * gridShare(S)) : 0.3 /* oil lamps, and what electric power adds */, secondFerry: !!S.ferry2, bridge: { built: S.bridge.open ? 1 : bridge ? r3(bridge.done / 4) : 0, broken: S.bridge.shut > 0 }, lots, people, carts, boats: life.boats.filter(b => b.on).map(b => ({ x: r3(b.x), z: r3(b.z), ry: r3(b.ry) })) };
 }
 if (process.argv[1] && import.meta.url.endsWith('tools/snapshot.mjs') && process.argv[1].endsWith('snapshot.mjs')) {
   const [dir, ...seeds] = process.argv.slice(2);
@@ -43,7 +43,7 @@ if (process.argv[1] && import.meta.url.endsWith('tools/snapshot.mjs') && process
     // Not a real game: every site is built and every variant shows, so that each asset can be seen in its place
     const full = structuredClone(first), firms = ['cannery', 'furniture', 'engines', 'appliances']; let n = 0;
     for (const l of full.lots) { if (l.as) l.kind = l.as, delete l.as; if (l.kind === 'taken') continue; l.on = 1; const most = { works: 3, station: 2, ...R.GROW }[l.kind]; if (most) l.up = l.id % (most + 1); }
-    const x = look({ ...full, tram: true, bridge: { ...full.bridge, open: true, shut: 0 } }); x.example = 'made up: everything built'; // the tram runs from the start, so that carts keep to the edges
+    const x = look({ ...full, tram: true, lines: Object.fromEntries(Object.keys(T.land).map(d => [d, 1])), bridge: { ...full.bridge, open: true, shut: 0 } }); x.homeLight = 1; x.example = 'made up: everything built'; // the tram runs from the start, so that carts keep to the edges
     for (const l of x.lots) { const kind = full.lots[l.id].kind; if (kind === 'works') l.firm = firms[n++ % 4]; if (kind === 'shop') { l.shutters = l.id % 3; l.neglect = l.id % 5; } if (['mill', 'kiln', 'station'].includes(kind)) l.smoke = 1; if (kind === 'cottage' && l.id % 17 === 0) /* a few building sites, too */ { l.built = false; l.site = 0.5; } }
     put('state-full', x); console.log(`town ${seed}: ${x.lots.length} lots, ${T.trees.length} trees, ${x.people.length} people, ${x.carts.length} carts`);
   }

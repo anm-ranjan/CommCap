@@ -132,6 +132,15 @@ private:
       return;
     }
   }
+  /** A tram line to the new land where this household lives or works, or in the own district of a group */
+  void tramline() {
+    std::vector<std::string> at{d};
+    if (house) {
+      at.clear();
+      for (const auto &h : s.houses->list) if (h.id == house) for (const int lot : {homeLot(s, h), h.at}) if (lot >= 0 && s.lot(lot)->land) at.push_back(s.lot(lot)->d);
+    }
+    for (const auto &x : at) if (!block(s, *findPlan("tramline"), x)) return add("tramline", build() + "a tram line to the new land in " + districtName(x), {"build", "tramline", x}, preview("tramline", x));
+  }
   void lessTax() {
     if (p.is("pension") && f.rule("pension") < 150) raisePension(30);
     if (f.rule("tax") > 10) add("tax", "Lower the income tax, so more is left", {"budget", "tax"}, rule("tax", std::max(10.0, f.rule("tax") - 4)));
@@ -416,7 +425,7 @@ void Search::wish(const Reason &x) {
 }
 /** Long ways: cross the river faster, ride, or bring the building closer */
 void Search::way(const std::string &why, const Reason &x) {
-  if (why == "waywork" && s.plan() && allotment(s) != ByWork) slowly("bywork", "Give homes to whoever works closest", {"budget", "allot"}, rule("allot", ByWork), "Works over some months, a few families at a time");
+  if ((why == "waywork" || why == "wayrest") && s.plan() && allotment(s) != ByWork) slowly("bywork", "Give homes to whoever works closest", {"budget", "allot"}, rule("allot", ByWork), "Works over some months, a few families at a time");
   if (x.facts.at("cut").flag) {
     if (f.open) add("ferry", build() + "a second ferry until the bridge is repaired", {"build", "ferry"}, preview("ferry"));
     else {
@@ -424,6 +433,7 @@ void Search::way(const std::string &why, const Reason &x) {
       add("ferry", build() + "a second ferry, quick and cheap", {"build", "ferry"}, preview("ferry"));
     }
   } else if (!f.tram) add("tram", build() + "a tram line over the bridge", {"build", "tram"}, preview("tram"));
+  tramline();
   if (why == "wayclinic") add("clinic", here(build() + "a clinic"), {"build", "clinic", d}, preview("clinic", d));
   else if (why == "wayschool") add("school", here(build() + "a primary school"), {"build", "school", d}, preview("school", d));
   else if (why == "waypark") add("park", here(build() + "a park"), {"build", "park", d}, preview("park", d));
