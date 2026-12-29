@@ -594,6 +594,7 @@ export function migrate(S) {
   S.policy.patrol ??= 0;
   S.policy.oldplaces ??= 0; // places in state-run homes for the old, and the part of the pension that residents pay
   S.policy.oldshare ??= 60;
+  if (S.side === 'plan') S.policy.allot ??= 0; // who gets a home: 0 closest to work, 1 longest wait, 2 officials first
   for (const g of S.groups) if (g.moved > g.n - g.out) g.moved = Math.max(0, g.n - g.out); // games from before 28 December, evening, could count one too many
   S.centre ??= { harbour: 0, old: 0, quarry: 0 };
   if (S.side !== 'plan') S.policy.jobs ??= 0;

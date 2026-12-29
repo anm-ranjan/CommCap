@@ -42,6 +42,7 @@ struct Lot {
   std::optional<int> up, rise; // floors added, and weeks until private builders finish
   Json raw;
   bool low = false;            // it floods first
+  std::optional<double> worth; // of the place, against the average home. Capitalist side only, see site.hpp
   int floors() const { return up.value_or(0); }
 };
 /** A factory. The part from mood on belongs to private firms only. */

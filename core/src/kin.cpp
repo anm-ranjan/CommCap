@@ -3,6 +3,7 @@
 #include "planning.hpp"
 #include "profile.hpp"
 #include "retire.hpp"
+#include "site.hpp"
 #include "who.hpp"
 #include "works.hpp"
 #include <algorithm>
@@ -109,7 +110,7 @@ void kin(State &s) {
     if (!h.with) continue;
     const auto f = all.find(h.with);
     Household *family = f == all.end() ? nullptr : f->second;
-    const bool lost = !family || family->guest != h.id || family->home < 0, poor = !lost && family->owes > DEEP * s.facts.rent.at(district(s, *family));
+    const bool lost = !family || family->guest != h.id || family->home < 0, poor = !lost && family->owes > DEEP * rentOf(s, *family);
     const bool leaves = !lost && !poor && free > 0 && (s.week + h.id) % OFTEN == 0 && canPay(s, h);
     if (!lost && !poor && !leaves) continue;
     if (family && family->guest == h.id) family->guest = 0;

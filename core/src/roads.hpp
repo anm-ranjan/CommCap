@@ -19,6 +19,10 @@ struct Way {
 };
 /** The way between two lots. There is only one, because no streets form a circle. */
 Way wayBetween(const Map &, int lotA, int lotB);
+/** The same between two places on the streets */
+Way wayBetween(const Map &, Map::Spot, Map::Spot);
+/** Minutes from a lot to a place on the streets */
+double minutesTo(const State &, int lot, Map::Spot);
 /** Minutes from door to door today: on foot, by tram on a long way, and by ferry while there is no bridge */
 double minutes(const State &, int lotA, int lotB);
 } // namespace commcap

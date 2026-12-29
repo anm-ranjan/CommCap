@@ -27,7 +27,8 @@ Map Map::read(const Json &j) {
   m.bank0 = river.at(0), m.bank1 = river.at(1);
   return m;
 }
-Way wayBetween(const Map &m, int lotA, int lotB) {
+Way wayBetween(const Map &m, int lotA, int lotB) { return wayBetween(m, m.lots.at(lotA), m.lots.at(lotB)); }
+Way wayBetween(const Map &m, Map::Spot a, Map::Spot b) {
   Way w;
   const auto go = [&](int road, int from, int to) {
     if (from > to) std::swap(from, to);
@@ -36,7 +37,6 @@ Way wayBetween(const Map &m, int lotA, int lotB) {
     if (road == 1 && from <= m.bank0 && to >= m.bank1) w.water = m.bank1 - m.bank0;
   };
   // A road always has a higher number than the one it leaves, so the higher of the two walks towards the other
-  auto a = m.lots.at(lotA), b = m.lots.at(lotB);
   while (a.road != b.road) {
     auto &x = a.road > b.road ? a : b;
     go(x.road, 0, x.at);
@@ -45,11 +45,12 @@ Way wayBetween(const Map &m, int lotA, int lotB) {
   go(a.road, a.at, b.at);
   return w;
 }
-double minutes(const State &s, int lotA, int lotB) {
-  const Way w = wayBetween(*s.map, lotA, lotB);
+static double take(const State &s, const Way &w) {
   const bool ferry = w.water && !s.facts.linked();
   const double dry = w.steps - (ferry ? w.water : 0), foot = dry / WALK + (ferry ? s.facts.ferry2 ? FERRIES : FERRY : 0);
   if (!s.facts.tram || !s.facts.linked()) return foot;
   return std::min(foot, (w.steps - w.main) / WALK + w.main / TRAM + STOP);
 }
+double minutes(const State &s, int lotA, int lotB) { return take(s, wayBetween(*s.map, lotA, lotB)); }
+double minutesTo(const State &s, int lot, Map::Spot to) { return take(s, wayBetween(*s.map, s.map->lots.at(lot), to)); }
 } // namespace commcap

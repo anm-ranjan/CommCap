@@ -1,5 +1,6 @@
 #include "week.hpp"
 #include "retire.hpp"
+#include "site.hpp"
 #include "electric.hpp"
 #include "govern.hpp"
 #include "arrivals.hpp"
@@ -55,7 +56,7 @@ double pays(State &s, const std::string &from, const std::string &to, double x, 
 double above(const Who &w, double each) { return std::max(0.0, w.money - w.n * each); }
 
 /** The rent of one household. Owners pay none, and without a home there is none. */
-double rentDue(const State &s, const Who &w) { return w.owner() || w.h->home < 0 || w.h->with || w.h->care ? 0 : s.facts.rent.at(w.d); }
+double rentDue(const State &s, const Who &w) { return w.owner() || w.h->home < 0 || w.h->with || w.h->care ? 0 : rentOf(s, *w.h); }
 
 /** The mill against the ships. Smaller mills cost more per piece, so losses feed on themselves. Adds to the ships of this week. */
 double cloth(State &s, double n, double ships) {
@@ -193,6 +194,7 @@ void rents(State &s) {
 /** Where homes are short, rents climb, and owners build cottages if there is timber */
 void housing(State &s) {
   Economy &e = s.eco;
+  placesWorth(s);
   if (s.houses) rents(s);
   for (const std::string d : {"harbour", "old", "quarry"}) {
     double here = 0;

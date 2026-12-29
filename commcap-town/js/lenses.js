@@ -31,10 +31,11 @@ export function lens(S, k, good) {
   const share = (list, f) => (list.filter(f).length / list.length) * 100;
   if (k === 'homes') {
     const by = R.lives(S);
+    const rents = d => { const all = S.side === 'plan' ? [] : S.lots.filter(l => l.on && l.d === d && ['cottage', 'flats'].includes(l.kind) && l.worth).map(l => S.rent[d] * l.worth); return all.length ? `, rent ${Math.round(Math.min(...all))} to ${Math.round(Math.max(...all))}` : ''; };
     for (const l of S.lots) if (l.on && ['cottage', 'flats'].includes(l.kind)) paint[l.id] = home.has(l.id) ? shade(100 - share(home.get(l.id), h => by.get(h.id)?.k === 'home')) : FREE;
     for (const d in R.DISTRICTS) {
       const free = Math.floor(R.homes(S, d) - H.filter(h => (h.home != null ? S.lots[h.home].d : h.camp) === d).reduce((n, h) => n + (h.with ? 0 : h.care ? 0.5 : 1), 0));
-      labels.push({ d, head: R.DISTRICTS[d], small: free >= 1 ? `${num(free)} homes free` : 'every home taken', bad: free < 1 });
+      labels.push({ d, head: R.DISTRICTS[d], small: `${free >= 1 ? `${num(free)} homes free` : 'every home taken'}${rents(d)}`, bad: free < 1 });
     }
   }
   if (k === 'goods') {

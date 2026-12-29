@@ -1,6 +1,8 @@
 #include "needs.hpp"
 #include "kin.hpp"
 #include "retire.hpp"
+#include "site.hpp"
+#include "allot.hpp"
 #include "electric.hpp"
 #include "works.hpp"
 #include "bank.hpp"
@@ -16,7 +18,7 @@
 
 namespace commcap {
 struct Town {
-  double all = 0, fresh = 0, gap = 0, service = 0;
+  double all = 0, fresh = 0, gap = 0, service = 0, favours = 0;
   struct Place { double here = 0, homes = 0, tents = 0, parks = 0; };
   std::map<std::string, Place> at;      // each district
   double clinicsEast = 0, clinicsAll = 0, schoolsEast = 0, schoolsAll = 0, halls = 0, smallClasses = 0, taught = 0;
@@ -82,7 +84,7 @@ Town survey(State &s) {
   t.all = population(s), t.fresh = newcomers(s), t.want = wanting(s), t.offer = offer(s, t.want, t.want), t.lowCoal = coalShort(s, t.want[Appliances]), t.sootAt = smokeAt(s), t.soot = smoke(s);
   t.streets = neighbours(s);
   if (!s.plan()) t.gap = gini(s);
-  else t.idleCash = idleCash(s);
+  else t.idleCash = idleCash(s), t.favours = favours(s);
   for (const std::string d : {"harbour", "old", "quarry"}) t.at[d] = {0, homes(s, d), camps(s, d), static_cast<double>(count(s, "park", d))};
   t.clinicsEast = count(s, "clinic", "quarry"), t.clinicsAll = count(s, "clinic"), t.schoolsEast = count(s, "school", "quarry"), t.schoolsAll = count(s, "school"), t.halls = count(s, "hall");
   t.smallClasses = care(s), t.taught = lessons(s);
@@ -171,6 +173,7 @@ void planNeeds(State &s, const Who &g, const Town &town, Losses &L, double net) 
   L(Cost, "food", std::max(0.0, food * g.eats / g.n / net - 0.2) * 210, [&] { return facts({{"price", food}, {"set", 1}}); });
   if (!owner) L(Cost, "rentup", std::max(0.0, rent - 5) * 7, [&] { return facts({{"rent", rent}}); });
   L(Cost, "cloth", std::max(0.0, cloth / net - 0.24) * 170, [&] { return facts({{"price", cloth}, {"set", 1}}); });
+  if (!owner && g.h) L(Faith, "favours", town.favours * (f.reformed("press") ? 45 : 30));
   if (!owner) L(Faith, "perks", perks * (f.reformed("press") ? 0.42 : 0.24));
   else L(Rest, "noperks", std::max(0.0, 40 - perks) * 0.8);
   L(Faith, "closed", f.closed ? 30 : 0);
@@ -289,9 +292,9 @@ void housed(const State &s, const Who &w, Losses &L, double lacking, double livi
   if (h.with) return L(Home, "withkin", 30);
   if (h.guest) L(Home, "lodger", std::min(34.0, 14.0 + 5 * static_cast<double>(h.kids.size())), [&] { return facts({{"kids", static_cast<int>(h.kids.size())}}); });
   if (h.home < 0) return L(Home, "nohome", 90, [&] { return facts({{"d", d}, {"short", lacking}, {"cap", cap}, {"living", living}}); });
-  L(Home, s.plan() ? "list" : "crowded", std::min(60.0, (lacking / living) * 170), [&] { return facts({{"short", lacking}, {"d", d}, {"cap", cap}, {"living", living}, {"fresh", newcomers(s)}}); });
-  const double rent = s.facts.rent.at(d);
-  L(Home, "rent", std::max(0.0, rent / pays - 0.22) * 170, [&] { return facts({{"rent", rent}, {"d", d}}); });
+  L(Home, s.plan() ? "list" : "crowded", std::min(60.0, (lacking / living) * 170) * (allotment(s) == ByWait ? 0.65 : 1), [&] { return facts({{"short", lacking}, {"d", d}, {"cap", cap}, {"living", living}, {"fresh", newcomers(s)}}); });
+  const double rent = rentOf(s, h), most = s.facts.rent.at(d); // near: the place makes it dear, not the shortage
+  L(Home, "rent", std::max(0.0, rent / pays - 0.22) * 170, [&] { return facts({{"rent", rent}, {"d", d}, {"near", rent > most * 1.1}}); });
   // The fear of losing the home shrinks as soon as the money suffices again
   const double left = pays - meal - s.facts.priceCloth * 0.9 - 4.6;
   if (h.owes > 0) L(Home, "arrears", 55 * std::min(1.0, h.owes / (12 * rent)) * clamp(1 - left / rent, 0.4, 1), [&] { return facts({{"owes", jsRound(h.owes)}, {"rent", rent}}); });

@@ -1448,7 +1448,7 @@ function household(h) {
   )}”</blockquote></div>
   <div class="facts">${row('Home', h.home != null ? `${lotName(S.lots[h.home])}, ${R.DISTRICTS[S.lots[h.home].d]}` : h.camp ? `Emergency home, ${R.DISTRICTS[h.camp]}` : 'None', h.home)}${row('Work', placeOf(h), h.at)}${
     life.way != null ? row('Way to work', plural(Math.max(1, Math.round(life.way)), 'minute')) : ''
-  }${shop ? row('Buys at', `Shop, ${R.DISTRICTS[shop.d]}`, shop.id) : ''}${row('Savings', num(h.savings) + ' crowns')}${h.nest ? row('For old age', num(h.nest) + ' crowns') : ''}${h.care ? row('Lives in', h.care === 2 ? 'A private home' : 'A home for the old') : ''}${h.with ? row('Lives with', called(S.households.list.find(x => x.id === h.with))) : h.guest ? row('Took in', called(S.households.list.find(x => x.id === h.guest))) : ''}${h.owes ? row('Owes in rent', num(h.owes) + ' crowns') : ''}${row('Schooling', learned.length ? cap1(learned[0]) : 'None')}</div>
+  }${shop ? row('Buys at', `Shop, ${R.DISTRICTS[shop.d]}`, shop.id) : ''}${row('Savings', num(h.savings) + ' crowns')}${h.nest ? row('For old age', num(h.nest) + ' crowns') : ''}${h.care ? row('Lives in', h.care === 2 ? 'A private home' : 'A home for the old') : ''}${h.with ? row('Lives with', called(S.households.list.find(x => x.id === h.with))) : h.guest ? row('Took in', called(S.households.list.find(x => x.id === h.guest))) : ''}${!planned() && h.home != null && !h.with && !h.care && h.group !== 'yara' ? row('Rent', `${rentAt(S.lots[h.home]).toFixed(1)} a week`) : ''}${h.owes ? row('Owes in rent', num(h.owes) + ' crowns') : ''}${row('Schooling', learned.length ? cap1(learned[0]) : 'None')}</div>
   ${
     top
       ? `<div class="why"><span>Needs most, and why</span><b>${R.NEEDS[top.k]}</b><p>${top.parts
@@ -1515,7 +1515,7 @@ function building(l) {
     l.on > 1 ? `, built in year ${R.date(l.on).year}` : ''
   }.${buys ? ` ${plural(buys, 'household buys', 'households buy')} here.` : ''}${work.length ? ` ${plural(work.length, 'household works', 'households work')} here, and the way takes ${plural(Math.max(1, Math.round(far)), 'minute')} on average.` : ''}</p></div>${
     job ? `<div class="job"><h3>${R.PLANS[job.plan].name}</h3><p class="soft">${job.wait ? `Waiting for ${job.wait}.` : `${Math.round(job.done * 25)}% finished.`}</p></div>` : ''
-  }${rooms(S, town, l.d) === l.id ? `<p>The youth and family centre rents its rooms here. ${S.centre[l.d] >= 24 ? 'Everybody in the district knows it.' : `It opened ${plural(Math.max(1, S.centre[l.d]), 'week')} ago. After half a year everybody knows it.`}</p>` : ''}${streetAt(l)}${deeds(l)}${shelves(l)}${goodsAt(l)}${
+  }${!planned() && S.households && l.on && ['cottage', 'flats'].includes(l.kind) ? `<p>The rent here is <b>${rentAt(l).toFixed(1)}</b> a week. ${Math.abs((l.worth ?? 1) - 1) < 0.05 ? 'The place makes no difference' : l.worth > 1 ? `Being near the centre adds ${pct(l.worth - 1)}%` : `Being far from the centre takes off ${pct(1 - l.worth)}%`}.</p>` : ''}${rooms(S, town, l.d) === l.id ? `<p>The youth and family centre rents its rooms here. ${S.centre[l.d] >= 24 ? 'Everybody in the district knows it.' : `It opened ${plural(Math.max(1, S.centre[l.d]), 'week')} ago. After half a year everybody knows it.`}</p>` : ''}${streetAt(l)}${deeds(l)}${shelves(l)}${goodsAt(l)}${
     ['harbour', 'shop'].includes(l.kind) && l.on
       ? `<p class="${road.strain > 1.1 ? 'hold' : 'soft'}">${plural(Math.round(road.n), 'cart')} serve the whole town. ${road.strain > 1.1 ? `They have ${pct(road.strain)}% of the work they can do, so some goods wait.` : `They are busy ${pct(road.strain)}% of their time.`}${planned() ? ' People at the harbour drive them.' : ''}</p>`
       : ''
@@ -1655,7 +1655,7 @@ function deeds(l) {
   if (!l.on && !f) return state + choices(acts);
   if (['cottage', 'flats'].includes(k)) {
     acts.push(...['flats', 'park', 'clinic', 'school'].map(p => works(p, l.d, `${R.PLANS[p].name} here`)));
-    if (planned()) dials = ['rentPrice'];
+    if (planned()) dials = ['rentPrice'], (more = allot());
   }
   if (k === 'mill') {
     const room = planned() ? C.room(S, 'mill') : S.mill.cap,
@@ -1721,6 +1721,10 @@ const OLD = {
   },
   share: () => ['Own share of residents', 0, 90, '% of the pension', `Residents pay this part of their pension, now ${num((pensionNow() * S.policy.oldshare) / 100)} a week each. A high share saves the town money. If less than 4 crowns are left, nobody can live there.`],
 };
+/** Who gets a home on the communist side */
+const allot = () => (S.households ? `<h3 id="allot">Who gets a home first</h3><div class="pick slim">${['Closest to work', 'Longest wait', 'Officials'].map((x, i) => btn('allot', i, x, on((S.policy.allot || 0) === i))).join('')}</div><p class="soft">${['Short ways to work. Pensioners wait last.', 'Everybody knows their turn, so waiting hurts less. Many live far from their work, and the party grumbles.', 'The party likes it. Officials and the most loyal move to the centre, others have to make room, and everybody sees it.'][S.policy.allot || 0]}</p>` : '');
+/** Rent by place, capitalist side. As rentAt() in core/src/site.cpp */
+const rentAt = l => S.rent[l.d] * (l.worth ?? 1);
 /** What a pensioner receives in a week. As pensionOf() in core/src/kin.cpp */
 const pensionNow = () => (planned() ? S.pay.tomas : (24 * S.policy.pension) / 100) * (S.part ?? 1);
 /** The three school budgets, what they cost, and what has come of them */
@@ -1823,7 +1827,7 @@ function planPanel() {
     20,
     '',
     'A higher price shortens the queue and brings money in.',
-  )}${slide('spirits', ...DIAL.spirits)}${slide('rentPrice', 'Rent', 1, 10, '', 'The same for everyone. Low rent does not build a single flat.')}${slide(
+  )}${slide('spirits', ...DIAL.spirits)}${slide('rentPrice', 'Rent', 1, 10, '', 'The same for everyone. Low rent does not build a single flat.')}${allot()}${slide(
     'grain',
     'Grain from abroad each week',
     0,
@@ -2157,6 +2161,12 @@ const GO = {
     const e = R.act(S, { t: 'policy', k: 'first', v: +v });
     if (e) return toast(e, 'bad');
     toast(['Homes and factories share the power alike.', 'Homes get their power first.', 'Factories get their power first.'][v], 'good');
+    draw(true);
+  },
+  allot: v => {
+    const e = R.act(S, { t: 'policy', k: 'allot', v: +v });
+    if (e) return toast(e, 'bad');
+    toast(['Homes go to whoever works closest.', 'Homes go to whoever has waited longest.', 'Officials and the most loyal get the best homes first.'][v], 'good');
     draw(true);
   },
   site: v => {

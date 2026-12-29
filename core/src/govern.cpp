@@ -275,11 +275,13 @@ void firstOrders(State &s) {
     set("trades", 120, "Spent more on the vocational school");
     set("university", 0, "Stopped paying for university places");
     set("perks", std::min(100.0, now("perks") + 30), "Gave officials more");
+    if (s.houses) set("allot", 2, "Gave the best homes to officials");
     for (const char *f : {"farm", "mill", "kiln"}) order(s, action({{"t", "target"}, {"k", f}, {"v", 115}}));
     remember(s, "Raised the targets");
   } else if (k == "reform") {
     set("university", 40, "Paid for university places");
     set("perks", 0, "Closed the special shops");
+    if (s.houses) set("allot", 1, "Gave homes to whoever has waited longest");
     set("spread", std::max(25.0, now("spread")), "Paid skilled work better");
   }
 }

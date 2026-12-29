@@ -1,4 +1,5 @@
 #include "remedies.hpp"
+#include "allot.hpp"
 #include "kin.hpp"
 #include "electric.hpp"
 #include "bank.hpp"
@@ -271,7 +272,11 @@ void Search::planned(const std::string &why) {
   const auto wage = [&] { set("wage", "Raise wages", "wage", std::min(50.0, rule("wage") + 4)); };
   const auto pension = [&] { set("pension", "Raise the pensions", "pension", std::min(150.0, rule("pension") + 30)); };
   const std::string work = p.work;
-  if (why == "list") {
+  if (why == "favours") {
+    set("bywait", "Give homes to whoever has waited longest", "allot", ByWait);
+    set("bywork", "Give homes to whoever works closest", "allot", ByWork);
+  } else if (why == "list") {
+    if (s.houses && allotment(s) != ByWait) set("bywait", "Give homes to whoever has waited longest, so everybody knows their turn", "allot", ByWait);
     add("flats", here("Order flats"), {"build", "flats", d}, preview("flats", d));
     add("crews", "Move more people to the building firm", {"budget", "build"}, {}, true);
   } else if (why == "queuefood") {
@@ -400,6 +405,7 @@ void Search::wish(const Reason &x) {
 }
 /** Long ways: cross the river faster, ride, or bring the building closer */
 void Search::way(const std::string &why, const Reason &x) {
+  if (why == "waywork" && s.plan() && allotment(s) != ByWork) slowly("bywork", "Give homes to whoever works closest", {"budget", "allot"}, rule("allot", ByWork), "Works over some months, a few families at a time");
   if (x.facts.at("cut").flag) {
     if (f.open) add("ferry", build() + "a second ferry until the bridge is repaired", {"build", "ferry"}, preview("ferry"));
     else {

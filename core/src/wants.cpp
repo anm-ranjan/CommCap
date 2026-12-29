@@ -1,4 +1,5 @@
 #include "wants.hpp"
+#include "site.hpp"
 #include "electric.hpp"
 #include "deals.hpp"
 #include "learning.hpp"
@@ -40,7 +41,7 @@ double goodsPrice(const State &s, Want k) {
 }
 /** Crowns a household can spend each week on more than it needs */
 double spareCash(const State &s, const Who &g, const Offer &o) {
-  const double earns = income(s, g), idle = o.plan ? 0 : g.out / g.n, has = earns * (1 - (o.plan ? 0 : o.tax / 100)), rent = g.p->owner() ? 0 : o.plan ? o.rent : s.facts.rent.at(g.d),
+  const double earns = income(s, g), idle = o.plan ? 0 : g.out / g.n, has = earns * (1 - (o.plan ? 0 : o.tax / 100)), rent = g.p->owner() ? 0 : o.plan ? o.rent : g.h ? (g.h->with || g.h->care ? 0 : rentOf(s, *g.h)) : s.facts.rent.at(g.d),
                food = (o.food * g.eats * (1 - (o.plan ? 0 : o.bread / 100))) / g.n;
   return std::max(0.0, has * (1 - idle) + ((earns * o.dole) / 100) * idle - rent - food - o.cloth - 4.5) * 0.6 +
          std::max(0.0, g.money / g.n - 60) * 0.025;

@@ -44,7 +44,7 @@ State State::read(Json j) {
   for (const auto &g : j.at("groups").items) s.groups.push_back({g.at("id").text(), g.at("n").integer(), g.at("kids").integers(), g.at("out").integer(), g.at("moved").integer(), maybeInt(g, "firm"), g.at("trust").number(), g.at("was").number(), maybeInt(g, "serv"), {}, g});
   for (const auto &l : j.at("lots").items) {
     const Json *d = l.find("d");
-    s.lots.push_back({l.at("id").integer(), l.at("kind").text(), d && !d->isNull() ? d->text() : "", l.at("on").integer(), maybeInt(l, "up"), maybeInt(l, "rise"), l, l.truth("low")});
+    s.lots.push_back({l.at("id").integer(), l.at("kind").text(), d && !d->isNull() ? d->text() : "", l.at("on").integer(), maybeInt(l, "up"), maybeInt(l, "rise"), l, l.truth("low"), l.find("worth") ? std::optional<double>(l.at("worth").number()) : std::nullopt});
   }
   for (const auto &f : j.at("firms").items) {
     Firm x;
@@ -183,6 +183,7 @@ Json State::write() const {
     ls.items[i]["on"] = lots[i].on;
     set(ls.items[i], "up", lots[i].up);
     set(ls.items[i], "rise", lots[i].rise);
+    if (lots[i].worth) ls.items[i]["worth"] = *lots[i].worth;
   }
   Json fs = Json::array(), ps = Json::array();
   for (const auto &f : firms) {

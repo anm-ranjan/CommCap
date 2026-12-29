@@ -3,6 +3,8 @@
 #include "needs.hpp"
 #include "planning.hpp"
 #include "profile.hpp"
+#include "site.hpp"
+#include "allot.hpp"
 #include "works.hpp"
 #include <algorithm>
 #include <map>
@@ -12,6 +14,9 @@ namespace {
 constexpr int COTTAGE = 5, FLATS = 30, CAMP = 40;
 constexpr int MOVES = 4;          // families who move closer to their work in a month
 constexpr double WORTH = 6;       // minutes a move has to save on each way
+constexpr double BOTH = 1;        // minutes each of two families has to gain when they change homes
+constexpr int BEHIND = 6;         // places a pensioner waits behind the others where homes go to whoever works closest
+constexpr int ASK = 24;           // families who look for somebody to change with in a month
 const char *const DISTRICTS[] = {"harbour", "old", "quarry"};
 using Members = std::vector<Household *>;
 
@@ -145,16 +150,28 @@ public:
     else if (!h.work.empty()) aims = buildings(s, h.work);
     int found = -1;
     double least = 0;
+    const Wish wish = s.plan() ? Wish{} : Wish::of(s, h);
     for (const auto &[id, l] : lots) {
       if (l.free < size(h)) continue;
       double x = 0;
       for (size_t i = 0; i < aims.size(); i++) x = i ? std::min(x, minutes(s, id, aims[i])) : minutes(s, id, aims[i]);
-      if (l.d != mine) x += aims.empty() ? 60 : 5; // friends and family live here
+      x *= wish.way;
+      if (l.d != mine) x += aims.empty() && s.plan() ? 60 : 5; // friends and family live here
+      if (!s.plan()) x += price(wish, id);
       if (found < 0 || x < least) found = id, least = x;
     }
     return {found, least};
   }
-  double cost(const Household &h) const { return minutes(s, h.home, h.at) + (lots.at(h.home).d != h.kind->home ? 5 : 0); }
+  /** The free home nearest to the centre */
+  int central() const {
+    int found = -1;
+    double least = 0;
+    for (const auto &[id, l] : lots) if (l.free >= 2) if (const double x = toCentre(s, id); found < 0 || x < least) found = id, least = x;
+    return found;
+  }
+  double price(const Wish &w, int lot) const { return w.crown * rentAt(s, lot) + w.near * toCentre(s, lot); }
+  double cost(const Household &h) const { return s.plan() ? cost(h, h.home, {}) : cost(h, h.home, Wish::of(s, h)); }
+  double cost(const Household &h, int lot, const Wish &w) const { return (h.at >= 0 ? minutes(s, lot, h.at) * w.way : 0) + (lots.at(lot).d != h.kind->home ? 5 : 0) + (s.plan() ? 0 : price(w, lot)); }
   void take(Household &h, int lot) {
     if (h.home >= 0) lots.at(h.home).free += size(h);
     if (!h.camp.empty()) camps.at(h.camp)++, h.camp.clear();
@@ -185,20 +202,56 @@ private:
   std::map<int, Room> lots;
   std::map<std::string, int> camps;
 };
+/** Homes are nearly always all taken, so families change with each other: one wants a shorter way or the centre, the other a lower rent. Both have to gain. */
+void changeHomes(State &s, Housing &homes) {
+  const bool plan = s.plan(); // the state looks at the sum, a family at its own gain
+  struct One { Household *h; Wish w; double now; };
+  std::vector<One> all;
+  for (auto &h : s.houses->list) if (h.home >= 0 && !h.with && !h.care && h.work != "build") { const Wish w = plan ? Wish{} : Wish::of(s, h); all.push_back({&h, w, homes.cost(h, h.home, w)}); }
+  if (all.empty()) return;
+  int moves = 0;
+  const size_t from = static_cast<size_t>(s.week / 4) * ASK % all.size(); // everybody gets a turn
+  for (size_t i = 0; i < std::min<size_t>(ASK, all.size()) && moves < MOVES; i++) {
+    One &a = all[(from + i) % all.size()], *best = nullptr;
+    double most = WORTH;
+    for (auto &b : all) {
+      if (b.h->home == a.h->home) continue;
+      const double mine = a.now - homes.cost(*a.h, b.h->home, a.w), theirs = b.now - homes.cost(*b.h, a.h->home, b.w);
+      if ((plan || (mine >= BOTH && theirs >= BOTH)) && mine + theirs > most) most = mine + theirs, best = &b;
+    }
+    if (!best) continue;
+    std::swap(a.h->home, best->h->home);
+    a.now = homes.cost(*a.h, a.h->home, a.w), best->now = homes.cost(*best->h, best->h->home, best->w);
+    moves++;
+  }
+}
 void assignHomes(State &s, bool moving) {
   Housing homes(s);
   auto &list = s.houses->list;
-  // Whoever has waited longest chooses first
-  for (auto &h : list) {
-    if (h.home >= 0) continue;
+  // Whoever has waited longest chooses first. On the communist side the rule of the state decides.
+  const Allot rule = allotment(s);
+  std::vector<Household *> queue;
+  for (auto &h : list) if (h.home < 0) queue.push_back(&h);
+  const std::set<int> first = rule == ByFavour ? favoured(s) : std::set<int>{};
+  if (s.plan() && rule != ByWait) {
+    std::map<const Household *, int> place; // without a way to work people wait behind some of the others, and favours come before everything
+    for (size_t i = 0; i < queue.size(); i++) place[queue[i]] = static_cast<int>(i) + (rule == ByWork ? queue[i]->kind->is("pension") ? BEHIND : 0 : first.count(queue[i]->id) ? -1000 : 0);
+    std::stable_sort(queue.begin(), queue.end(), [&](const Household *a, const Household *b) { return place.at(a) < place.at(b); });
+  }
+  for (Household *one : queue) {
+    Household &h = *one;
     if (h.care && homes.room(h)) continue;
     h.care = 0; // no room in the whole town
-    if (homes.free() > 0 && !h.barred) homes.take(h, homes.best(h).first);
+    if (homes.free() > 0 && !h.barred) homes.take(h, rule == ByWait || first.count(h.id) ? homes.central() : homes.best(h).first);
     else if (h.camp.empty()) homes.shelter(h);
   }
-  if (!moving || s.week % 4 || homes.free() <= 0) return;
+  if (!moving || s.week % 4) return;
+  if (rule == ByWork) changeHomes(s, homes); // on the communist side the state orders it
+  if (rule == ByFavour) favourHomes(s);
+  if (rule == ByWait) return; // nobody moves out of turn
+  if (homes.free() <= 0) return;
   std::vector<std::pair<double, Household *>> far;
-  for (auto &h : list) if (h.home >= 0 && h.at >= 0 && h.work != "build") if (const double x = homes.cost(h); x > WORTH) far.emplace_back(x, &h);
+  for (auto &h : list) if (h.home >= 0 && (s.plan() ? h.at >= 0 : !h.with && !h.care) && h.work != "build") if (const double x = homes.cost(h); x > WORTH) far.emplace_back(x, &h);
   std::stable_sort(far.begin(), far.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
   int moves = 0;
   for (const auto &[now, h] : far) {

@@ -30,6 +30,8 @@ Real-time town and trade game in the browser. The player funds and signs; the to
 
 Run locally: `python3 -m http.server`, then open http://localhost:8000.
 
+`node tools/snapshot.mjs <folder>` writes towns and their state as JSON for another engine. The 3D work in Godot reads these files.
+
 After a change: `node tools/test.mjs` (speed, replay, money totals, balance) and `node tools/towns.mjs 1000` (faults in towns). `node tools/recipes.mjs 90` checks that no fixed recipe wins every time, while an adapting player does.
 `node tools/ways.mjs` checks that every need has something the player can do about it, and `node tools/lenders.mjs bank` compares the lenders. `node tools/planner.mjs 0 1 normal` plays the communist side. `node tools/selling.mjs` compares four ways of selling.
 `node tools/bank.mjs late` compares ways of handling the bank, and `node tools/money.mjs` counts sudden jumps in ordinary payments. `node tools/schools.mjs market 0 cut` plays four terms with schools cut, and `invest` in its place plays them with schools paid for.

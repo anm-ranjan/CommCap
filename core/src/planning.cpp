@@ -1,5 +1,6 @@
 #include "planning.hpp"
 #include "kin.hpp"
+#include "allot.hpp"
 #include "electric.hpp"
 #include "deals.hpp"
 #include "firms.hpp"
@@ -277,7 +278,7 @@ void partyMood(State &s) {
   for (const auto &l : p.last) met += l.second.goal != 0 ? std::min(1.1, l.second.said / l.second.goal) : 1;
   met /= std::max<size_t>(1, p.last.size());
   for (const auto &k : makers()) targets += s.facts.target.at(k);
-  const double goal = clamp(12 + met * 30 + s.facts.rule("perks") * 0.22 + (approval(s) - 40) * 0.5 + (s.eco.money.at("state") > 0 ? 5 : -10) - static_cast<double>(s.facts.reforms.size()) * 3 + (targets / static_cast<double>(makers().size()) - 100) * 0.15 - std::min(12.0, p.printed / 8000), 0, 100);
+  const double goal = clamp(12 + met * 30 + s.facts.rule("perks") * 0.22 + (allotment(s) == ByFavour ? 3 : allotment(s) == ByWait ? -3 : 0) + (approval(s) - 40) * 0.5 + (s.eco.money.at("state") > 0 ? 5 : -10) - static_cast<double>(s.facts.reforms.size()) * 3 + (targets / static_cast<double>(makers().size()) - 100) * 0.15 - std::min(12.0, p.printed / 8000), 0, 100);
   s.party += (goal - s.party) * 0.02;
   if (p.printed > 0) p.printed = std::max(0.0, p.printed - 120);
   if (s.facts.closed && s.week % 4 == 0) like(s, {}, -0.35);
@@ -292,7 +293,7 @@ void drain(State &s) {
 
 No setting(State &s, const Json &a) {
   struct Limit { const char *k; double from, to; };
-  static const Limit LIMITS[] = {{"wage", 20, 50}, {"spread", 0, 60}, {"foodPrice", 3, 16}, {"clothPrice", 3, 20}, {"rentPrice", 1, 10}, {"grain", 0, 300}, {"perks", 0, 100}, {"treats", 0, 100}, {"wares", 0, 100}, {"home", 0, 100}, {"upkeep", 0, 130}, {"pension", 50, 150}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"coal", 0, 12}, {"first", 0, 2}, {"spirits", 2, 20}, {"patrol", 0, 100}, {"oldplaces", 0, 60}, {"oldshare", 0, 90}};
+  static const Limit LIMITS[] = {{"wage", 20, 50}, {"spread", 0, 60}, {"foodPrice", 3, 16}, {"clothPrice", 3, 20}, {"rentPrice", 1, 10}, {"grain", 0, 300}, {"perks", 0, 100}, {"treats", 0, 100}, {"wares", 0, 100}, {"home", 0, 100}, {"upkeep", 0, 130}, {"pension", 50, 150}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"coal", 0, 12}, {"first", 0, 2}, {"spirits", 2, 20}, {"patrol", 0, 100}, {"oldplaces", 0, 60}, {"oldshare", 0, 90}, {"allot", 0, 2}};
   const std::string k = a.word("k");
   const auto x = a.whole("v");
   const auto l = std::find_if(std::begin(LIMITS), std::end(LIMITS), [&](const Limit &y) { return k == y.k; });
