@@ -11,7 +11,7 @@ struct Reason {
   double loss;
   Json facts; // the numbers the sentence needs
   int hit = 0;     // how many households of a group feel it. 0: the group was measured as a whole
-  double most = 0; // the largest loss of a single one
+  double most = 0; // the largest loss of a single one, in the district the facts speak of
 };
 struct NeedState {
   double value = 100, care = 1, pain = 0; // value: 100 is fulfilled

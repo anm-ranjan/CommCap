@@ -403,11 +403,14 @@ Feelings feel(State &s, Town &town, const Who &g, bool words = true) {
   out.mood = clamp(100 - (0.62 * pains) / cares - (0.36 * most) / 1.4, 0, 100);
   return out;
 }
-/** What the households of a group lack on average. The facts come from the one that feels it most. */
+/** One reason of a group in one district: what its households lose there together, and the facts of the one that feels it most */
+struct Spot { std::string d; double loss, most; Json facts; };
+/** What the households of a group lack on average. The facts come from the district where the group loses most, and there from the household that feels it most. */
 Feelings together(State &s, Town &town, const std::string &group, bool words) {
   Feelings out;
   int n = 0;
   const Profile *kind = &profile(group);
+  std::array<std::vector<std::vector<Spot>>, NEEDS> spots; // for each reason, in the order of parts
   for (const auto &h : s.houses->list) {
     if (h.kind != kind) continue;
     n++;
@@ -421,14 +424,28 @@ Feelings together(State &s, Town &town, const std::string &group, bool words) {
         // The same reason about the same thing. k: a good or a firm
         const auto about = [](const Reason &y) { const Json *what = y.facts.find("k"); return what ? what->text() : std::string(); };
         const auto at = std::find_if(r.parts.begin(), r.parts.end(), [&](const Reason &y) { return std::string_view(y.why) == x.why && about(y) == about(x); });
-        if (at == r.parts.end()) { r.parts.push_back(x), r.parts.back().hit = 1; r.parts.back().most = x.loss; continue; }
-        at->loss += x.loss, at->hit++;
-        if (x.loss > at->most) at->most = x.loss, at->facts = x.facts;
+        const size_t i = static_cast<size_t>(at - r.parts.begin());
+        if (at == r.parts.end()) r.parts.push_back(x), r.parts.back().hit = 1, spots[k].emplace_back();
+        else at->loss += x.loss, at->hit++;
+        const Json *where = x.facts.find("d");
+        const std::string d = where ? where->text() : std::string();
+        auto &list = spots[k][i];
+        const auto spot = std::find_if(list.begin(), list.end(), [&](const Spot &y) { return y.d == d; });
+        if (spot == list.end()) { list.push_back({d, x.loss, x.loss, x.facts}); continue; }
+        spot->loss += x.loss;
+        if (x.loss > spot->most) spot->most = x.loss, spot->facts = x.facts;
       }
     }
   }
   if (!n) return out;
   out.mood /= n;
+  for (int k = 0; k < NEEDS; k++) {
+    for (size_t i = 0; i < spots[k].size(); i++) {
+      auto &list = spots[k][i];
+      const auto top = std::max_element(list.begin(), list.end(), [](const Spot &a, const Spot &b) { return a.loss < b.loss; });
+      out.list[k].parts[i].facts = std::move(top->facts), out.list[k].parts[i].most = top->most;
+    }
+  }
   for (auto &r : out.list) {
     r.value /= n, r.care /= n, r.pain /= n;
     for (auto &x : r.parts) x.loss /= n;

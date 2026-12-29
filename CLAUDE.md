@@ -40,6 +40,8 @@ node tools/towns.mjs 100 1      # faults in generated towns: run after changes t
 
 **Always bind the game server to `0.0.0.0`**, never to `127.0.0.1`, so that Tommie can also open it from other devices on the network.
 
+`ways.mjs`, `foe.mjs` and `schools.mjs` play the old JavaScript rules when started like this. For today's game run them from the root through the C++ rules, for example `node core/tests/tools.mjs wasm ways 0 8`.
+
 `test.mjs`, `ways.mjs`, `recipes.mjs` and `planner.mjs` play whole games and can take minutes. Run the parts of a script side by side.
 
 ## Heavy work runs on Jarvis
@@ -62,6 +64,7 @@ Tommie's rule of 28 December: a subagent on Sonnet 5.6 with high effort runs the
 - The main session checks that the number of runs is complete and looks at some raw results itself before it concludes anything.
 - Tests on Jarvis run detached (`setsid -f nohup`), so that a sleeping Mac does not stop them. Wait with short `ssh` checks in a loop, never with one long connection: it hangs when Tommie closes the lid.
 - One subagent at a time uses Jarvis for heavy work, so that two campaigns do not compete for the processors.
+- **Start with a few towns, and add more only when the result is unclear** (agreed with Tommie on 29 December). About 4 to 6 towns for each side are enough to see a large effect. Small differences in votes need far more, see "Traps in the code" in `HANDOVER.md`. Leave out variants that do not answer the question, and say before a campaign why it needs its number of runs.
 
 ## Playing the game to test it
 

@@ -5,7 +5,7 @@ Starting notes for stage 6, written on 29 December 2026. **Only the section "Dec
 ## Decided
 
 - Tommie wants the second town sooner (29 December). The rest of stage 5 is kept short.
-- Order until then: finish the tests of centre and suburbs, fix the schools, then the second town.
+- Order until then: finish the tests of centre and suburbs (done), fix the schools (measured: the rules work, only the test players need a change), then the second town.
 - Culture, press and most of the new goods come after the second town. There they gain a purpose: towns can trade, specialise and compete for people.
 - Water: Claude recommended a simple version or postponing it. Tommie agreed without choosing between the two, see question 1.
 - From before: the country starts with two towns of different strengths, joined by roads, rail and ports that the player funds. Dams wait for a second town that can be hurt by them (`networks.md`). Favours and scandals belong to this stage. The world map with 15 territories is stage 7.
@@ -57,6 +57,8 @@ Looked up on 29 December. It has not been tried out.
 - First step, before any screen: two ordinary towns with a link, run without a player, and measure whether prices, homes and wages at both ends move, gradually and in both directions.
 
 ## Questions for Tommie
+
+Asked on 29 December, not answered yet. Ask again before building the link between the towns.
 
 1. **Water:** postpone it until the second town exists, or build river, pumping station, pipes and drains first? Claude recommends postponing: a town upstream gives water its best reason.
 2. **One treasury and one set of laws for both towns, or one for each?** Claude recommends one treasury and one set of laws, with the building works chosen for each town.

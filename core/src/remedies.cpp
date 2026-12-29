@@ -13,6 +13,7 @@
 #include "places.hpp"
 #include "deals.hpp"
 #include <algorithm>
+#include <map>
 #include <functional>
 
 namespace commcap {
@@ -76,9 +77,17 @@ std::vector<std::string> sellers(const State &s, const std::string &good) {
   return out;
 }
 
+/** Where most households of a group live. Its first home when nobody is counted singly. */
+std::string mostly(const State &s, const Profile &p) {
+  std::map<std::string, int> n;
+  if (s.houses) for (const auto &h : s.houses->list) if (h.kind == &p) n[district(s, h)]++;
+  std::string best = p.home;
+  for (const auto &x : n) if (x.second > n[best]) best = x.first;
+  return best;
+}
 class Search {
 public:
-  Search(State &state, const Group &group, const Household *one = nullptr) : s(state), g(group), p(profile(group.id)), d(one ? district(state, *one) : p.home), f(state.facts), house(one ? one->id : 0), feelings(ask(state, true)), trial(bare(state)) { before = ask(trial).mood; }
+  Search(State &state, const Group &group, const Household *one = nullptr) : s(state), g(group), p(profile(group.id)), base(one ? district(state, *one) : mostly(state, p)), d(base), f(state.facts), house(one ? one->id : 0), feelings(ask(state, true)), trial(bare(state)) { before = ask(trial).mood; }
   std::vector<Remedy> run(const std::string &only);
   double gain(const Change &change) const {
     State t = trial;
@@ -90,7 +99,8 @@ private:
   State &s;
   const Group &g;
   const Profile &p;
-  const std::string d;
+  const std::string base; // where this household or most of the group live
+  std::string d;          // the district in question: the one the reason speaks of, or else base
   const Facts &f;
   const int house; // for one household only. 0: for the whole group
   Feelings ask(State &t, bool words = false) const {
@@ -544,8 +554,9 @@ std::vector<Remedy> Search::run(const std::string &only) {
   auto list = worst(feelings);
   if (!only.empty()) list.erase(std::remove_if(list.begin(), list.end(), [&](int k) { return only != NEED_NAMES[k]; }), list.end());
   else if (list.size() > 4) list.resize(4);
-  for (const int k : list) for (const auto &x : feelings.list[k].parts) s.plan() ? planned(x.why) : market(x.why);
-  for (const int k : list) for (const auto &x : feelings.list[k].parts) shared(k, x);
+  const auto at = [&](const Reason &x) { const Json *where = x.facts.find("d"); d = where && !where->text().empty() ? where->text() : base; };
+  for (const int k : list) for (const auto &x : feelings.list[k].parts) { at(x); s.plan() ? planned(x.why) : market(x.why); }
+  for (const int k : list) for (const auto &x : feelings.list[k].parts) { at(x); shared(k, x); }
 
   out.erase(std::remove_if(out.begin(), out.end(), [](const Remedy &r) { return !(r.gain > 0 || r.later || !r.note.empty()); }), out.end());
   for (auto &r : out) {

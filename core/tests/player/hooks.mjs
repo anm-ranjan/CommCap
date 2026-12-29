@@ -1,5 +1,5 @@
 // Gives the players in commcap-town/tools the core instead of the JavaScript rules, and lets them look ahead in one call
-const PLAYERS = /commcap-town\/tools\/(recipes|planner|campaign)\.mjs$/;
+const PLAYERS = /commcap-town\/tools\/(recipes|planner|campaign|ways|foe|schools)\.mjs$/;
 export async function resolve(what, from, next) {
   const m = from.parentURL && PLAYERS.test(from.parentURL) && /js\/(rules|politics)\.js$/.exec(what);
   return m ? { url: new URL(`./${m[1]}.mjs`, import.meta.url).href, shortCircuit: true } : next(what, from);

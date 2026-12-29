@@ -55,6 +55,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `tests/spirits.mjs` | Machines that break down again and again, at three prices of spirits: people stand around and drink, everybody who minds has a remedy, it passes after the repairs, and no extreme price earns the most |
 | `tests/answers.mjs` | Patrols, public works and the youth centre, each tried alone in the same town in trouble: they do what the screen says, cost money, and stop when the money does |
 | `tests/branch.mjs` | One town, one history, several answers to the same slump: every answer goes on from the same saved week. The fair way to compare answers |
+| `tests/tools.mjs` | Runs `ways`, `foe` and `schools` from `commcap-town/tools` on the core |
 | `tests/campaign.mjs` | Lets the careful players from `commcap-town/tools` play on the core, with households or with groups. `tests/player/` puts the core in the place of `rules.js` |
 | `tests/speed.mjs` | How long the needs take in C++ and in JavaScript |
 
