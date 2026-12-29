@@ -592,6 +592,8 @@ export function migrate(S) {
   S.stat.mark ??= { ...S.stat.flows };
   S.policy.wealth ??= 0;
   S.policy.patrol ??= 0;
+  S.policy.oldplaces ??= 0; // places in state-run homes for the old, and the part of the pension that residents pay
+  S.policy.oldshare ??= 60;
   for (const g of S.groups) if (g.moved > g.n - g.out) g.moved = Math.max(0, g.n - g.out); // games from before 28 December, evening, could count one too many
   S.centre ??= { harbour: 0, old: 0, quarry: 0 };
   if (S.side !== 'plan') S.policy.jobs ??= 0;
@@ -1647,7 +1649,7 @@ export function accidents(S, keep) {
 /** Youth and family centres: staff are paid, and a new centre becomes known over a year. What they do for single families is in core/src/hardship.cpp. */
 export const centres = (S, part) => {
   let open = 0;
-  for (const d in S.centre) if (S.centre[d] > 0) (S.centre[d] = Math.min(48, S.centre[d] + 1)), open++;
+  for (const d in S.centre) if (S.centre[d] > 0) (S.centre[d] = Math.min(24, S.centre[d] + 1)), open++;
   if (open) pay(S, 'state', 'rosa', open * 90 * part, 'Youth and family centres');
 };
 // ---------- Public works. You release the money in four parts; the builders do the rest. ----------
@@ -1787,7 +1789,7 @@ function finish(S, p) {
       ward: 'The fever ward is ready. It can stay for a year.',
       power: S.power > 1 ? 'The power station has grown. More homes get electric light.' : 'The first electric lights are on. People stand in the street and look up.',
       streets: 'The streets are paved. The first cars honk at the carts.',
-      centre: `The youth and family centre in ${DISTRICTS[p.d]} is open, in rented rooms. It takes about a year until people trust it.`,
+      centre: `The youth and family centre in ${DISTRICTS[p.d]} is open, in rented rooms. It takes about half a year until people trust it.`,
       camp: `Emergency homes stand in ${DISTRICTS[p.d]}. They hold ${CAMP.homes} families and last two years.`,
     }[p.plan] ||
       (up
@@ -3196,6 +3198,8 @@ export function act(S, a, byFoe = false) {
         dole: [0, 80],
         patrol: [0, 100],
         jobs: [0, 40],
+        oldplaces: [0, 60],
+        oldshare: [0, 90],
         pension: [50, 150],
         bread: [0, 50],
         duty: [0, 30],

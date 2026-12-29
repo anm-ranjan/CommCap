@@ -48,14 +48,14 @@ Every answer has a price, and the fast ones do not remove the cause.
 | More jobless pay (exists) | Slows the fall | Dear in a slump, when money is short | Capitalist |
 | Trade school (exists) | A year | Teaches a new trade, if there are jobs in it | Both |
 | Treatment at the clinic | A year or more | Needs doctors who are then missing elsewhere | Both |
-| Youth and family centre | One to two years | A building and its staff. It protects the children first | Both |
+| Youth and family centre | Half a year to a year | A building and its staff. It protects the children first | Both |
 | New firms, deals, better roads (exist) | A year or more | The real cure, and the slowest | Both |
 
 **Built on 28 December:**
 
 - **Patrols** (both sides, `core/src/street.*`): one setting for the whole town, 0 to 100%. Patrols prevent up to 65% of theft and heal nobody. Everybody feels watched a little, and badly worn people, whom they stop, feel it most.
 - **Public works** (capitalist side, `townJobs()` in `core/src/week.cpp`): up to 40 places at 60 crowns a week. At most five people start in a week, and those who have been out for longest go first. They leave for ordinary work as soon as there is some. They also mend the roads a little.
-- **Youth and family centre** (both sides, `helped()` in `core/src/hardship.cpp`): one in each district, in rented rooms, so it needs no land and old saves can have it. It takes a year to work fully and helps families with children most. It also prevents a little theft. A building of its own can come later.
+- **Youth and family centre** (both sides, `helped()` in `core/src/hardship.cpp`): one in each district, in rented rooms, so it needs no land and old saves can have it. It takes half a year to become known (a year until 29 December) and helps families with children most. It also prevents a little theft. A building of its own can come later.
 - **Theft on the communist side**, as agreed with Tommie. Shutters stay on the capitalist side: a state shop has no owner who gives up.
 
 Still open from the table: help for firms that hire people who were out long, and treatment as its own programme.

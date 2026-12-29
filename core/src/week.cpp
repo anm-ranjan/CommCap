@@ -1,4 +1,5 @@
 #include "week.hpp"
+#include "retire.hpp"
 #include "electric.hpp"
 #include "govern.hpp"
 #include "arrivals.hpp"
@@ -6,6 +7,7 @@
 #include "deals.hpp"
 #include "firms.hpp"
 #include "hardship.hpp"
+#include "kin.hpp"
 #include "learning.hpp"
 #include "ledger.hpp"
 #include "loans.hpp"
@@ -27,7 +29,7 @@ constexpr double RELIEF_WAGE = 36, RELIEF_TOOLS = 24, RELIEF_ROADS = 0.004; // p
 constexpr int RELIEF_BACK = 2;  // people who go back to their own trade in one week
 constexpr int RELIEF_HIRES = 5; // people who can start or have to go in one week
 constexpr double LIMIT_DEBT = -8000, WORLD_CLOTH = 6.3, BRICK = 96, STATE_WAGE = 48, REPAIRS = 2.2, FEES = 2.4; // what a household pays each week for repairs, clinics and schools
-constexpr double LATE = 4, EVICTED = 12; // weeks of rent: when neighbours hear of it, and when the home is lost
+constexpr double LATE = 4;                // weeks of rent when neighbours hear of it
 constexpr int BARRED = 24;                // weeks until an owner lets to such a family again
 std::vector<Group *> workers(State &s, const char *work) {
   std::vector<Group *> o;
@@ -53,7 +55,7 @@ double pays(State &s, const std::string &from, const std::string &to, double x, 
 double above(const Who &w, double each) { return std::max(0.0, w.money - w.n * each); }
 
 /** The rent of one household. Owners pay none, and without a home there is none. */
-double rentDue(const State &s, const Who &w) { return w.owner() || w.h->home < 0 ? 0 : s.facts.rent.at(w.d); }
+double rentDue(const State &s, const Who &w) { return w.owner() || w.h->home < 0 || w.h->with || w.h->care ? 0 : s.facts.rent.at(w.d); }
 
 /** The mill against the ships. Smaller mills cost more per piece, so losses feed on themselves. Adds to the ships of this week. */
 double cloth(State &s, double n, double ships) {
@@ -109,7 +111,7 @@ double cloth(State &s, double n, double ships) {
     // Bread and the home come first. Whoever is short buys fewer clothes.
     collect(s, "shop", [&](const Who &w) { return std::min(clothes(w) * f.priceCloth, std::max(0.0, w.money - rentDue(s, w) - bread(w) * f.priceFood * (1 - part) - REPAIRS - FEES)); });
     pay(s, "state", "shop", food * f.priceFood * part, "Bread support");
-    collect(s, "shop", [&](const Who &w) { return bread(w) * f.priceFood * (1 - part); });
+    collect(s, "shop", [&](const Who &w) { return w.h->care ? 0 : bread(w) * f.priceFood * (1 - part); }); // the town feeds the residents of its homes
   } else for (const auto &g : s.groups) {
     pays(s, g.id, "shop", sold * (g.n / n) * f.priceCloth);
     const double bill = ((food * eats(g)) / mouths) * f.priceFood, help = e.money.at("state") > LIMIT_DEBT ? ((bill * f.rule("bread")) / 100) * f.part : 0;
@@ -162,28 +164,30 @@ double bricks(State &s) {
   pay(s, "abroad", "kiln", spare * BRICK);
   return spare;
 }
-/** Every household pays for its own home. Whoever cannot falls behind, and after twelve unpaid weeks it loses the home. */
+/** Every household pays for its own home. Whoever cannot falls behind, and after twelve unpaid weeks it loses the home. Pensioners move in with family before that, if they can. */
 void rents(State &s) {
   const auto due = [&](const Who &w) { return rentDue(s, w); };
   const auto bill = [&](const Who &w) { const double x = due(w); return x + std::min(w.h->owes, x * 0.5); }; // old debts are paid back slowly
   std::vector<double> had;
   for (const auto &h : s.houses->list) had.push_back(std::min(bill(whoIs(s, h)), h.savings));
   collect(s, "owners", bill);
-  int late = 0, lost = 0;
+  int late = 0, lost = 0, moved = 0;
   std::string who;
   for (size_t i = 0; i < had.size(); i++) {
     Household &h = s.houses->list[i];
     if (h.barred) h.barred--;
     const double x = due(whoIs(s, h));
     h.owes = x == 0 ? 0 : fine(std::max(0.0, h.owes + x - had[i]));
+    if (x > 0 && h.owes > x * patience(h) && (moveIn(s, h) || enterHome(s, h))) { moved++; continue; }
     if (x == 0 || h.owes <= x * LATE) continue;
-    if (h.owes > x * EVICTED) {
+    if (h.owes > x * evictedAfter(h)) {
       h.home = -1, h.owes = 0, h.barred = BARRED;
       lost++;
       who = h.group;
     } else late++;
   }
   if (late) tell(s, "late", (late == 1 ? std::string("One family is") : std::to_string(late) + " families are") + " behind with the rent and may lose their home within two months. Jobless pay, pensions or cheaper bread would help them.", "bad", {}, 24);
+  if (moved) tell(s, "kin", (moved == 1 ? std::string("A pensioner has") : std::to_string(moved) + " pensioners have") + " given up their home and moved in with family or into a home for the old, because the pension did not cover the rent.", "note", "tomas", 12);
   if (lost) tell(s, "evicted", (lost == 1 ? std::string("A family has") : std::to_string(lost) + " families have") + " lost their home, because they could not pay the rent.", "bad", who, 8);
 }
 /** Where homes are short, rents climb, and owners build cottages if there is timber */
@@ -192,7 +196,7 @@ void housing(State &s) {
   if (s.houses) rents(s);
   for (const std::string d : {"harbour", "old", "quarry"}) {
     double here = 0;
-    if (s.houses) for (const auto &h : s.houses->list) here += d == district(s, h);
+    if (s.houses) for (const auto &h : s.houses->list) here += d == district(s, h) ? space(h) : 0;
     else for (const auto &g : s.groups) if (d == profile(g.id).home) here += g.n;
     here = std::max(here, 1.0);
     const double lacking = std::max(0.0, here - homes(s, d)) / here;
@@ -352,6 +356,8 @@ void upkeep(State &s, double n) {
   if (f.tram && !f.broke) pay(s, "state", "build", 150, "Tram");
   if (f.ward != 0) pay(s, "state", "nandi", 90, "Clinics");
   centres(s, 1);
+  careWeek(s, f.part);
+  oldAgeSavings(s);
   if (const double x = patrolCost(s); x > 0) pay(s, "state", "karel", x, "Patrols");
   if (s.hard && s.week % 80 == 0) s.hard--;
   f.roads = clamp(f.roads - 0.42 - carWear(s) + 0.44 * keep + RELIEF_ROADS * f.townJobs, 0, 100);

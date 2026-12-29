@@ -33,7 +33,7 @@ export function lens(S, k, good) {
     const by = R.lives(S);
     for (const l of S.lots) if (l.on && ['cottage', 'flats'].includes(l.kind)) paint[l.id] = home.has(l.id) ? shade(100 - share(home.get(l.id), h => by.get(h.id)?.k === 'home')) : FREE;
     for (const d in R.DISTRICTS) {
-      const free = R.homes(S, d) - H.filter(h => (h.home != null ? S.lots[h.home].d : h.camp) === d).length;
+      const free = Math.floor(R.homes(S, d) - H.filter(h => (h.home != null ? S.lots[h.home].d : h.camp) === d).reduce((n, h) => n + (h.with ? 0 : h.care ? 0.5 : 1), 0));
       labels.push({ d, head: R.DISTRICTS[d], small: free >= 1 ? `${num(free)} homes free` : 'every home taken', bad: free < 1 });
     }
   }

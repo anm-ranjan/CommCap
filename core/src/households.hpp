@@ -34,6 +34,9 @@ struct Household {
   int barred = 0;        // weeks until an owner lets to it again, after it lost its home
   int weeks = 0;         // without work, in one piece until now
   double worn = 0;       // how far that has worn it down, 0 to 100. See hardship.hpp
+  int with = 0, guest = 0; // the family a pensioner lives with, and the pensioner who lives with a family. 0: nobody. See kin.hpp
+  int care = 0;          // a pensioner in a home for the old, in rented rooms on the lot 'home'. 1: run by the state, 2: private
+  double nest = 0;       // whole crowns put aside for old age, in the purse 'nest'
   bool leaves = false;   // it goes this week. Never saved.
   void join(const std::string &id);
 };

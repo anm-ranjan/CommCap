@@ -15,7 +15,7 @@ function truth(S, who, needs, where) {
   who.forEach((h, i) => {
     checked++; const parts = needs[i].list.flatMap(n => n.parts), has = w => parts.find(p => p.why === w), is = (w, yes) => !!has(w) !== !!yes && wrong.push(`${where} household ${h.id} (${h.group} ${h.job}): ${w} is ${yes ? 'missing' : 'not true'}`), rich = h.group === 'yara';
     if (S.side === 'market' && !rich && h.group !== 'tomas') is('idle', h.job === 'idle');
-    if (!rich) { is('tents', h.camp); is('evicted', h.home == null && !h.camp && h.barred); is('nohome', h.home == null && !h.camp && !h.barred); }
+    if (!rich) { is('tents', h.camp); is('withkin', h.with); is('lodger', h.guest); is('evicted', h.home == null && !h.camp && h.barred); is('nohome', h.home == null && !h.camp && !h.barred); }
     is('drink', ((h.worn || 0) - 10) * 0.75 > 0.5);
     const keen = less => S.side === 'plan' ? (rich ? less : 1) : rich || (h.group === 'ines' && h.job === 'own') ? 1.5 : 1;
     { const x = S.stores.list.find(x => x.lot === mine[S.households.list.findIndex(y => y.id === h.id)]) || {}; is('unsafe', Math.max(0, (x.theft || 0) - 0.05) / 0.95 * 35 * keen(0.5) > 0.5); is('shutters', Math.max(0, (x.shut || 0) - 0.05) / 0.95 * 40 * keen(0.25) > 0.5); }

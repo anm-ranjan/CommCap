@@ -13,10 +13,11 @@ Who whoIs(const State &s, const Group &g) {
   const Profile &p = profile(g.id);
   return {&p, p.home, static_cast<double>(g.n), static_cast<double>(g.out), eats(g), s.eco.money.at(g.id), kidsOf(g), nullptr};
 }
+/** Whoever lives with family eats at its table, and the family pays */
 Who whoIs(const State &s, const Household &h) {
   const Profile &p = *h.kind;
   const int kids = static_cast<int>(h.kids.size());
-  return {&p, district(s, h), 1, h.job == Job::Idle ? 1.0 : 0.0, 1 + 0.25 * (kids - p.large), h.savings, kids, &h};
+  return {&p, district(s, h), 1, h.job == Job::Idle ? 1.0 : 0.0, (h.with ? 0 : 1) + (h.guest ? 1 : 0) + 0.25 * (kids - p.large), h.savings, kids, &h};
 }
 std::vector<Who> everybody(const State &s) {
   std::vector<Who> out;

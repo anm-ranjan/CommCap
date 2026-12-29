@@ -34,7 +34,9 @@ double pay(State &s, const std::string &from, const std::string &to, double amou
 }
 double pay(State &s, const std::string &from, const std::string &to, double amount, const char *why, const std::vector<double> &weight) {
   const double a = transfer(s, from, to, amount, why);
-  if (s.houses && a != 0) spread(s, from, -a, weight);
+  if (!s.houses || a == 0) return a;
+  if (isGroup(s, from)) spread(s, from, -a, weight);
+  else if (isGroup(s, to)) spread(s, to, a, weight);
   return a;
 }
 void make(State &s, const std::string &g, double n, const Spot &at) { s.eco.goods.at(g) += n; s.eco.made.at(g) += n; land(s, g, n, at); }

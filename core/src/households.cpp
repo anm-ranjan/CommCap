@@ -1,5 +1,7 @@
 #include "households.hpp"
+#include "retire.hpp"
 #include "hardship.hpp"
+#include "kin.hpp"
 #include "who.hpp"
 #include "wants.hpp"
 #include "places.hpp"
@@ -36,6 +38,15 @@ int target(const State &s, School k) {
 void heir(State &s, const std::string &group, Household &from, const std::vector<int> &gone) {
   Members list;
   for (Household *h : of(s, group)) if (std::find(gone.begin(), gone.end(), h->id) == gone.end()) list.push_back(h);
+  if (from.nest > 0) { // money for old age goes to any family in town, which can spend it
+    Members any;
+    for (auto &h : s.houses->list) if (&h != &from && !h.kind->is("pension") && std::find(gone.begin(), gone.end(), h.id) == gone.end()) any.push_back(&h);
+    if (!any.empty()) {
+      Household &h = *any[pick(s, any.size())];
+      s.eco.money.at("nest") -= from.nest, s.eco.money.at(h.group) += from.nest;
+      h.savings += from.nest, from.nest = 0;
+    }
+  }
   if (list.empty()) return;
   list[pick(s, list.size())]->savings += from.savings;
   from.savings = 0;
@@ -54,14 +65,17 @@ void settle(State &s) {
       for (Household *h : of(s, g.id)) if (!h->speaks && std::find(gone.begin(), gone.end(), h->id) == gone.end()) (list.push_back(h), h->job == Job::Idle ? idle.push_back(h) : void());
       Household *who = nullptr;
       for (Household *h : list) if (h->leaves) who = h;
+      const bool retires = !s.plan() && more["tomas"] > 0 && g.id != "tomas" && !who;
       if (who) list = {who};
+      else if (retires) {} // whoever has saved for long is likely to be old
       else if (!idle.empty()) list = idle;
       if (list.empty()) break;
       who = nullptr;
-      for (int i = 0; i < 5; i++) if (Household *h = list[pick(s, list.size())]; !who || h->kids.size() < who->kids.size()) who = h;
+      for (int i = 0; i < 5; i++) if (Household *h = list[pick(s, list.size())]; !who || (retires ? h->nest > who->nest : h->kids.size() < who->kids.size())) who = h;
       if (more["tomas"] > 0 && g.id != "tomas" && !who->leaves) {
         s.eco.money.at(g.id) -= who->savings, s.eco.money.at("tomas") += who->savings; // it keeps what it saved
         who->join("tomas"), who->job = Job::Own, more["tomas"]--;
+        stopWork(s, *who);
       } else {
         gone.push_back(who->id);
         heir(s, g.id, *who, gone);
@@ -215,6 +229,7 @@ std::vector<std::string> mismatches(const State &s) {
   std::vector<std::string> out = misplaced(s);
   for (auto &x : misplacedGoods(s)) out.push_back(std::move(x));
   if (!s.houses) return out;
+  for (auto &x : misplacedKin(s)) out.push_back(std::move(x));
   const auto same = [&](const std::string &what, double have, double want) { if (have != want) out.push_back(what + ": " + whole(have) + " instead of " + whole(want)); };
   int basic = 0, trade = 0, degree = 0;
   std::vector<int> ids;
@@ -222,11 +237,15 @@ std::vector<std::string> mismatches(const State &s) {
   for (const auto &h : s.houses->list) {
     basic += (h.school & Basic) != 0, trade += (h.school & Trade) != 0, degree += (h.school & Degree) != 0;
     ids.push_back(h.id);
+    if (h.nest < 0) out.push_back("household " + std::to_string(h.id) + " owes its old age");
     if (h.savings < 0) out.push_back("household " + std::to_string(h.id) + " is below zero");
   }
   std::sort(ids.begin(), ids.end());
   if (std::adjacent_find(ids.begin(), ids.end()) != ids.end()) out.push_back("two households have the same number");
   same("basic schooling", basic, target(s, Basic)), same("trade", trade, target(s, Trade)), same("degree", degree, target(s, Degree));
+  double nest = 0;
+  for (const auto &h : s.houses->list) nest += h.nest;
+  if (const auto i = s.eco.money.find("nest"); nest != 0 || i != s.eco.money.end()) same("savings for old age", nest, i == s.eco.money.end() ? 0 : i->second);
   for (const auto &g : s.groups) {
     if (g.out < 0 || g.moved < 0 || g.out + g.moved > g.n) out.push_back(g.id + ": more jobs are counted than households");
     int n = 0, speaks = 0;
@@ -253,7 +272,7 @@ Households Households::read(const Json &j) {
   for (const auto &h : j.at("list").items) {
     const auto job = std::find(JOB_NAMES.begin(), JOB_NAMES.end(), h.at("job").text());
     if (job == JOB_NAMES.end()) throw std::runtime_error("unknown job: " + h.at("job").text());
-    x.list.push_back({h.at("id").integer(), h.at("group").text(), &profile(h.at("group").text()), static_cast<Job>(job - JOB_NAMES.begin()), h.at("school").integer(), h.at("savings").number(), h.truth("speaks"), h.at("kids").integers(), h.find("home") ? h.at("home").integer() : -1, h.word("camp"), h.word("work"), h.find("at") ? h.at("at").integer() : -1, number(h, "trust"), number(h, "mood"), number(h, "level"), number(h, "owes"), static_cast<int>(number(h, "barred")), static_cast<int>(number(h, "weeks")), number(h, "worn")});
+    x.list.push_back({h.at("id").integer(), h.at("group").text(), &profile(h.at("group").text()), static_cast<Job>(job - JOB_NAMES.begin()), h.at("school").integer(), h.at("savings").number(), h.truth("speaks"), h.at("kids").integers(), h.find("home") ? h.at("home").integer() : -1, h.word("camp"), h.word("work"), h.find("at") ? h.at("at").integer() : -1, number(h, "trust"), number(h, "mood"), number(h, "level"), number(h, "owes"), static_cast<int>(number(h, "barred")), static_cast<int>(number(h, "weeks")), number(h, "worn"), static_cast<int>(number(h, "with")), static_cast<int>(number(h, "guest")), static_cast<int>(number(h, "care")), number(h, "nest")});
   }
   return x;
 }
@@ -273,6 +292,10 @@ Json Households::write() const {
     if (h.barred) x["barred"] = h.barred;
     if (h.weeks) x["weeks"] = h.weeks;
     if (h.worn > 0) x["worn"] = h.worn;
+    if (h.with) x["with"] = h.with;
+    if (h.guest) x["guest"] = h.guest;
+    if (h.care) x["care"] = h.care;
+    if (h.nest) x["nest"] = h.nest;
     rows.items.push_back(std::move(x));
   }
   j["rng"] = static_cast<int>(rng), j["last"] = last, j["list"] = std::move(rows);

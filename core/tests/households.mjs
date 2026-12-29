@@ -41,7 +41,7 @@ function count(S) {
   }
   const homes = {}, tents = {}, KINDS = { kiln: ['kiln'], farm: ['farm'], mill: ['mill'], owner: ['mill'], shop: ['shop'], service: ['shop'], port: ['harbour'], clinic: ['clinic'], school: ['school', 'vocational'] };
   for (const h of H) {
-    if (h.home != null) homes[h.home] = (homes[h.home] || 0) + 1; if (h.camp) tents[h.camp] = (tents[h.camp] || 0) + 1;
+    if (h.home != null && !h.with) homes[h.home] = (homes[h.home] || 0) + (h.care ? 0.5 : 1); if (h.camp) tents[h.camp] = (tents[h.camp] || 0) + 1;
     const l = S.lots[h.at], f = S.firms.find(f => f.k === h.work);
     if (h.at != null && h.work !== 'build' && !(l.on && (f ? f.lot === l.id : KINDS[h.work]?.includes(l.kind)))) bad.push(`household ${h.id} works as ${h.work} in a ${l.kind}`);
   }

@@ -363,7 +363,7 @@ export function makeLife(town) {
       const b = !f.kid && mix(f.i * 5 + 2) < q * 0.7 && shops[f.d][f.i % shops[f.d].length]?.b;
       f.rest = b ? { id: 'queue' + b.id, node: nodeOf(b), path: [], act: 'queue', shop: b, line: (queues[b.id] ??= []) } : f.home == null ? stand('street', heart[f.d], f.i) : inside(town.lots[f.home]);
       f.job = place(f) || f.rest;
-      const c = f.kid && centre[f.d] != null && mix(f.i * 7 + 3) < (S.centre[f.d] / 48) * 0.6 ? town.lots[centre[f.d]] : null;
+      const c = f.kid && centre[f.d] != null && mix(f.i * 7 + 3) < Math.min(1, S.centre[f.d] / 24) * 0.6 ? town.lots[centre[f.d]] : null;
       f.club = c && outside(c, f.i, 'play');
       if (f.mode === 'new') begin(f);
     }

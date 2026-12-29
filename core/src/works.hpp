@@ -36,7 +36,7 @@ double room(const State &);
 void works(State &);
 /** One week of the youth and family centres: staff are paid, and a new centre becomes known. part: of the wages that the town can pay */
 void centres(State &, double part);
-/** What the centre of a district has reached, 0 to 1. After a year it is fully known. */
+/** What the centre of a district has reached, 0 to 1. After half a year it is fully known. */
 double centre(const State &, const std::string &district);
 void accidents(State &, double keep);
 } // namespace commcap

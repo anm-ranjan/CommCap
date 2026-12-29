@@ -1,4 +1,6 @@
 #include "needs.hpp"
+#include "kin.hpp"
+#include "retire.hpp"
 #include "electric.hpp"
 #include "works.hpp"
 #include "bank.hpp"
@@ -41,6 +43,7 @@ double camps(const State &s, const std::string &d) {
 }
 /** Minutes a way may take before anybody minds, and what each further minute costs. People go to work and to school every day, to the others now and then. */
 constexpr double GAP = 0.15; // from here on fortunes seem unfair to single households. In whole campaigns the gap lies between 0.12 and 0.23.
+constexpr double OWN_SHARE = 0.3; // how much each percent of the pension that goes to the home for the old hurts
 constexpr double NO_KIDS = 0.4; // schools matter less to those without children, but they do matter
 constexpr double EASY = 3, TO_WORK = 3, TO_SCHOOL = 2, TO_CLINIC = 2, TO_PARK = 1.5;
 double newcomers(const State &s) { return s.folk.arrived - (s.flow.h.empty() ? 0 : s.flow.h.front()); }
@@ -92,7 +95,7 @@ Town survey(State &s) {
   }
   for (const auto &h : s.houses->list) {
     const std::string d = district(s, h);
-    t.at[d].here++, t.sick[d == "quarry"]++;
+    t.at[d].here += space(h), t.sick[d == "quarry"]++;
     for (const int age : h.kids) t.pupils[d == "quarry"] += age >= 6 && age < 14;
     if (const char *own = h.kind->work; !h.work.empty() && h.work != own) t.elsewhere[own]++;
   }
@@ -135,6 +138,7 @@ void planNeeds(State &s, const Who &g, const Town &town, Losses &L, double net) 
   const std::string work = g.h && !g.h->work.empty() && (f.target.count(g.h->work) || f.wear.find(g.h->work) != f.wear.end()) ? g.h->work : p.work; // where it was sent
   const bool owner = p.owner(), pension = p.is("pension");
   L(Health, "cold", f.cold * 75);
+  if (g.h && g.h->care) L(Cost, "ownshare", f.rule("oldshare") * OWN_SHARE, [&] { return facts({{"share", f.rule("oldshare")}}); });
   if (!owner && !pension) L(Cost, "nothing", (g.h ? clamp((g.money - 450) / 1100, 0, 1) : town.idleCash) * (g.h ? 28 : 38) * (1 - f.rule("treats") / 160), [&] { return facts({{"save", jsRound(g.money / g.n)}}); });
   if (const auto w = f.wear.find(work); w != f.wear.end()) L(Work, "worn", std::max(0.0, 65 - w->second) * 0.7, [&] { return facts({{"k", work}}); });
   if (pension) L(Work, "pension", clamp(18 + (100 - f.rule("pension")) * 0.5, 0, 60));
@@ -280,6 +284,10 @@ void housed(const State &s, const Who &w, Losses &L, double lacking, double livi
   const std::string d = w.d;
   if (h.home < 0 && !h.camp.empty()) return L(Home, "tents", 70, [&] { return facts({{"d", d}, {"left", s.facts.camp.at(d)}}); });
   if (h.home < 0 && h.barred) return L(Home, "evicted", 95, [&] { return facts({{"d", d}, {"left", h.barred}}); });
+  if (h.care == 2) return; // comfortable, and dear
+  if (h.care) return L(Home, "oldhome", 18);
+  if (h.with) return L(Home, "withkin", 30);
+  if (h.guest) L(Home, "lodger", std::min(34.0, 14.0 + 5 * static_cast<double>(h.kids.size())), [&] { return facts({{"kids", static_cast<int>(h.kids.size())}}); });
   if (h.home < 0) return L(Home, "nohome", 90, [&] { return facts({{"d", d}, {"short", lacking}, {"cap", cap}, {"living", living}}); });
   L(Home, s.plan() ? "list" : "crowded", std::min(60.0, (lacking / living) * 170), [&] { return facts({{"short", lacking}, {"d", d}, {"cap", cap}, {"living", living}, {"fresh", newcomers(s)}}); });
   const double rent = s.facts.rent.at(d);
@@ -302,7 +310,7 @@ Feelings feel(State &s, Town &town, const Who &g, bool words = true) {
   // Grown children who wait for a home of their own count as well, two to a household
   const double living = here + jsRound(((s.young / 2.0) * here) / all), cap = place.homes, lacking = std::max(0.0, living - cap),
                net = income(s, g) * (1 - (plan ? 0 : f.rule("tax") / 100)), idle = g.out / g.n,
-               meal = plan ? 0 : ((f.priceFood * g.eats) / g.n) * (1 - f.rule("bread") / 100), pays = plan ? net : net * (1 - idle) + ((income(s, g) * f.rule("dole")) / 100) * idle;
+               meal = plan || (g.h && g.h->care) ? 0 : ((f.priceFood * g.eats) / g.n) * (1 - f.rule("bread") / 100), pays = plan ? net : net * (1 - idle) + ((income(s, g) * f.rule("dole")) / 100) * idle + (g.h && pension ? fromNest(*g.h) : 0);
   if (g.h && !owner) housed(s, g, L, lacking, living, cap, pays, meal);
   else if (!owner) {
     L(Home, plan ? "list" : "crowded", std::min(75.0, (lacking / living) * 230), [&] { return facts({{"short", lacking}, {"d", d}, {"cap", cap}, {"living", living}, {"fresh", fresh}}); });
@@ -320,7 +328,9 @@ Feelings feel(State &s, Town &town, const Who &g, bool words = true) {
     if (f.broke) L(Work, "broke", (pension || g.in("state") ? 90 : 44) * (1 - f.part));
     if (f.strike && g.in(f.strike->at.c_str())) L(Work, "strike", 40, [&] { return facts({{"left", f.strike->left}}); });
     L(Work, "tax", std::max(0.0, f.rule("tax") - 16) * 1.4, [&] { return facts({{"tax", f.rule("tax")}}); });
-    L(Cost, "cloth", std::max(0.0, (f.priceCloth * 0.9) / pays - 0.14) * 210, [&] { return facts({{"price", f.priceCloth}, {"tariff", f.rule("tariff")}, {"jobs", s.mill.jobs}, {"modern", s.mill.modern}}); });
+    if (g.h && g.h->care == 2) {} // the fee covers what they need
+    else if (g.h && g.h->care) L(Cost, "ownshare", f.rule("oldshare") * OWN_SHARE, [&] { return facts({{"share", f.rule("oldshare")}}); });
+    else L(Cost, "cloth", std::max(0.0, (f.priceCloth * 0.9) / pays - 0.14) * 210, [&] { return facts({{"price", f.priceCloth}, {"tariff", f.rule("tariff")}, {"jobs", s.mill.jobs}, {"modern", s.mill.modern}}); });
     L(Cost, "food", std::max(0.0, meal / pays - 0.14) * 210, [&] { return facts({{"price", meal}}); });
     capitalNeeds(s, g, L);
     if (!owner) {

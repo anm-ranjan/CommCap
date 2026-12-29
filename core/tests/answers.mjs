@@ -24,9 +24,9 @@ for (const seed of SEEDS.slice(first, first + many)) {
     check(theft(S) < theft(none) * 0.75, `${where}: patrols do not lower theft: ${theft(S)} against ${theft(none)}`); check(share(S) > share(none) * 0.8, `${where}: patrols heal people, which they must not`); check(paid(S, 'Patrols') > 50, `${where}: patrols cost nothing`);
     const who = S.households.list.filter((h, i) => i % 4 === 0), all = ask(S, who.map(h => ({ fn: 'needs', house: h.id }))).results, todo = who.flatMap((h, i) => all[i].list.filter(n => n.parts.some(p => MINDED.includes(p.why))).map(n => [h, n]));
     check(todo.some(x => x[1].parts.some(p => p.why === 'watched')), `${where}: nobody feels watched`); ask(S, todo.map(([h, n]) => ({ fn: 'remedies', house: h.id, only: n.k }))).results.forEach((r, i) => check(r.some(x => !x.no), `${where}: household ${todo[i][0].id} has no remedy for ${todo[i][1].parts.map(p => p.why)}`)); }
-  // A centre in the district that has it worst, looked at a year after the trouble has passed, because it needs a year to become known
+  // A centre in the district that has it worst, looked at a year after the trouble has passed, because it needs half a year to become known
   { const d = ['harbour', 'old', 'quarry'].sort((a, b) => share(S0, b) - share(S0, a))[0]; let S = copy(); (S.centre ??= {})[d] = 1; S = live(live(S, LATER, true), 48, false); const without = live(none, 48, false); row.centre = [share(S, d), share(without, d), S.centre[d], paid(S, 'Youth and family centres')];
-    check(share(S, d) < share(without, d) * 0.92, `${where}: the centre in ${d} does not help: ${share(S, d)} against ${share(without, d)}`); check(S.centre[d] === 48, `${where}: the centre is not known after a year`);
+    check(share(S, d) < share(without, d) * 0.92, `${where}: the centre in ${d} does not help: ${share(S, d)} against ${share(without, d)}`); check(S.centre[d] === 24, `${where}: the centre is not known after half a year`);
     check(only(S, { fn: 'block', plan: 'centre', d }) !== null, `${where}: a second centre can be built in ${d}`); }
   // Public works, on the capitalist side only
   { let [S, no] = order(copy(), { t: 'policy', k: 'jobs', v: 40 }); if (plan) check(no, `${where}: public works on the communist side`); else {

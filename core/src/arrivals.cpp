@@ -1,4 +1,5 @@
 #include "arrivals.hpp"
+#include "kin.hpp"
 #include "electric.hpp"
 #include "people.hpp"
 #include "politics.hpp"
@@ -12,7 +13,7 @@ constexpr int WEEKS = 12; // a wave arrives over this many weeks
 constexpr double PARK = 170;
 const char *const INTO[] = {"palesa", "karel", "jonah", "amara", "themba"}; // the trades newcomers look for work in
 
-int freeHomes(const State &s) { return static_cast<int>(std::max(0.0, std::floor(homes(s) - population(s) - s.young / 2.0))); }
+int freeHomes(const State &s) { return static_cast<int>(std::max(0.0, std::floor(homes(s) - taken(s) - s.young / 2.0))); }
 void announce(State &s) {
   const double mood = approval(s), pace = s.pace == "calm" ? 0.7 : s.pace == "stormy" ? 1.3 : 1;
   std::vector<std::pair<const char *, double>> list = {{"war", 2}};

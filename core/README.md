@@ -14,6 +14,8 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/households.*` | Single households: who comes, leaves, retires, and changes work. How many work in each trade is still decided for the groups |
 | `src/hardship.*` | How long each household has been out of work, and how far that has worn it down: its health, and how often employers pass it over |
 | `src/street.*` | What worn-down households do to their neighbours: theft, fear, blame for the town, and shops that close shutters and open them again. A street is a shop and its customers |
+| `src/kin.*` | Pensioners who cannot pay for a home: family first, then a state-run home for the old, then the street, and the way back |
+| `src/retire.*` | Savings for old age, owners who retire, and private homes for the wealthy |
 | `src/spirits.*` | The communist side: hours at work with nothing to do, what makes people drink, the price of spirits, and what drinking costs at work and at the machines |
 | `src/who.*` | Whose needs or purse are meant, a group or a household. Shares payments among households, collects bills, and changes trust |
 | `src/roads.*` | The streets as whole steps, and the minutes between two lots on foot, by ferry or by tram |
@@ -40,6 +42,9 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `tests/remedies.mjs` | Asks single households what they lack, and whether the player can do something about it now |
 | `tests/stores.mjs` | Goods in places: a quiet town lacks nothing, shocks empty the shops, and the answers the player gets do help |
 | `tests/street.mjs` | A slump forced on purpose: people are worn down, goods are stolen, shutters close, everybody who minds has a remedy, and the town recovers |
+| `tests/oldage.mjs` | The pension falls for three years and recovers: pensioners move in with family in different weeks, everybody who minds has a remedy, and they get homes of their own again |
+| `tests/carehomes.mjs` | State-run homes for the old on both sides: nobody waits while a place and a room are free, the advice would help, and a cut empties them slowly |
+| `tests/retire.mjs` | Twenty years of savings for old age: no money appears or gets lost, private homes are used, and no wealthy pensioner lives in a state-run home |
 | `tests/spirits.mjs` | Machines that break down again and again, at three prices of spirits: people stand around and drink, everybody who minds has a remedy, it passes after the repairs, and no extreme price earns the most |
 | `tests/answers.mjs` | Patrols, public works and the youth centre, each tried alone in the same town in trouble: they do what the screen says, cost money, and stop when the money does |
 | `tests/branch.mjs` | One town, one history, several answers to the same slump: every answer goes on from the same saved week. The fair way to compare answers |
@@ -57,6 +62,9 @@ node core/tests/households.mjs native 0 1 # native or wasm, first town, number o
 node core/tests/remedies.mjs native 0 1   # native or wasm, first town, number of towns
 node core/tests/stores.mjs native 0 1     # native or wasm, first town, number of towns
 node core/tests/street.mjs native 0 1     # native or wasm, first town, number of towns
+node core/tests/oldage.mjs native 0 1 50  # first town, number of towns, pension
+node core/tests/carehomes.mjs native market 0 1 30 60 50  # market or plan, first town, number of towns, places, own share, pension
+node core/tests/retire.mjs native 0 1 960   # first town, number of towns, weeks
 node core/tests/spirits.mjs native 0 1    # the same
 node core/tests/answers.mjs native market 0 1  # market or plan, first town, number of towns
 node core/tests/campaign.mjs wasm market 0 houses 4 # market or plan, town, houses or groups, terms. Takes minutes, so run it on Jarvis

@@ -471,7 +471,7 @@ const PANEL = {
                   : ui.plan === 'dredge'
                     ? 'A deeper river carries high water past the town. It shows its worth only when the flood comes.'
                     : ui.plan === 'centre'
-                      ? `A place for children and parents, in rented rooms. Fewer families sink into drinking, and those with children recover almost twice as fast. ${num(S.households.list.filter(h => h.worn > 25 && (h.home != null ? S.lots[h.home].d : h.camp) === ui.d).length)} families in ${R.DISTRICTS[ui.d]} are badly worn down now. The staff cost 90 a week, and it takes a year to work fully.`
+                      ? `A place for children and parents, in rented rooms. Fewer families sink into drinking, and those with children recover almost twice as fast. ${num(S.households.list.filter(h => h.worn > 25 && (h.home != null ? S.lots[h.home].d : h.camp) === ui.d).length)} families in ${R.DISTRICTS[ui.d]} are badly worn down now. The staff cost 90 a week, and it takes half a year to work fully.`
                     : ui.plan === 'tram'
                       ? 'People reach work anywhere in town, and firms like a town with a tram.'
                       : ui.plan === 'power'
@@ -781,7 +781,7 @@ const PANEL = {
       50,
       '%',
       `Taken every year from savings above a limit and shared out. The gap between rich and poor is ${Math.round(R.gini(S) * 100)} of 100.`,
-    )}${set('dole', 'Jobless pay', 0, 80, '%', 'Share of the last wage for people without work.')}${set('jobs', 'Public works', 0, 40, ' places', `Roads and drains. Takes those who have been out for longest, up to five a week, and each costs 60 a week. They leave as soon as ordinary work wants them. Neighbours of worn-down families see it, and blame the town less. ${num(S.townJobs || 0)} work there now. The jobs end when the money does.`)}${set('patrol', ...PATROL())}
+    )}${set('dole', 'Jobless pay', 0, 80, '%', 'Share of the last wage for people without work.')}${set('jobs', 'Public works', 0, 40, ' places', `Roads and drains. Takes those who have been out for longest, up to five a week, and each costs 60 a week. They leave as soon as ordinary work wants them. Neighbours of worn-down families see it, and blame the town less. ${num(S.townJobs || 0)} work there now. The jobs end when the money does.`)}${set('patrol', ...PATROL())}${S.households ? set('oldplaces', ...OLD.places()) + set('oldshare', ...OLD.share()) : ''}
     ${schools()}
     <h3 id="bank">The bank</h3><p>Loans in town: <b>${num(S.bank.credit)}</b>. Land costs <b>${Math.abs(pct(S.bank.land - 1))}% ${S.bank.land >= 1 ? 'more' : 'less'}</b> than at the start. ${
       S.bank.bust
@@ -1448,7 +1448,7 @@ function household(h) {
   )}”</blockquote></div>
   <div class="facts">${row('Home', h.home != null ? `${lotName(S.lots[h.home])}, ${R.DISTRICTS[S.lots[h.home].d]}` : h.camp ? `Emergency home, ${R.DISTRICTS[h.camp]}` : 'None', h.home)}${row('Work', placeOf(h), h.at)}${
     life.way != null ? row('Way to work', plural(Math.max(1, Math.round(life.way)), 'minute')) : ''
-  }${shop ? row('Buys at', `Shop, ${R.DISTRICTS[shop.d]}`, shop.id) : ''}${row('Savings', num(h.savings) + ' crowns')}${h.owes ? row('Owes in rent', num(h.owes) + ' crowns') : ''}${row('Schooling', learned.length ? cap1(learned[0]) : 'None')}</div>
+  }${shop ? row('Buys at', `Shop, ${R.DISTRICTS[shop.d]}`, shop.id) : ''}${row('Savings', num(h.savings) + ' crowns')}${h.nest ? row('For old age', num(h.nest) + ' crowns') : ''}${h.care ? row('Lives in', h.care === 2 ? 'A private home' : 'A home for the old') : ''}${h.with ? row('Lives with', called(S.households.list.find(x => x.id === h.with))) : h.guest ? row('Took in', called(S.households.list.find(x => x.id === h.guest))) : ''}${h.owes ? row('Owes in rent', num(h.owes) + ' crowns') : ''}${row('Schooling', learned.length ? cap1(learned[0]) : 'None')}</div>
   ${
     top
       ? `<div class="why"><span>Needs most, and why</span><b>${R.NEEDS[top.k]}</b><p>${top.parts
@@ -1515,7 +1515,7 @@ function building(l) {
     l.on > 1 ? `, built in year ${R.date(l.on).year}` : ''
   }.${buys ? ` ${plural(buys, 'household buys', 'households buy')} here.` : ''}${work.length ? ` ${plural(work.length, 'household works', 'households work')} here, and the way takes ${plural(Math.max(1, Math.round(far)), 'minute')} on average.` : ''}</p></div>${
     job ? `<div class="job"><h3>${R.PLANS[job.plan].name}</h3><p class="soft">${job.wait ? `Waiting for ${job.wait}.` : `${Math.round(job.done * 25)}% finished.`}</p></div>` : ''
-  }${rooms(S, town, l.d) === l.id ? `<p>The youth and family centre rents its rooms here. ${S.centre[l.d] >= 48 ? 'Everybody in the district knows it.' : `It opened ${plural(Math.max(1, S.centre[l.d]), 'week')} ago. After a year everybody knows it.`}</p>` : ''}${streetAt(l)}${deeds(l)}${shelves(l)}${goodsAt(l)}${
+  }${rooms(S, town, l.d) === l.id ? `<p>The youth and family centre rents its rooms here. ${S.centre[l.d] >= 24 ? 'Everybody in the district knows it.' : `It opened ${plural(Math.max(1, S.centre[l.d]), 'week')} ago. After half a year everybody knows it.`}</p>` : ''}${streetAt(l)}${deeds(l)}${shelves(l)}${goodsAt(l)}${
     ['harbour', 'shop'].includes(l.kind) && l.on
       ? `<p class="${road.strain > 1.1 ? 'hold' : 'soft'}">${plural(Math.round(road.n), 'cart')} serve the whole town. ${road.strain > 1.1 ? `They have ${pct(road.strain)}% of the work they can do, so some goods wait.` : `They are busy ${pct(road.strain)}% of their time.`}${planned() ? ' People at the harbour drive them.' : ''}</p>`
       : ''
@@ -1713,6 +1713,16 @@ const slider = (k, name, min, max, unit, text, step = 1) =>
 const pct = v => Math.round(v * 100);
 /** The patrol setting is the same on both sides */
 const PATROL = () => ['Patrols', 0, 100, '%', `Theft falls within weeks, but nobody drinks less or finds work because of it.${planned() ? '' : ' Neighbours blame the town less.'} People feel watched, most of all in poor streets. At 100% they cost about ${num(R.population(S) * 0.6)} a week.`];
+/** Homes for the old, the same on both sides */
+const OLD = {
+  places: () => {
+    const old = S.households.list.filter(h => h.group === 'tomas'), n = old.filter(h => h.care === 1).length, out = old.filter(h => h.home == null).length, left = pensionNow() * (1 - S.policy.oldshare / 100);
+    return ['Places in homes for the old', 0, 60, ' places', `For pensioners without a home. Two of them share a flat, so flats come free. Each place costs 9 a week, taken or not${planned() ? ', and residents no longer pay for rent and food' : `, and each resident ${num(4 + S.price.food)} more for room and food`}. ${num(n)} taken, ${num(out)} pensioners without a home. ${left < 4 ? '<strong>Nobody can enter now: the pension has to leave at least 4 crowns after the own share.</strong>' : n < S.policy.oldplaces && out && R.homes(S) - S.households.list.reduce((a, h) => a + (h.with ? 0 : h.care ? 0.5 : 1), 0) < 0.5 ? '<strong>Nobody can enter now: no flat is empty, so there are no rooms to rent. Build flats.</strong>' : ''}`];
+  },
+  share: () => ['Own share of residents', 0, 90, '% of the pension', `Residents pay this part of their pension, now ${num((pensionNow() * S.policy.oldshare) / 100)} a week each. A high share saves the town money. If less than 4 crowns are left, nobody can live there.`],
+};
+/** What a pensioner receives in a week. As pensionOf() in core/src/kin.cpp */
+const pensionNow = () => (planned() ? S.pay.tomas : (24 * S.policy.pension) / 100) * (S.part ?? 1);
 /** The three school budgets, what they cost, and what has come of them */
 function schools() {
   const bill = E.bills(S),
@@ -1975,7 +1985,7 @@ function planPanel() {
     `Reported condition of the roads: ${Math.min(100, Math.round(S.roads + (S.reforms.press ? 0 : 6)))}%.`,
     10,
   )}
-  ${slide('patrol', ...PATROL(), 5)}
+  ${slide('patrol', ...PATROL(), 5)}${S.households ? slide('oldplaces', ...OLD.places()) + slide('oldshare', ...OLD.share(), 5) : ''}
   ${schools()}
   <h3>The party</h3><div class="bars"><span>Mood in the streets</span><div><i style="width:${R.streets(S)}%;--c:${tone(R.streets(S))}"></i></div><b>${R.streets(S)}</b><span>Mood in the party</span><div><i style="width:${S.party}%;--c:${tone(S.party)}"></i></div><b>${Math.round(S.party)}</b></div><p class="soft">The congress weighs both, the streets a little more. If trust falls too low, people will not wait for a congress.</p>${slide(
     'perks',

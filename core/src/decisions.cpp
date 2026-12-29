@@ -193,7 +193,7 @@ No settle(State &s) {
 }
 No policy(State &s, const Json &a) {
   struct Limit { const char *k; double from, to; };
-  static const Limit LIMITS[] = {{"tax", 10, 34}, {"tariff", 0, 100}, {"upkeep", 0, 130}, {"dole", 0, 80}, {"pension", 50, 150}, {"bread", 0, 50}, {"duty", 0, 30}, {"wealth", 0, 50}, {"reserve", 10, 60}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"tarFood", 0, 60}, {"tarGoods", 0, 60}, {"coal", 0, 12}, {"first", 0, 2}, {"patrol", 0, 100}, {"jobs", 0, 40}};
+  static const Limit LIMITS[] = {{"tax", 10, 34}, {"tariff", 0, 100}, {"upkeep", 0, 130}, {"dole", 0, 80}, {"pension", 50, 150}, {"bread", 0, 50}, {"duty", 0, 30}, {"wealth", 0, 50}, {"reserve", 10, 60}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"tarFood", 0, 60}, {"tarGoods", 0, 60}, {"coal", 0, 12}, {"first", 0, 2}, {"patrol", 0, 100}, {"jobs", 0, 40}, {"oldplaces", 0, 60}, {"oldshare", 0, 90}};
   Economy &e = s.eco;
   const std::string k = word(a, "k");
   if (k == "dept") { e.dept = truth(a, "v"); return {}; }

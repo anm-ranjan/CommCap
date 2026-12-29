@@ -1,4 +1,5 @@
 #include "places.hpp"
+#include "kin.hpp"
 #include "needs.hpp"
 #include "planning.hpp"
 #include "profile.hpp"
@@ -125,10 +126,11 @@ void assignBuildings(State &s) {
 class Housing {
 public:
   explicit Housing(State &state) : s(state) {
-    for (const auto &l : s.lots) if (const int n = beds(l)) lots[l.id] = {n, l.d};
+    for (const auto &l : s.lots) if (const int n = beds(l)) lots[l.id] = {2 * n, l.d, 0};
     for (const char *d : DISTRICTS) if (campHere(s, d)) camps[d] = CAMP;
     for (auto &h : s.houses->list) {
-      if (const auto l = lots.find(h.home); l != lots.end() && l->second.free > 0) l->second.free--;
+      if (h.with) continue; // it needs no home of its own
+      if (const auto l = lots.find(h.home); l != lots.end() && l->second.free >= size(h)) l->second.free -= size(h), l->second.old += h.care > 0;
       else h.home = -1;
       if (h.camp.empty()) continue;
       if (const auto c = camps.find(h.camp); h.home < 0 && c != camps.end() && c->second > 0) c->second--;
@@ -144,7 +146,7 @@ public:
     int found = -1;
     double least = 0;
     for (const auto &[id, l] : lots) {
-      if (l.free <= 0) continue;
+      if (l.free < size(h)) continue;
       double x = 0;
       for (size_t i = 0; i < aims.size(); i++) x = i ? std::min(x, minutes(s, id, aims[i])) : minutes(s, id, aims[i]);
       if (l.d != mine) x += aims.empty() ? 60 : 5; // friends and family live here
@@ -154,10 +156,18 @@ public:
   }
   double cost(const Household &h) const { return minutes(s, h.home, h.at) + (lots.at(h.home).d != h.kind->home ? 5 : 0); }
   void take(Household &h, int lot) {
-    if (h.home >= 0) lots.at(h.home).free++;
+    if (h.home >= 0) lots.at(h.home).free += size(h);
     if (!h.camp.empty()) camps.at(h.camp)++, h.camp.clear();
     h.home = lot;
-    lots.at(lot).free--;
+    lots.at(lot).free -= size(h);
+    lots.at(lot).old += h.care > 0;
+  }
+  /** Residents live together, and in the Old Town if there is room */
+  bool room(Household &h) {
+    int found = -1, most = 0;
+    for (const auto &[id, l] : lots) if (const int x = 1 + l.old * 4 + (l.d == h.kind->home) * 2 + (s.lot(id)->kind == "flats"); l.free >= size(h) && x > most) found = id, most = x;
+    if (found >= 0) take(h, found);
+    return found >= 0;
   }
   /** Tents are better than nothing */
   void shelter(Household &h) {
@@ -165,11 +175,12 @@ public:
     for (const std::string &d : {mine, std::string("harbour"), std::string("old"), std::string("quarry")})
       if (const auto c = camps.find(d); c != camps.end() && c->second > 0) { h.camp = d; c->second--; return; }
   }
-  int free() const { int n = 0; for (const auto &l : lots) n += l.second.free; return n; }
+  int free() const { int n = 0; for (const auto &l : lots) n += l.second.free / 2; return n; }
   int tents() const { int n = 0; for (const auto &c : camps) n += c.second; return n; }
 
 private:
-  struct Room { int free; std::string d; };
+  static int size(const Household &h) { return h.care ? 1 : 2; }
+  struct Room { int free; std::string d; int old; }; // free: in halves of a home. old: residents who live here
   State &s;
   std::map<int, Room> lots;
   std::map<std::string, int> camps;
@@ -180,6 +191,8 @@ void assignHomes(State &s, bool moving) {
   // Whoever has waited longest chooses first
   for (auto &h : list) {
     if (h.home >= 0) continue;
+    if (h.care && homes.room(h)) continue;
+    h.care = 0; // no room in the whole town
     if (homes.free() > 0 && !h.barred) homes.take(h, homes.best(h).first);
     else if (h.camp.empty()) homes.shelter(h);
   }
@@ -215,9 +228,16 @@ void findPlaces(State &s) {
   if (!s.houses || !s.map) return;
   assignWork(s);
   assignBuildings(s);
+  kin(s);
   assignHomes(s, true);
+  if (!moveAlong(s)) assignHomes(s, false);
 }
-void findHomes(State &s) { if (s.houses && s.map) assignHomes(s, false); }
+void findHomes(State &s) {
+  if (!s.houses || !s.map) return;
+  kin(s);
+  assignHomes(s, false);
+  if (!moveAlong(s)) assignHomes(s, false);
+}
 std::vector<std::string> misplaced(const State &s) {
   std::vector<std::string> out;
   if (!s.houses || !s.map) return out;
@@ -226,7 +246,7 @@ std::vector<std::string> misplaced(const State &s) {
   int none = 0, alone = 0; // alone: no owner lets to them, but tents stand open to everybody
   const auto who = [](const Household &h) { return "household " + std::to_string(h.id) + " (" + h.group + ") "; };
   for (const auto &h : s.houses->list) {
-    if (h.home >= 0) living[h.home]++;
+    if (h.home >= 0) living[h.home] += floorInt(2 * space(h));
     if (h.home >= 0 && !h.camp.empty()) out.push_back(who(h) + "has two homes");
     if (!h.camp.empty()) tents[h.camp]++;
     if (h.home < 0 && h.camp.empty()) h.barred ? alone++ : none++;
@@ -235,7 +255,7 @@ std::vector<std::string> misplaced(const State &s) {
     if (h.at >= 0 ? std::find(lots.begin(), lots.end(), h.at) == lots.end() : !lots.empty()) out.push_back(who(h) + "has no place at " + h.work);
   }
   int empty = 0, spare = 0;
-  for (const auto &l : s.lots) { empty += std::max(0, beds(l) - living[l.id]); if (living[l.id] > beds(l)) out.push_back("lot " + std::to_string(l.id) + " is too full"); }
+  for (const auto &l : s.lots) { empty += std::max(0, 2 * beds(l) - living[l.id]) / 2; if (living[l.id] > 2 * beds(l)) out.push_back("lot " + std::to_string(l.id) + " is too full"); }
   for (const std::string d : DISTRICTS) { const int most = campHere(s, d) ? CAMP : 0; spare += std::max(0, most - tents[d]); if (tents[d] > most) out.push_back("too many tents in " + d); }
   if (alone && spare) out.push_back(std::to_string(alone) + " evicted households have no tent, and " + std::to_string(spare) + " are free");
   if (none && empty + spare) out.push_back(std::to_string(none) + " households have no home, and " + std::to_string(empty + spare) + " places are free");

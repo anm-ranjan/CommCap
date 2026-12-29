@@ -6,7 +6,7 @@
 namespace commcap {
 /** Whole crowns from one purse to another. Returns what was paid. why: only for payments of the town. by: which households of a group it belongs to. */
 double pay(State &, const std::string &from, const std::string &to, double amount, const char *why = nullptr, By by = By::Each);
-/** The same, by the weight of each household of the group that pays */
+/** The same, by the weight of each household of the group that pays, or that is paid by somebody who is not a group */
 double pay(State &, const std::string &from, const std::string &to, double amount, const char *why, const std::vector<double> &weight);
 /** at: where they are made or unloaded. Only matters once goods have places. */
 void make(State &, const std::string &good, double n, const Spot &at = "harbour");

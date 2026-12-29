@@ -1,4 +1,5 @@
 #include "remedies.hpp"
+#include "kin.hpp"
 #include "electric.hpp"
 #include "bank.hpp"
 #include "decisions.hpp"
@@ -156,6 +157,7 @@ private:
   void stand(const Reason &);
   void centre();
   void townJobs();
+  void moreRooms(bool homeless);
 };
 
 /** Schooling, on both sides */
@@ -429,8 +431,17 @@ void Search::shop(const Reason &x) {
   }
 }
 /** A youth and family centre in this district, unless there is one */
-void Search::centre() { if (commcap::centre(s, d) == 0) slowly("centre", here(build() + "a youth and family centre"), {"build", "centre", d}, preview("centre", d), "Works over one to two years, for families with children first"); }
+void Search::centre() { if (commcap::centre(s, d) == 0) slowly("centre", here(build() + "a youth and family centre"), {"build", "centre", d}, preview("centre", d), "Works over half a year to a year, for families with children first"); }
 void Search::townJobs() { if (!s.plan() && f.rule("jobs") < 40) slowly("jobs", "Pay for public works, for those who have been out for longest", {"budget", "jobs"}, rule("jobs", std::min(40.0, f.rule("jobs") + 10)), true); }
+/** Places in the state-run homes for the old. Offered only if they would help: the pension must leave enough after the own share, all places must be taken, and somebody without a home needs a free flat for the room. */
+void Search::moreRooms(bool homeless) {
+  if (homeless && !roomLeft(s)) return;
+  if (!affords(s)) {
+    if (f.rule("oldplaces") > 0 && f.rule("oldshare") > 0) slowly("oldshare", "Let residents of the homes for the old keep more of their pension, so the poorest can enter", {"budget", "oldshare"}, rule("oldshare", std::max(0.0, f.rule("oldshare") - 20)), "Works within weeks, if places are free");
+    if (f.rule("oldplaces") > 0) return;
+  }
+  if (homesFull(s) && f.rule("oldplaces") < 60) slowly("oldplaces", "Pay for more places in homes for the old", {"budget", "oldplaces"}, rule("oldplaces", std::min(60.0, f.rule("oldplaces") + 10)), "Works within weeks");
+}
 /** Nothing to do at work, on the communist side. The answer depends on what is missing. */
 void Search::stand(const Reason &x) {
   const std::string k = x.facts.at("k").text(), by = x.facts.at("by").text();
@@ -448,6 +459,7 @@ void Search::shared(int need, const Reason &x) {
   else if (why == "standstill") stand(x);
   else if (why == "nohome" || why == "evicted") {
     add("camp", here("Put up emergency homes"), {"build", "camp", d}, preview("camp", d), "Ready in weeks, and gone in two years");
+    if (p.is("pension")) moreRooms(true);
     if (why == "nohome") add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
     else { // so that the rent can be paid once a landlord takes them again
       if (p.is("pension") && f.rule("pension") < 150) add("pension", "Raise the pensions", {"budget", "pension"}, rule("pension", std::min(150.0, f.rule("pension") + 30)), true);
@@ -455,6 +467,15 @@ void Search::shared(int need, const Reason &x) {
       if (f.rule("bread") < 50) add("bread", "Pay part of everyone’s bread", {"budget", "bread"}, rule("bread", std::min(50.0, f.rule("bread") + 20)), true);
       add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
     }
+  } else if (why == "oldhome") { // a home of their own again
+    if (!s.plan() && f.rule("pension") < 150) slowly("pension", "Raise the pensions, so the old can pay for a home of their own", {"budget", "pension"}, rule("pension", std::min(150.0, f.rule("pension") + 30)), "Works over some months");
+    add("flats", here(build() + "flats"), {"build", "flats", d}, preview("flats", d), true);
+  } else if (why == "ownshare") set("oldshare", "Let residents keep more of their pension", "oldshare", std::max(0.0, f.rule("oldshare") - 20));
+  else if (why == "withkin" || why == "lodger") { // it ends when the pension pays for a home again
+    if (f.rule("pension") < 150) slowly("pension", "Raise the pensions, so the old can pay for a home of their own", {"budget", "pension"}, rule("pension", std::min(150.0, f.rule("pension") + 30)), "Works over some months");
+    moreRooms(false);
+    if (f.rule("bread") < 50) slowly("bread", "Pay part of everyone’s bread", {"budget", "bread"}, rule("bread", std::min(50.0, f.rule("bread") + 20)), true);
+    add("flats", here(build() + "flats") + ", so that rents fall", {"build", "flats", d}, preview("flats", d), true);
   } else if (why == "unsafe" || why == "shutters" || why == "ignored") { // the cause is long joblessness nearby. Nothing here works from one day to the next.
     if (why != "shutters" && f.rule("patrol") < 100) slowly("patrolup", "Send more patrols. Theft falls, and people feel watched", {"budget", "patrol"}, rule("patrol", std::min(100.0, f.rule("patrol") + 25)), "Works within weeks");
     centre();

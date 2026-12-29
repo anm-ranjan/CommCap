@@ -1,4 +1,5 @@
 #include "people.hpp"
+#include "retire.hpp"
 #include "profile.hpp"
 #include "learning.hpp"
 #include "ledger.hpp"
@@ -127,11 +128,16 @@ void families(State &s) {
     d.retire--;
     Group *most = nullptr;
     for (Group *g : hands) if (!most || filled(*g) > filled(*most) || (filled(*g) == filled(*most) && g->id < most->id)) most = g;
+    if (s.houses && !s.plan() && !hands.empty()) { // people grow old in every trade. New households go where hands are missing.
+      double x = next(s.houses->rng) * workers;
+      for (Group *g : hands) if ((x -= g->n) <= 0) { most = g; break; }
+    }
     if (!most) break;
     most->n--;
     if (most->out) most->out--;
     old.n++;
   }
+  ownersRetire(s, old);
   // Good health care means longer lives, and more pensions
   d.old += old.n / (12 + 0.08 * needs(s, old, false).list[Health].value) * part;
   while (d.old >= 1) {

@@ -63,6 +63,8 @@ constexpr Step STEPS[] = {
     {"home", "home", 25, "Sold more factory goods at home", false},
     {"patrolup", "patrol", 25, "Sent more patrols", true},
     {"patroldown", "patrol", -25, "Sent fewer patrols", false},
+    {"oldplaces", "oldplaces", 10, "Paid for more places in the homes for the old", true},
+    {"oldshare", "oldshare", -10, "Let residents of the homes for the old keep more of their pension", false},
     {"jobs", "jobs", 10, "Paid for public works", true},
     {"spiritsup", "spirits", 2, "Raised the price of spirits", false},
     {"spiritsdown", "spirits", -2, "Lowered the price of spirits", false},

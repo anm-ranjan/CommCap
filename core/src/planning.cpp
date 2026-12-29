@@ -1,4 +1,5 @@
 #include "planning.hpp"
+#include "kin.hpp"
 #include "electric.hpp"
 #include "deals.hpp"
 #include "firms.hpp"
@@ -147,7 +148,7 @@ double shops(State &s, double n, const Hands &h, const Numbers &gone, double loo
   for (const std::string g : {"food", "cloth"}) {
     const bool eat = g == "food";
     const double want = eat ? wantFood : wantCloth, price = eat ? food : cloth, got = s.stores ? counter(s, g, staff) : use(s, g, std::min(std::ceil(want * staff), s.eco.goods.at(g))), left = s.eco.goods.at(g);
-    collect(s, "state", [&](const Who &w) { return (s.stores ? want * filled(s, *w.h, g) : got) * price * (eat ? w.eats / mouths : w.n / n); }, eat ? "Food sold" : "Cloth sold");
+    collect(s, "state", [&](const Who &w) { return eat && w.h && w.h->care ? 0 : (s.stores ? want * filled(s, *w.h, g) : got) * price * (eat ? w.eats / mouths : w.n / n); }, eat ? "Food sold" : "Cloth sold");
     double &queue = eat ? f.queueFood : f.queueCloth;
     queue += (clamp(1 - got / want, 0, 1) * (f.reformed("shops") ? 0.7 : 1) - queue) * 0.16;
     Json &shelf = s.rest["shelf"], row = Json::object();
@@ -226,7 +227,7 @@ void household(State &s, double n, const Hands &h, double part) {
   collect(s, "state", [&](const Who &w) { return std::min(std::max(0.0, w.money - w.n * 90) * 0.08, meals * w.n / n); }, "Canteens and laundries");
   for (const auto &g : s.groups) pay(s, "state", g.id, g.n * f.pay.at(g.id) * part, g.id == "tomas" ? "Pensions" : "Wages");
   if (s.houses) { // without a home there is no rent to pay
-    collect(s, "state", [&](const Who &w) { return w.h->home >= 0 || !w.h->camp.empty() ? rent : 0; }, "Rent");
+    collect(s, "state", [&](const Who &w) { return !w.h->care && (w.h->home >= 0 || !w.h->camp.empty()) ? rent : 0; }, "Rent");
     collect(s, "state", [](const Who &) { return 4.4; }, "Fees and services");
   } else for (const auto &g : s.groups) {
     take(s, g, g.n * rent, "Rent");
@@ -255,6 +256,7 @@ void townWorks(State &s, const Hands &h, double part) {
   pay(s, "state", "rosa", b.trades * part, "Vocational school");
   pay(s, "state", "abroad", std::min(b.university, std::max(0.0, *e.fx)), "University places abroad");
   centres(s, part);
+  careWeek(s, part);
   if (const double x = patrolCost(s); x > 0) pay(s, "state", "karel", x, "Patrols");
   const auto boss = s.planned->bosses.find("build");
   const double real = keep * (f.reformed("press") ? 1 : 0.86 + 0.14 * (boss != s.planned->bosses.end() ? boss->second.honest : 1));
@@ -290,7 +292,7 @@ void drain(State &s) {
 
 No setting(State &s, const Json &a) {
   struct Limit { const char *k; double from, to; };
-  static const Limit LIMITS[] = {{"wage", 20, 50}, {"spread", 0, 60}, {"foodPrice", 3, 16}, {"clothPrice", 3, 20}, {"rentPrice", 1, 10}, {"grain", 0, 300}, {"perks", 0, 100}, {"treats", 0, 100}, {"wares", 0, 100}, {"home", 0, 100}, {"upkeep", 0, 130}, {"pension", 50, 150}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"coal", 0, 12}, {"first", 0, 2}, {"spirits", 2, 20}, {"patrol", 0, 100}};
+  static const Limit LIMITS[] = {{"wage", 20, 50}, {"spread", 0, 60}, {"foodPrice", 3, 16}, {"clothPrice", 3, 20}, {"rentPrice", 1, 10}, {"grain", 0, 300}, {"perks", 0, 100}, {"treats", 0, 100}, {"wares", 0, 100}, {"home", 0, 100}, {"upkeep", 0, 130}, {"pension", 50, 150}, {"primary", 0, 150}, {"trades", 0, 150}, {"university", 0, 150}, {"coal", 0, 12}, {"first", 0, 2}, {"spirits", 2, 20}, {"patrol", 0, 100}, {"oldplaces", 0, 60}, {"oldshare", 0, 90}};
   const std::string k = a.word("k");
   const auto x = a.whole("v");
   const auto l = std::find_if(std::begin(LIMITS), std::end(LIMITS), [&](const Limit &y) { return k == y.k; });

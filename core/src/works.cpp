@@ -9,7 +9,7 @@
 namespace commcap {
 namespace {
 constexpr double LIMIT_DEBT = -8000, BRICK = 96;
-constexpr double CENTRE_YEAR = 48, CENTRE_STAFF = 90;
+constexpr double CENTRE_KNOWN = 24, CENTRE_STAFF = 90;
 constexpr int CAMP_HOMES = 40, CAMP_WEEKS = 96;
 constexpr Plan PLANS[] = {
     {"bridge", "Bridge over the river", 24000, 30, 100, 0, 36, false, true, 0},
@@ -74,7 +74,7 @@ std::string news(const State &s, const Project &p, const Plan &plan, const Lot *
   if (id == "ward") return "The fever ward is ready. It can stay for a year.";
   if (id == "power") return s.facts.power > 1 ? "The power station has grown. More homes get electric light." : "The first electric lights are on. People stand in the street and look up.";
   if (id == "streets") return "The streets are paved. The first cars honk at the carts.";
-  if (id == "centre") return "The youth and family centre in " + districtName(p.d) + " is open, in rented rooms. It takes about a year until people trust it.";
+  if (id == "centre") return "The youth and family centre in " + districtName(p.d) + " is open, in rented rooms. It takes about half a year until people trust it.";
   if (id == "camp") return "Emergency homes stand in " + districtName(p.d) + ". They hold 40 families and last two years.";
   if (up && id == "park") return "The park in " + districtName(l->d) + " is larger now.";
   if (up) return "The " + lower(plan.name) + " in " + districtName(l->d) + (id == "flats" ? " have" : " has") + " a new floor.";
@@ -210,10 +210,10 @@ void works(State &s) {
   if (e.money.at("build") < 2000) e.buildJobs = std::min(e.buildJobs, 12.0);
 }
 
-double centre(const State &s, const std::string &d) { const auto c = s.facts.centre.find(d); return c == s.facts.centre.end() ? 0 : c->second / CENTRE_YEAR; }
+double centre(const State &s, const std::string &d) { const auto c = s.facts.centre.find(d); return c == s.facts.centre.end() ? 0 : std::min(1.0, c->second / CENTRE_KNOWN); } // games saved before 29 December 2026 count up to 48
 void centres(State &s, double part) {
   int open = 0;
-  for (auto &c : s.facts.centre) if (c.second > 0) c.second = std::min(CENTRE_YEAR, c.second + 1), open++;
+  for (auto &c : s.facts.centre) if (c.second > 0) c.second = std::min(CENTRE_KNOWN, c.second + 1), open++;
   if (open) pay(s, "state", "rosa", open * CENTRE_STAFF * part, "Youth and family centres");
 }
 void accidents(State &s, double keep) {
