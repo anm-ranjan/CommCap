@@ -266,6 +266,20 @@ function start(state) {
   if (state) S = state;
   R.migrate(S, town);
   view = makeView($('stage'), town, {
+    meet: ({ family, patrol, rally }) => {
+      if (patrol) return open({ tab: 'patrol', who: null });
+      if (rally === 'rival') return open({ tab: 'rival', who: null });
+      if (rally === 'strike') {
+        const site = town.lots.find(b => b.kind === (S.strike?.at === 'port' ? 'harbour' : S.strike?.at));
+        if (site) open({ tab: 'people', lot: site.id });
+        return;
+      }
+      open({ tab: 'people', fam: family, tapped: true });
+    },
+    goods: good => {
+      ui.ware = good ?? ui.ware;
+      open({ tab: 'lens', lens: 'goods', who: null });
+    },
     pick: b => {
       const l = b && S.lots[b.id];
       if (l && (l.on || l.rise || (l.kind === 'park' && S.camp[l.d] > 0) || S.projects.some(p => R.siteOf(S, p) === l.id))) open({ tab: 'people', lot: l.id });
@@ -315,6 +329,10 @@ function start(state) {
   // What the panel shows is marked in the town
   const over = (id, up = 0.3) => [town.lots[id].x, town.lots[id].y + up, town.lots[id].z];
   tag('sel', () => (ui.tab === 'people' && ui.lot != null ? [lotName(S.lots[ui.lot]), ...over(ui.lot, -0.3)] : null));
+  tag('sel', () => {
+    const h = ui.tapped && kin(), p = h && view.follow(h.id);
+    return p ? [called(h), ...p] : null;
+  });
   tag('sel', () => (kin()?.home != null ? ['Home', ...over(kin().home)] : null));
   tag('sel', () => (kin()?.at != null && kin().at !== kin().home ? ['Work', ...over(kin().at)] : null));
   cover();
@@ -343,11 +361,11 @@ const faces = () => {
 };
 function open(o) {
   if ('who' in o || 'fam' in o || 'lot' in o) Object.assign(ui, { who: null, fam: null, lot: null });
-  Object.assign(ui, o);
+  Object.assign(ui, { tapped: false }, o);
   if (o.tab && o.tab !== 'lens' && o.tab !== 'people') ui.lens = null;
   document.body.classList.remove('low');
   if (o.who) view.look(o.who);
-  if (kin()) view.lookLot(kin().home ?? kin().at ?? -1);
+  if (!ui.tapped && kin()) view.lookLot(kin().home ?? kin().at ?? -1);
   if (o.tab === 'trade' && o.partner) {
     ui.good = o.good || null;
     ui.size = null;
@@ -362,6 +380,7 @@ function open(o) {
 const btn = (go, v, inner, extra = '') => `<button data-go="${go}" data-v="${esc(v)}" ${extra}>${inner}</button>`,
   on = b => `aria-pressed="${!!b}"`;
 const PANEL = {
+  patrol: () => `<h2>Patrols</h2><p>Patrols reduce theft, but people feel watched. Strength is ${num(S.policy.patrol || 0)}%.</p>${btn('page', 'budget#set-patrol', 'Patrol settings')}`,
   today,
   lens: () => LENS[ui.lens](),
   hall,
@@ -2091,6 +2110,7 @@ function found() {
 }
 function draw(force) {
   if (held && !force) return;
+  if (ui.tab === 'people' && ui.fam != null && !kin()) Object.assign(ui, { tab: 'today', fam: null, tapped: false });
   const f = document.activeElement,
     mine = $('panel').contains(f) && f.dataset ? [f.dataset.go, f.dataset.v, f.id] : null;
   // A lens stays on while the player looks at people and buildings in it
@@ -2104,6 +2124,11 @@ function draw(force) {
     (S.foe.power && ['build', 'trade', 'budget'].includes(ui.tab)
       ? `<p class="reply no">${O.foe(S).name} governs now. You can look, and decide nothing until you are back.</p>`
       : '') + PANEL[ui.tab]();
+  if (view.panel) {
+    const g = ui.tab === 'people' && S.groups.find(g => g.id === ui.who);
+    const h = kin() || (g && S.households.list.find(h => h.speaks && h.group === g.id));
+    view.panel($('panel').querySelector('.who svg'), h, g?.trust, ui.tapped);
+  }
   const head = $('panel').querySelector(':scope>h2:first-child,:scope>div:first-child>h2');
   $('title').textContent = ui.tab === 'today' ? '' : head?.textContent || ''; // it stays in view while the page scrolls
   if (head && ui.tab !== 'today') head.hidden = true;

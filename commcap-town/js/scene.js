@@ -26,10 +26,16 @@ export function stateOf(T, S, life, traffic) {
   });
   return { format: FORMAT, seed: T.seed, side: S.side, week: S.week, season: Math.floor((S.week % 48) / 12), highWater: !!S.water, land: Object.fromEntries(Object.keys(T.land).map(d => { const p = S.projects.find(p => p.plan === 'land' && p.d === d); return [d, S.lots.some(l => l.land && l.d === d && l.kind !== 'taken') ? 1 : p ? r3(p.done / 4) : 0]; })), tram: !!S.tram, tramLines: S.tram ? [null, ...Object.keys(S.lines || {}).filter(d => S.lines[d])].map(d => track(T, d).map(p => p.map(r3))) : [], homeLight: S.power ? r3(0.3 + 0.7 * gridShare(S)) : 0.3 /* oil lamps, and what electric power adds */, secondFerry: !!S.ferry2, bridge: { built: S.bridge.open ? 1 : bridge ? r3(bridge.done / 4) : 0, broken: S.bridge.shut > 0 }, lots, ...movingOf(S, life, traffic), ...(traffic ? { rally: traffic.rally(S) } : {}) };
 }
+// life.js identifies each route and wagon with a string.
+function cartId(name) {
+  let n = 0;
+  for (const ch of String(name)) n = (Math.imul(n, 31) + ch.charCodeAt(0)) >>> 0;
+  return n;
+}
 /** What changes its place in every picture */
 export function movingOf(S, life, traffic) {
   const people = [...life.people, ...life.guards].filter(f => !f.hide).map(f => ({ id: f.guard ? 100000 + life.guards.indexOf(f) : f.i /* stays with the figure, also while it is indoors and missing here */, job: f.key ?? null, act: f.mode === 'spot' ? f.at.act : 'walk', kid: !!f.kid, guard: !!f.guard, carry: !!f.carry, x: r3(f.x), y: r3(f.y), z: r3(f.z) }));
-  const carts = life.carts.map(c => ({ good: c.full ? c.good : null, x: r3(c.x), y: r3(c.y), z: r3(c.z), ry: r3(c.ry) }));
+  const carts = life.carts.map((c, i) => ({ id: c.id == null ? i : cartId(c.id), good: c.full ? c.good : null, x: r3(c.x), y: r3(c.y), z: r3(c.z), ry: r3(c.ry) }));
   const out = { people, carts, boats: life.boats.filter(b => b.on).map(b => ({ x: r3(b.x), z: r3(b.z), ry: r3(b.ry) })) };
   if (traffic) {
     const at = traffic.trams(S), on = traffic.riders(at), shut = !R.linked(S);

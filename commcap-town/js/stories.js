@@ -92,6 +92,7 @@ const FACE = { themba: ['#6b412b', '#17110f', 'cap', '#4f5f63'], palesa: ['#7d4c
 const SKIN = ['#6b412b', '#7d4c32', '#5d3826', '#d9a27c', '#edc3a6', '#70452e', '#f0c4a4', '#e8b896', '#8a5636', '#b97a50'], HAIR = ['#17110f', '#3a241d', '#a5532d', '#6b4a32', '#2b1b1a'], STYLE = ['cap', 'curly', 'wrap', 'bun', 'scarf', 'long', 'short', 'helmet'], TOP = ['#4f5f63', '#d2452f', '#c79a3a', '#2d6f8a', '#4d7a4a', '#7b5a8c', '#35607a', '#a8553a'];
 const SURNAMES = 'Abara Aldane Asante Belloc Brandt Calder Castel Chidera Corvo Dallow Dembe Drexel Eskola Fane Ferreira Gallo Girma Halden Hollis Imani Ivers Jansen Juma Kaspar Kimani Kovar Lanza Lindqvist Lowe Mabena Marsh Mendes Moyo Navarro Ndlovu Novak Okoro Olsen Osei Pereira Petrov Quist Ramos Rowan Sabate Selby Sorin Sithole Tamm Tembo Torres Ulmer Vance Varga Wekesa Weller Yarrow Zeman Zulu'.split(' ');
 /** A name and a face for any household. They come from its number, so a family always looks the same. */
+export { FACE };
 export function family(h) {
   const n = h.id, pick = (l, k) => l[(n * k + (n >> 3)) % l.length], grey = h.group === 'tomas', small = h.kids.length > 0;
   return { name: SURNAMES[(n * 23) % SURNAMES.length], kin: small ? ['my daughter', 'my son', 'my little girl', 'my youngest'][n % 4] : ['my niece', 'my nephew'][n % 2], face: [pick(SKIN, 7), grey ? '#d8d4cc' : pick(HAIR, 3), h.group === 'karel' ? 'helmet' : STYLE[(n * 5) % 7], pick(TOP, 11)] };

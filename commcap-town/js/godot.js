@@ -1,6 +1,7 @@
 // The town drawn by Godot: the same functions as makeView() in view.js. The page decides where everything is, Godot only draws it.
 // The link is described in contract/WEB.md and contract/STEP2.md in the Godot folder on Jarvis.
-import { siteOf } from './rules.js';
+import { faceOf } from './faces.js';
+import { linked, siteOf } from './rules.js';
 import { makeLife } from './life.js';
 import { makeTraffic } from './traffic.js';
 import { makeCamera, makeLooks } from './camera.js';
@@ -25,15 +26,18 @@ export function engine(base, say, before) {
 }
 
 /** The building that a look through the picture meets first. shown: is there anything on this lot? */
-export function hit(town, from, dir, shown) {
-  let best = null, near = 1e9;
+export function hit(town, from, dir, shown, limit = 1e9) {
+  let best = null, near = limit;
   for (const b of town.lots) {
     const l = shown(b.id);
     if (!l) continue;
     // Turn the ray into the directions of the lot, and cut it with the box
     const x = from[0] - b.x, z = from[2] - b.z, [first, more] = HIGH[l.kind] || [2, 0];
     const at = [x * b.ux + z * b.uz, from[1], -x * b.uz + z * b.ux], to = [dir[0] * b.ux + dir[2] * b.uz, dir[1], -dir[0] * b.uz + dir[2] * b.ux];
-    const low = [-b.w / 2, b.lo - 0.3, -b.d / 2], high = [b.w / 2, b.y + first + more * (l.up || 0), b.d / 2];
+    // Only the two central farm buildings occlude walkers in the fields.
+    const farm = l.kind === 'farm' && limit === 1;
+    const w = farm ? 1.2 : b.w/2, d = farm ? .55 : b.d/2;
+    const low = [-w, b.lo - 0.3, -d], high = [w, b.y + (farm ? 1.4 : first + more * (l.up || 0)), d];
     let t0 = 0, t1 = 1e9;
     for (let i = 0; i < 3; i++) {
       if (Math.abs(to[i]) < 1e-9) { if (at[i] < low[i] || at[i] > high[i]) t1 = -1; continue; }
@@ -43,6 +47,52 @@ export function hit(town, from, dir, shown) {
     if (t0 <= t1 && t0 < near) { near = t0; best = b; }
   }
   return best;
+}
+
+// Only test building occlusion for figures within reach of the tap.
+export function pickFigure(camera, town, shown, figures, x, y) {
+  let best = null, radius = 16, depth = Infinity;
+  for (const f of figures) {
+    const foot = camera.screen(f.x, f.y, f.z), head = camera.screen(f.x, f.y + f.height, f.z);
+    if (!foot || !head || Math.hypot(head[0]-foot[0], head[1]-foot[1]) < 8) continue;
+    const dx = head[0]-foot[0], dy = head[1]-foot[1];
+    const t = Math.max(0, Math.min(1, ((x-foot[0])*dx+(y-foot[1])*dy)/(dx*dx+dy*dy)));
+    const d = Math.hypot(x-foot[0]-dx*t, y-foot[1]-dy*t);
+    if (d > radius || head[0]<0 || head[0]>camera.w || head[1]>camera.h || foot[1]<0) continue;
+    const dir = [f.x-camera.from[0], f.y+f.height*.65-camera.from[1], f.z-camera.from[2]];
+    const far = Math.hypot(...dir);
+    if ((d === radius && far >= depth) || hit(town, camera.from, dir, shown, 1)) continue;
+    best = f; radius = d; depth = far;
+  }
+  return best;
+}
+
+// Mirror the rigid tram steps in TownBuilder, including the raised deck.
+function* riders(S, life, traffic) {
+  const trams = traffic.trams(S), groups = traffic.riders(trams);
+  for (const [i,t] of trams.entries()) {
+    if (t.line === 'main' && !linked(S)) continue;
+    const c = Math.cos(t.ry), s = Math.sin(t.ry);
+    for (const [j,person] of groups[i].entries()) {
+      const along = ((j>>1)-1.5)*.46, side = j%2 ? .343 : -.343;
+      yield { person, x:t.x+c*side+s*along, y:t.y+.159, z:t.z-s*side+c*along };
+    }
+  }
+}
+
+function height(f) {
+  return f.kid ? .416 : .55*(.92+.16*((f.i*.41421356+.5)%1));
+}
+
+function* targets(S, life, traffic, rise) {
+  for (const group of [life.people, life.guards]) for (const f of group)
+    if (!f.hide && (f.guard || f.house != null))
+      yield { person:f, x:f.x, y:f.y+(f.mode==='boat' ? rise : 0), z:f.z, height:height(f) };
+  for (const r of riders(S,life,traffic)) if (r.person.house != null) yield { ...r, height:height(r.person) };
+  for (const f of traffic.rally(S).people) yield { ...f, rally:true, height:.55 };
+  for (const c of life.carts) {
+    for (const offset of [-.5, -.2, .1, .46]) yield { x: c.x + offset*Math.sin(c.ry), y: c.y+(c.mode==='boat' ? rise : 0), z: c.z + offset*Math.cos(c.ry), height: offset === .46 ? .55 : .45, cart: c };
+  }
 }
 
 export function makeView(host, town, on, base = '../godot/web/town') {
@@ -56,13 +106,90 @@ export function makeView(host, town, on, base = '../godot/web/town') {
   const say = t => { note.hidden = !t; note.textContent = t; };
   let canvas = null, door = null, gone = false, now = null, paint = null, sent = '', seen = '', pace = null, sites = new Set();
   const shown = id => { const l = now?.lots[id]; return l && (l.on || l.rise || l.kind === 'park' || sites.has(id)) ? l : null; };
-  const camera = makeCamera(host, glass, town, { tap: (x, y) => on.pick(hit(town, camera.from, camera.ray(x, y), shown)) });
+  // The park and field footprints are walkable. Only solid buildings hide people.
+  const blocks = id => {
+    const l = shown(id);
+    return l && l.kind !== 'park' ? l : null;
+  };
+  let selected = null, rise = 0;
+  function follow(id) {
+    if (!selected || selected.house !== id) return null;
+    const f = life.people.find(p => p.i === selected.i && p.house === id) || life.people.find(p => p.house === id);
+    if (!f) return null;
+    if (f.hide && f.at?.lot != null) {
+      const b = town.lots[f.at.lot];
+      return [b.x,b.y+1,b.z];
+    }
+    const p = f.hide ? [...riders(now,life,traffic)].find(r => r.person === f) : f;
+    return p && [p.x,p.y+height(f)+(f.mode==='boat' ? rise : 0),p.z];
+  }
+  const camera = makeCamera(host, glass, town, { tap(x, y) {
+    if (!door || !now) return;
+    const f = pickFigure(camera, town, blocks, targets(now, life, traffic, rise), x, y);
+    if (f?.person) {
+      selected = { i:f.person.i, house:f.person.house };
+      return on.meet(f.person.guard ? { patrol:true } : { family:f.person.house });
+    }
+    if (f?.rally) return f.topic && on.meet({ rally:f.topic });
+    if (f?.cart) return on.goods(f.cart.full ? f.cart.good : null);
+    on.pick(hit(town, camera.from, camera.ray(x, y), shown));
+  } });
 
+  // The host clips the extra strip. Keep the same focal length and
+  // principal point in the visible area, including the sheet's shift.
+  const tile = document.createElement('canvas'), ctx = tile.getContext('2d');
+  tile.style.cssText = 'display:block;width:96px;height:96px;border-radius:14px';
+  tile.setAttribute('aria-hidden','true');
+  let pixels = 0, portrait = null, visible = false, delivered = '', placeholder = null;
+  const observe = new IntersectionObserver(entries => {
+    const e = entries.at(-1);
+    if (e.target === (tile.isConnected ? tile : placeholder)) {
+      visible = e.isIntersecting && e.intersectionRatio > 0;
+      updateFace();
+    }
+  });
+  function panel(svg, h, trust, tapped) {
+    if (!tapped) selected = null;
+    const next = svg && h ? faceOf(now,h,trust) : null;
+    if (next && next.id === portrait?.id && !placeholder && pixels) {
+      // draw() replaced the panel. Reattach the same bitmap before paint.
+      svg.replaceWith(tile);
+    } else {
+      observe.disconnect();
+      visible = false;
+      placeholder = next ? svg : null;
+      if (placeholder) observe.observe(placeholder);
+    }
+    portrait = next;
+    updateFace();
+  }
+  function updateFace() {
+    if (!door) return;
+    const n = portrait && visible && !document.hidden ? Math.round(96*Math.min(devicePixelRatio,2)) : 0;
+    if (pixels !== n) {
+      pixels = n;
+      if (n) tile.width = tile.height = n;
+      size(); look();
+    }
+    const data = pixels ? JSON.stringify({ ...portrait, pixels, background:['#f0b7a4','#f3d49a','#bfdcd8','#c4dca4'][portrait.mood] }) : '';
+    if (data !== delivered) door.show_face(delivered = data);
+  }
+  function copyFace(n) {
+    if (!pixels || n !== pixels || gone) return;
+    ctx.drawImage(canvas,0,canvas.height-n,n,n,0,0,n,n);
+    if (placeholder) {
+      observe.disconnect();
+      placeholder.replaceWith(tile);
+      placeholder = null;
+      observe.observe(tile);
+    }
+  }
+  document.addEventListener('visibilitychange',updateFace);
   function size() {
     if (!camera.size() || !canvas) return;
-    const k = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(camera.w * k), h = Math.round(camera.h * k);
+    const k = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(camera.w * k), h = Math.round(camera.h * k) + pixels;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    canvas.style.cssText = `position:absolute;left:0;top:0;width:${camera.w}px;height:${camera.h}px;display:block;outline:none`;
+    canvas.style.cssText = `position:absolute;left:0;top:0;width:${camera.w}px;height:${camera.h+pixels/k}px;display:block;outline:none`;
   }
   const place = c => { canvas = c; host.prepend(c); size(); };
   const watch = new ResizeObserver(size);
@@ -75,12 +202,14 @@ export function makeView(host, town, on, base = '../godot/web/town') {
     door.load_town(JSON.stringify(townOf(town)));
     if (now) refresh(now);
     if (paint) door.set_tint?.(JSON.stringify(paint));
-    look(); say('');
+    door.copy_face = copyFace; updateFace(); look(); say('');
   }).catch(e => { console.error(e); if (!gone) say('The 3D town could not be loaded.'); });
 
   /** Tells Godot where the camera stands, when that has changed */
   function look() {
-    const v = [...camera.from, ...camera.to, camera.fov, camera.pad / 2 / (camera.h || 1)], key = v.join();
+    const h = camera.h || 1, extra = pixels/Math.min(devicePixelRatio,2);
+    const fov = 360/Math.PI*Math.atan(Math.tan(camera.fov*Math.PI/360)*(h+extra)/h);
+    const v = [...camera.from, ...camera.to, fov, (camera.pad+extra)/2/(h+extra)], key = v.join();
     if (key === seen || !door) return;
     seen = key; door.set_camera?.(...v);
   }
@@ -95,6 +224,7 @@ export function makeView(host, town, on, base = '../godot/web/town') {
   /** dt in seconds of picture time, run is 0 when paused */
   function frame(S, dt, run) {
     const k = dt * run;
+    rise = Math.max(0, Math.min(.95,rise+(S.water ? 1 : -1)*dt*.95/1.5));
     camera.follow(dt); look();
     if (k) { life.tick(k, 0); traffic.tick(S, k); } // Godot raises the ferries itself at high water
     if (!door) return;
@@ -102,10 +232,13 @@ export function makeView(host, town, on, base = '../godot/web/town') {
     if (k) door.set_moving(JSON.stringify(movingOf(S, life, traffic)));
   }
   return {
+    panel, follow,
     tint: list => { paint = list; door?.set_tint?.(list ? JSON.stringify(list) : ''); },
     whole: at => camera.fit(town.lots.filter(b => now?.lots[b.id].on && !now.lots[b.id].rise), at),
     cover: px => { camera.pad = px; },
     frame, refresh, sail: traffic.sail, screen: camera.screen, spot: traffic.spot, eye: camera.eye, size, zoom: camera.zoom, turn: camera.turn, ...makeLooks(town, traffic.spot, camera),
-    dispose: () => { gone = true; watch.disconnect(); camera.dispose(); glass.remove(); note.remove(); canvas?.remove(); },
+    dispose: () => { gone = true; observe.disconnect(); document.removeEventListener('visibilitychange',updateFace);
+      if (door) { door.show_face(''); door.copy_face = null; }
+      watch.disconnect(); camera.dispose(); glass.remove(); note.remove(); canvas?.remove(); },
   };
 }

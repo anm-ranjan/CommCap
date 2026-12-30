@@ -24,7 +24,38 @@ export function makeTraffic(town, life) {
   /** The main road from the harbour over the bridge, as [x, y, z] */
   const trunk = [...m1.pts.map((p, i) => [p[0], m1.y[i], p[1]]), ...m2.pts.slice(1).map((p, i) => [p[0], m2.y[i + 1], p[1]])];
   const cut0 = m1.pts.length + link.from - 4, cut1 = m1.pts.length + link.to + 3;
-  const drives = Array.from({ length: 16 }, (_, i) => ({ s: ((i * 1.7 + 0.5) * trunk.length) / 28, v: (2.6 + (i % 4) * 0.3) * (i % 2 ? 1 : -1) }));
+  // Road samples are about half a unit apart. Start clear of the crossing
+  // so even the first frame of a town without a bridge has two queues.
+  const last = trunk.length - 2, clearance = 5.6; // leave a full car length even on the inside of a right angle
+  const drives = Array.from({ length: 16 }, (_, i) => {
+    const t = (i % 8 + .5) / 8;
+    return { s: i < 8 ? 1 + t*(cut0-1) : cut1 + t*(last-cut1), sign: i%2 ? 1 : -1,
+      speed: 2.6 + (i%4)*.3, turn: 0 };
+  });
+  let lane = .5;
+  function drive(open, dt) {
+    // All slots keep their place when the number of cars changes.
+    for (const c of drives) {
+      if (c.turn) {
+        c.turn += dt * 1.6 / lane;
+        if (c.turn >= Math.PI) { c.turn = 0; c.sign *= -1; }
+        continue;
+      }
+      const g = c.sign;
+      const end = g > 0 ? (!open && c.s <= cut0 ? cut0 : last) : (!open && c.s >= cut1 ? cut1 : 1);
+      let step = Math.min(c.speed * dt * 2, Math.abs(end-c.s));
+      for (const lead of drives) {
+        const gap = (lead.s-c.s)*g;
+        if (gap > 0 && (lead.sign === g || lead.turn)) step = Math.min(step, Math.max(0, gap-clearance));
+      }
+      // Drain cars already crossing before turning across the exit lane.
+      if (!open && (end === cut0 || end === cut1) && drives.some(other =>
+          other.sign !== g && (other.s-end)*g > -clearance && (other.s-end)*g < cut1-cut0))
+        step = Math.min(step, Math.max(0, Math.abs(end-c.s)-clearance));
+      c.s += g*step;
+      if (c.s === end) c.turn = Number.EPSILON;
+    }
+  }
   const rides = [{ s: 4, v: 3 }, { s: trunk.length * 0.6, v: -3 }];
   const LINES = Object.keys(town.land || {}), shuttles = Object.fromEntries(LINES.map((d, i) => [d, { pts: track(town, d), s: 5, v: 3, i }])); // one tram goes to and fro on each line to new land
   const fleet = Array.from({ length: 3 }, () => ({ t: -1 }));
@@ -36,12 +67,10 @@ export function makeTraffic(town, life) {
 
   /** k: seconds of picture time, 0 when paused */
   function tick(S, k) {
-    const open = linked(S), last = trunk.length - 2;
-    for (const c of drives.slice(0, count(S))) {
-      c.s += c.v * k * 2;
-      if (c.s < 1 || c.s > last) { c.v = -c.v; c.s = c.s < 1 ? 1 : last; }
-      if (!open && c.s > cut0 && c.s < cut1) { c.s = c.s < (cut0 + cut1) / 2 ? cut0 : cut1; c.v = -c.v; }
-    }
+    const open = linked(S);
+    const delta = (S.tram ? .5 : .33) - lane;
+    lane += Math.sign(delta)*Math.min(k, Math.abs(delta));
+    for (let left = k; left > 0; left -= 1/30) drive(open, Math.min(left, 1/30));
     if (S.tram) {
       const L = trunk.length - 3, [a, b] = rides;
       if (Math.abs(a.s - b.s) < 5 && (b.s - a.s) * (a.v - b.v) > 0) for (const r of rides) r.v = -r.v;
@@ -62,10 +91,10 @@ export function makeTraffic(town, life) {
   }
   const count = S => Math.min(16, Math.ceil((S.life?.drive || 0) * 40)); // cars appear one by one as families buy them
   function cars(S) {
-    const lane = S.tram ? 0.5 : 0.33;
     return drives.slice(0, count(S)).map((c, i) => {
-      const j = Math.floor(c.s), f = c.s - j, a = trunk[j], b = trunk[j + 1], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, g = c.v > 0 ? 1 : -1;
-      return { x: a[0] + dx * f - (dz / l) * lane * g, y: a[1] + (b[1] - a[1]) * f + 0.05, z: a[2] + dz * f + (dx / l) * lane * g, ry: Math.atan2(dx * g, dz * g), look: (i * 5) % 6 };
+      const [x,y,z] = along(trunk, c.s), a = along(trunk,c.s-1.6), b = along(trunk,c.s+1.6);
+      const heading = Math.atan2(b[0]-a[0], b[2]-a[2]) + (c.sign < 0 ? Math.PI : 0) + c.turn;
+      return { x: x-lane*Math.cos(heading), y: y+.05, z: z+lane*Math.sin(heading), ry: heading, look: (i*5)%6 };
     });
   }
   const trams = S => [...(S.tram ? rides.map((r, i) => tram(i, trunk, r.s, 'main')) : []), ...LINES.filter(d => S.lines?.[d]).map(d => tram(2 + shuttles[d].i, shuttles[d].pts, shuttles[d].s, d))];
@@ -92,21 +121,42 @@ export function makeTraffic(town, life) {
   /** A rally where the opponent campaigns, pickets at the gate, a crowd at the town hall, posters. The same object while nothing changes. */
   function rally(S) {
     const F = S.foe, at = [], pulls = Object.values(F.pull), sum = pulls.reduce((a, b) => a + b, 0) / 12;
-    if (F.focus && !F.power) { const b = spot[F.focus.id]; at.push([b.x, b.z, 8 + Math.min(20, Math.round(F.pull[F.focus.id])), SIDE[F.k], 3]); }
-    if (S.strike) { const b = S.strike.at === 'mill' ? mill : town.lots.find(l => l.kind === S.strike.at) || mill; at.push([b.x, b.z, 18, PROTEST, 4]); }
+    if (F.focus && !F.power) { const b = spot[F.focus.id]; at.push([b.x, b.z, 8 + Math.min(20, Math.round(F.pull[F.focus.id])), SIDE[F.k], 3, 'rival']); }
+    if (S.strike) { const b = S.strike.at === 'mill' ? mill : town.lots.find(l => l.kind === (S.strike.at === 'port' ? 'harbour' : S.strike.at)) || mill; at.push([b.x, b.z, 18, PROTEST, 4, 'strike']); }
     if (S.over2 > 4 && hall) at.push([hall.x, hall.z, 24, PROTEST, 5]);
-    if (F.power && S.week < F.busy) { const g = S.groups.find(g => F.pull[g.id] === Math.max(...pulls)); if (g) at.push([spot[g.id].x, spot[g.id].z, 12, '#edb33c', 2]); }
+    if (F.power && S.week < F.busy) { const g = S.groups.find(g => F.pull[g.id] === Math.max(...pulls)); if (g) at.push([spot[g.id].x, spot[g.id].z, 12, '#edb33c', 2, 'rival']); }
     const posters = F.power ? 3 : Math.min(6, Math.round(sum * 0.6)), now = JSON.stringify([at, posters, F.k]);
     if (now === key) return shown;
     key = now;
     const people = [], boards = [];
     const put = (r, j, o, turn, color, more) => { const q = Math.max(0, Math.min(r.pts.length - 2, j)), a = r.pts[q], b = r.pts[q + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return { x: a[0] - (dz / l) * o, y: r.y[q] + 0.05, z: a[1] + (dx / l) * o, ry: Math.atan2(dx, dz) + turn, color, ...more }; };
-    for (const [x, z, size, color, signs] of at) {
-      const [r, j] = street(x, z), w = Math.ceil(size / 4);
-      for (let i = 0; i < size && people.length < 72; i++) people.push(put(r, j + Math.floor(i / 4) - (w >> 1), ((i % 4) - 1.5) * 0.26 + (((i * 7) % 5) - 2) * 0.03, i, i % 3 ? PAINT[i % 6] : color));
-      for (let i = 0; i < signs && boards.length < 24; i++) boards.push(put(r, j + Math.round(((i + 0.5) * w) / signs) - (w >> 1), i % 2 ? 0.3 : -0.3, 1.57, color, { held: true }));
+    // Shift the whole formation at a dead end. Search nearby rows if
+    // another formation or a poster already occupies the same place.
+    function place(list, r, j, offset, turn, color, extra) {
+      const n = r.pts.length - 1;
+      for (let k = 0; k < 2*n; k++) {
+        const row = j + (k%2 ? 1 : -1)*Math.ceil(k/2);
+        if (row < 0 || row >= n) continue;
+        const p = put(r, row, offset, turn, color, extra);
+        if (list.every(q => (q.x-p.x)**2 + (q.z-p.z)**2 > .04)) {
+          list.push(p);
+          return;
+        }
+      }
     }
-    ['harbour', 'old', 'quarry'].forEach((d, q) => { const [r, j] = street(...town.heart[d]); for (let i = 0; i < Math.ceil((posters - q) / 3) && boards.length < 24; i++) boards.push(put(r, j + 4 + i * 5 - (j > r.pts.length / 2 ? 14 : 0), 0.85, 0, SIDE[F.k], { held: false })); });
+    for (const [x, z, size, color, signs, topic] of at) {
+      const [r, j] = street(x, z), w = Math.min(r.pts.length-1, Math.ceil(size/4));
+      const first = Math.max(0, Math.min(j-(w>>1), r.pts.length-1-w));
+      for (let i=0; i<size && people.length<72; i++)
+        place(people, r, first+Math.floor(i/4), ((i%4)-1.5)*.26, i, i%3 ? PAINT[i%6] : color, { topic });
+      for (let i=0; i<signs && boards.length<24; i++)
+        place(boards, r, first+Math.floor((i+.5)*w/signs), i%2 ? .3 : -.3, 1.57, color, { held:true });
+    }
+    ['harbour','old','quarry'].forEach((d,q) => {
+      const [r,j] = street(...town.heart[d]);
+      for (let i=0; i<Math.ceil((posters-q)/3) && boards.length<24; i++)
+        place(boards, r, Math.max(0,Math.min(r.pts.length-2,j+4+i*5-(j>r.pts.length/2 ? 14 : 0))), .85, 0, SIDE[F.k], { held:false });
+    });
     return (shown = { people, boards });
   }
   return { tick, cars, trams, riders, step, sail, ships, rally, spot, trunk, shuttles, LINES };
