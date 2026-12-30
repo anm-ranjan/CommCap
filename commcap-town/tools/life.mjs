@@ -1,6 +1,6 @@
 // What moves in the town must match the numbers. 
-// Usage: node tools/life.mjs market 0 (or plan, and a town from 0 to 29). Add slump as the last value to force one: people lose their work, or machines break. Run the parts side by side.
-import { makeTown, ROAD } from '../js/town.js';
+// Usage: node tools/life.mjs market 0 (or plan, and a town from 0 to 29). Add slump as the last value to force one: people lose their work, or machines break, or inland for the town without a sea. Run the parts side by side.
+import { makeTown, upRiver, ROAD } from '../js/town.js';
 import { SEEDS } from '../js/seeds.js';
 import * as R from '../js/rules.js';
 import { hands } from '../js/planned.js';
@@ -13,7 +13,7 @@ const boxed = (b, f, m) => { const x = f.x - b.x, z = f.z - b.z; return Math.abs
 let slow = 0, frames = 0, time = 0, sync = 0, syncs = 0, most = 0, through = 0, looked = 0;
 
 {
-  const town = makeTown(SEEDS[i]), life = makeLife(town), name = `town ${i} ${side}`;
+  const town = process.argv[4] === 'inland' ? upRiver(makeTown(SEEDS[i])) : makeTown(SEEDS[i]), life = makeLife(town), name = `town ${i} ${side}`;
   const link = town.link, net = life.net, was = new Map();
   const watch = S => {
     const w = `${name} week ${S.week}`, before = JSON.stringify(S);

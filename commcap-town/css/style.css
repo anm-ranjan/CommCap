@@ -63,9 +63,14 @@ select{font:600 15px/1.2 Figtree,system-ui,sans-serif;color:inherit;background:v
 .slim button{padding:8px 11px;font-size:14px}
 @media(max-width:860px){body,body.low{display:block;position:fixed;inset:0;width:100%}#stage{position:absolute;inset:0}
 #top{position:absolute;z-index:3;left:0;right:0;top:0;flex-wrap:nowrap;gap:4px 10px;padding:8px 10px 20px 14px;background:linear-gradient(#1b2d33f5 62%,#1b2d3300)}#top #when{font-size:0;white-space:nowrap}#when small{font-size:13px;white-space:pre-line}#stats{gap:14px;padding:2px 6px;min-width:0}#stats b{font-size:18px}#stats small{font-size:12px}#stats .more{display:none}
-#speed{flex:none;gap:3px}#speed button{flex:none;min-width:44px;min-height:44px;padding:4px}#speed button:not(.run):not([aria-pressed=true]){display:none}
+#speed{flex:none;gap:3px}#speed button{flex:none;min-width:44px;min-height:44px;padding:4px}#speed button:not(.run):not([aria-pressed=true]){display:none}#speed button:not(.run)::after{content:' ›'}
 #side{position:absolute;z-index:4;left:0;right:0;bottom:0;max-height:48%;border-radius:22px 22px 0 0;box-shadow:0 -4px 20px #0004}body.tall #side{max-height:78%}#panel{padding:10px 16px 12px;gap:12px}#grip{padding-top:16px}#grip:has(#close[hidden]){height:16px;padding:0}
 #low{display:block;position:absolute;left:50%;top:0;translate:-50% 0;width:88px;height:24px;min-height:0;background:none;padding:0}#low::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:#c3cfcc;margin:8px auto}body.low #grip{height:24px;padding:0}body.low #title,body.low #close{display:none}
 #cam{top:auto;bottom:calc(var(--sheet,0px) + 10px);right:8px}#toast{max-width:calc(100% - 76px);bottom:calc(var(--sheet,0px) + 10px)}.say h2{font-size:21px}}
 #stats i{font-style:normal}#stats .slim{display:none}
 @media(max-width:860px){#stats .wide,#zin,#zout{display:none}#stats .slim{display:inline}#panel{scrollbar-width:none}}
+
+/* Two towns: the buttons that switch, and the page about both */
+#towns{position:absolute;z-index:2;left:12px;top:12px;display:flex;gap:6px;width:min(420px,calc(100% - 80px))}#towns button{flex:1;background:#fffffff0;box-shadow:0 2px 8px #0004;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:8px 10px}#towns [aria-pressed=true]{background:var(--ink);color:#fff}
+.twin{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:0 10px;font-size:15px}.twin>*{padding:8px 0;border-top:1px solid var(--line)}.twin i{font-style:normal;color:var(--soft);font-size:14px;overflow:hidden;text-overflow:ellipsis}.twin>:nth-child(-n+3){border-top:0}.twin .good{color:var(--ok)}.twin .bad{color:var(--brick)}
+@media(max-width:860px){#towns{left:10px;right:10px;top:62px;width:auto}#towns button{font-size:14px}body.two.tall #toast p:not(:last-child){display:none}}

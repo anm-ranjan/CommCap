@@ -243,7 +243,7 @@ export function makeLife(town) {
   let closed = new Set(); // districts whose new land is not open yet: its streets are not there
   /** The floor under a figure: the pier, the ground, or the street that lies above it. Beside a street it falls away over a short verge. */
   const ground = (x, z) => {
-    if (Math.abs(x - pier.x) < pier.w / 2 && z > pier.z0) return pier.y;
+    if (pier && Math.abs(x - pier.x) < pier.w / 2 && z > pier.z0) return pier.y;
     const y = Math.max(heightAt(town.h, x, z), 0.05);
     let top = y;
     for (const { r, i, a, b, u, v } of paved.get(cell(x, z)) || []) {
@@ -335,7 +335,13 @@ export function makeLife(town) {
         b = town.lots[f.desk];
         return ['farm', 'build'].includes(k) ? outside(b, i, k) : inside(b);
       }
-      if (k === 'port') return onPier(i, S.quarantine || f.spare != null ? 'idle' : 'haul');
+      if (k === 'port') {
+        const act = S.quarantine || f.spare != null ? 'idle' : 'haul', yard = of(['harbour'])[0]?.b;
+        if (pier) return onPier(i, act);
+        if (!yard) return stand('port', shore, i);
+        const o = outside(yard, i, act), u = -yard.w / 2 + 0.3 + mix(i) * (yard.w - 0.6); // up the river they load in front of the carters' yard
+        return { ...o, from: local(yard, u, yard.d / 2 + 0.1), to: local(yard, u, yard.d / 2 + 0.75) };
+      }
       if (k === 'farm') return (b = one(of(['farm']))) && outside(b, i);
       if (k === 'build') {
         const s = sites.length && i % 4 !== 3 && sites[i % sites.length];

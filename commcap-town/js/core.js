@@ -8,12 +8,45 @@ let core = null;
 /** Resolves once the rules are loaded. Nothing below works before that. */
 export const ready = make().then(m => (core = m));
 
+/** A country of two towns, or null while there is only one. Both towns keep their own state object S for the screens. */
+let both = null; // { C, S: [port, inland], of, glance }
+const place = S => (both ? both.S.indexOf(S) : -1);
+function talk(input) {
+  const r = JSON.parse(core.ccall('commcap_run', 'string', ['string'], [JSON.stringify(input)]));
+  if (r.error) throw new Error('The rules stopped: ' + r.error);
+  return r;
+}
+/** What a town looks like to the screens. The treasury lies in the first town, and the page shows it in both. */
+function view(C, i) {
+  const S = { ...C.towns[i] },
+    seat = C.towns[0];
+  if (i) {
+    const x = seat.money.state;
+    S.money = { ...S.money, state: x, abroad: S.money.abroad - x };
+    S.loans = seat.loans;
+    if ('fx' in seat) S.fx = seat.fx;
+  }
+  return S;
+}
+function settle(C) {
+  both.C = C;
+  both.S.forEach((S, i) => become(S, view(C, i)));
+}
+/** The first trade offer is the only thing that the page itself notes in the state */
+const remember = () => both.S.forEach((x, k) => x.asked && (both.C.towns[k].asked = true));
 function ask(S, calls) {
+  const i = place(S);
+  if (i >= 0) {
+    remember();
+    const r = talk({ country: both.C, calls: calls.map(c => ({ town: i, ...c, ...(c.fn === 'step' && { fn: 'week' }) })) });
+    return { ...r, state: r.country };
+  }
   const r = JSON.parse(core.ccall('commcap_run', 'string', ['string'], [JSON.stringify({ state: S, calls })]));
   if (r.error) throw new Error('The rules stopped: ' + r.error);
   return r;
 }
 let seen = { S: null, answers: new Map() };
+const keep = (S, r) => (place(S) >= 0 ? settle(r.state) : become(S, r.state));
 /** The screens and the picture hold on to the state object, so its contents are replaced and the object stays */
 function become(S, next) {
   for (const k in S) delete S[k];
@@ -75,12 +108,40 @@ export function migrate(S, T) {
   return S;
 }
 export const newGame = (T, seed, pace, side) => migrate(JSON.parse(JSON.stringify({ ...Rules.newGame(T, seed, pace, side), town: undefined })), T);
-export const step = S => become(S, ask(S, [{ fn: 'step' }]).state);
+export const step = S => keep(S, ask(S, [{ fn: 'step' }]));
+/** Back to a game with one town */
+export const alone = () => (both = null);
+/** Opens a saved country, or one that newCountry() has made. Returns its two towns. */
+export function openCountry(C, towns) {
+  both = null;
+  C.towns.forEach((S, i) => migrate(S, towns[i]));
+  both = { C, S: [{}, {}] };
+  settle(talk({ country: C, calls: [] }).country);
+  return both.S;
+}
+export function newCountry(towns, seeds, pace, side) {
+  both = null;
+  const C = { towns: towns.map((T, i) => newGame(T, seeds[i], pace, side)), link: { rng: (seeds[0] % 1000) + 1 } };
+  for (const n of C.towns[1].news) n.text = n.text.replace('Port Selwa', 'Kestrel Ford');
+  return openCountry(talk({ country: C, calls: [{ fn: 'do', town: 1, a: { t: 'name', v: 'Kestrel Ford' } }] }).country, towns);
+}
+/** Both towns, the way between them and what the buttons show, or null when there is one town */
+export function country() {
+  if (!both) return null;
+  if (both.of !== both.C) Object.assign(both, { of: both.C, glance: talk({ country: both.C, calls: [{ fn: 'glance' }] }).results[0] });
+  return { towns: both.S, link: both.C.link, glance: both.glance };
+}
+/** What is written to the saved game */
+export function save(S) {
+  if (place(S) < 0) return S;
+  remember();
+  return { v: S.v, seed: S.seed, at: place(S), country: both.C };
+}
 /** Null when it worked, or the reason why not. Then nothing has changed. */
 export function act(S, a) {
   const r = ask(S, [{ fn: 'do', a, foe: false }]);
   if (r.results[0]) return r.results[0];
-  become(S, r.state);
+  keep(S, r);
   return null;
 }
 

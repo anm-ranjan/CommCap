@@ -194,6 +194,20 @@ static Json country(const Json &request) {
     if (fn == "week") for (int i = x.find("n") ? x.at("n").integer() : 1; i > 0; i--) week(c);
     else if (fn == "do") { if (const auto no = act(c, town, x.at("a"))) r = *no; }
     else if (fn == "country") r = Json::list(mismatches(c));
+    else if (fn == "glance") { // what the buttons and the country page show of both towns
+      r = Json::array();
+      for (int i = 0; i < 2; i++) {
+        const State &s = c.town(i);
+        const double n = population(s), yours = support(s) / n * 100;
+        Json t = Json::object();
+        t["here"] = roundInt(s.foe.power ? 100 - yours : yours), t["families"] = n, t["trust"] = roundInt(approval(s));
+        int out = 0, none = 0;
+        for (const auto &g : s.groups) out += g.out;
+        if (s.houses) for (const auto &h : s.houses->list) none += h.home < 0 && !h.with;
+        t["out"] = out, t["homeless"] = none, t["cloth"] = s.facts.priceCloth, t["food"] = s.facts.priceFood, t["timber"] = s.local->timber;
+        r.items.push_back(std::move(t));
+      }
+    }
     else holding(c, town, [&](State &s) { r = call(s, x); });
     results.items.push_back(std::move(r));
   }

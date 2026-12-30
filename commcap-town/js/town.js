@@ -312,6 +312,31 @@ export function makeTown(seed, log) {
   for (let i = 0; i < 400; i++) { const t = attempt((seed + i * 7919) | 0); if (typeof t !== 'string') return { ...t, start: seed, draws: i + 1 }; log?.(t); }
   throw new Error('No valid town found for ' + seed);
 }
+/** How the pictures show a town up the river: dry, wooded ground in place of the sea, and no pier. Lots, roads and the bridge stay exactly where they are. */
+export function upRiver(T) {
+  const N = SIZE + 1, h = T.h.slice(), trees = T.trees.map(t => t.slice());
+  const beside = (x, z) => { // the way to the nearest street or building, and how high the ground may be: below every floor, and rising slowly from there
+    let d = 99, y = 99;
+    const see = (e, h) => { d = Math.min(d, e), y = Math.min(y, h - 0.2 + Math.max(0, e - 0.8) * 0.6); };
+    for (const r of T.roads) r.pts.forEach((p, j) => see(dist(p[0], p[1], x, z) - ROAD, r.y[j]));
+    for (const b of T.lots) see(dist(b.x, b.z, x, z) - Math.sqrt(b.w * b.w + b.d * b.d) / 2, b.y);
+    return [d, y];
+  }, near = (x, z) => beside(x, z)[0];
+  for (let z = 80; z < N; z++) for (let x = 0; x < N; x++) {
+    const k = z * N + x, y = 1.9 + noise(T.seed + 3, x / 24, z / 24) * 1.7 + noise(T.seed + 4, x / 9, z / 9) * 0.35 + ramp(z, 108, 128) * 2;
+    const dry = -1.6 + (y + 1.6) * ramp(Math.abs(x - T.river[z]), 2.4, 9);
+    if (dry <= h[k]) continue;
+    const to = Math.min(dry, beside(x, z)[1]);
+    if (to > h[k]) h[k] += (to - h[k]) * ramp(z, 80, 96);
+  }
+  for (const t of trees) if (t[2] > 79) t[1] = heightAt(h, t[0], t[2]);
+  for (let z = 92; z < SIZE - 1; z += 2) for (let x = 2; x < SIZE - 1; x += 2) {
+    const a = hash(x, z, T.seed + 7), px = x + hash(x, z, T.seed + 8) - 0.5, pz = z + hash(x, z, T.seed + 9) - 0.5, y = heightAt(h, px, pz);
+    if (a > 0.2 + ramp(z, 96, 116) * 0.4 || y < 1.2 || near(px, pz) < 2.5 || trees.some(t => dist(t[0], t[2], px, pz) < 1.7)) continue;
+    trees.push([px, y, pz, 0.8 + hash(x, z, T.seed + 10) * 0.6, hash(x, z, T.seed + 11)]);
+  }
+  return { ...T, h, trees, pier: null, inland: true };
+}
 /** The way of a tram line to new land, from the main road outwards: [road, first step, last step]. The new street, and the old side streets that lead to it. */
 export function tramWay(town, d) {
   const { roads, lots } = town, spine = roads.find(r => r.land === d);

@@ -1,5 +1,5 @@
 // Clicks through every screen in a simulated page while a game runs on the C++ rules, and looks for errors and gaps in the text. No picture is drawn.
-// Usage: node tools/screens.mjs market 0 (or plan, and a town from 0 to 29). Add old as the last value for a game saved in stage 2.
+// Usage: node tools/screens.mjs market 0 (or plan, and a town from 0 to 29). Add old as the last value for a game saved in stage 2, or two for a country with two towns.
 import { register } from 'node:module';
 import { readFileSync } from 'node:fs';
 const [side = 'market', nth = '0', how = ''] = process.argv.slice(2), heard = {}, els = {}, faults = new Map(), stub = 'export const makeView = () => new Proxy({ spot: {} }, { get: (t, k) => t[k] ?? (() => null) });';
@@ -10,13 +10,14 @@ globalThis.document = { getElementById: node, createElement: () => node('new' + 
 const Core = await import('../js/core.js'), { makeTown } = await import('../js/town.js'), { SEEDS } = await import('../js/seeds.js');
 await Core.ready;
 const seed = SEEDS[+nth], old = JSON.parse(readFileSync(new URL(`./saves/stage2-${side}.json`, import.meta.url)));
-const begun = how === 'old' ? { ...old, seed: 7 } : Core.newGame(makeTown(seed), seed, 'stormy', side), box = { 'commcap-town-1': JSON.stringify(begun) };
+const second = SEEDS[(+nth + 7) % SEEDS.length];
+const begun = how === 'old' ? { ...old, seed: 7 } : how === 'two' ? Core.save(Core.newCountry([makeTown(seed), makeTown(second)], [seed, second], 'stormy', side)[0]) : Core.newGame(makeTown(seed), seed, 'stormy', side), box = { 'commcap-town-1': JSON.stringify(begun) };
 globalThis.localStorage = { getItem: k => box[k] ?? null, setItem: (k, v) => (box[k] = v), removeItem: k => delete box[k] };
 const wrong = console.error; console.error = e => faults.set('error: ' + e, e.stack);
 await import('../js/ui.js'); await new Promise(r => setTimeout(r, 400));
-const S = commcap.S; if (S.seed !== begun.seed) faults.set('the saved game was not loaded', '');
+let S = commcap.S; if (S.seed !== begun.seed) faults.set('the saved game was not loaded', '');
 let shown = 0; const kinds = {};
-const look = where => { shown++; for (const id of ['panel', 'card', 'when', 'stats', 'lenses']) { const t = els[id].innerHTML.replace(/<[^>]*>/g, ' '), m = t.match(/.{0,70}\b(undefined|NaN|null|Infinity|\[object).{0,40}/); if (m) faults.set(`${where}: ${m[0]}`, ''); } };
+const look = where => { shown++; for (const id of ['towns', 'panel', 'card', 'when', 'stats', 'lenses']) { const t = els[id].innerHTML.replace(/<[^>]*>/g, ' '), m = t.match(/.{0,70}\b(undefined|NaN|null|Infinity|\[object).{0,40}/); if (m) faults.set(`${where}: ${m[0]}`, ''); } };
 const click = (go, v = '') => { try { for (const f of heard.click) f({ target: { closest: () => ({ disabled: false, dataset: { go, v: String(v) } }) } }); look(`${go} ${v} week ${S.week}`); kinds[go] = 1; } catch (e) { faults.set(`${go} ${v} week ${S.week}: ${e.message}`, e.stack.split('\n')[1]); } };
 /** Everything that only looks, and the first remedy of each person */
 function tour() {
@@ -36,6 +37,11 @@ while (S.week < 420 && (!S.over || commcap.R.goesOn(S))) {
   if (S.ask) click('answer', S.week % 3);
   if (S.week % 26 === 3) { click('plan', ['bridge', 'flats', 'clinic', 'power', 'school', 'tram'][(S.week / 26 | 0) % 6]); click('fund'); }
   if (S.week === 60) side === 'plan' ? click('found', 'furniture') : click('invite', 'cannery:free');
+  if (how === 'two') {
+    if (S.week === 20) click('road');
+    if (S.week % 13 === 5) { click('page', 'country'); click('town', Core.country().towns.indexOf(S)); click('town', 1 - Core.country().towns.indexOf(S)); S = commcap.S; }
+    if (S.week % 48 === 0) { const C = JSON.parse(box['commcap-town-1'] || 'null'); if (C && !C.country) faults.set('the saved game holds one town only', ''); }
+  }
   Core.step(S); if (S.week % 48 === 0) tour();
 }
 console.error = wrong; for (const [f, more] of [...faults].slice(0, 12)) console.log('FAULT', f, more || '');

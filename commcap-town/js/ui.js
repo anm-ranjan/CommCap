@@ -1,5 +1,5 @@
 // Screens and controls. Every decision goes through act() in the rules.
-import { makeTown } from './town.js';
+import { makeTown, upRiver } from './town.js';
 import { SEEDS } from './seeds.js';
 import * as Picture from './view.js';
 import * as Core from './core.js';
@@ -64,6 +64,7 @@ let S,
   shown = '';
 let ui = {
   side: 'market',
+  two: false, // a country with two towns, chosen at the start
   move: null,
   tab: 'today', // which page the sheet shows
   lens: null,
@@ -265,6 +266,7 @@ function start(state) {
   town = makeTown(state ? state.seed : S.seed);
   if (state) S = state;
   R.migrate(S, town);
+  if (S.local?.sea === false) town = upRiver(town);
   view = makeView($('stage'), town, {
     meet: ({ family, patrol, rally }) => {
       if (patrol) return open({ tab: 'patrol', who: null });
@@ -303,7 +305,7 @@ function start(state) {
     tags.push([e, f]);
   };
   for (const d in R.DISTRICTS) {
-    const [x, z] = d === 'harbour' ? [town.pier.x, town.pier.z1 + 5] : town.heart[d];
+    const [x, z] = d === 'harbour' && town.pier ? [town.pier.x, town.pier.z1 + 5] : town.heart[d];
     tag('d', () => (view.eye.d > 58 && !ui.lens ? [R.DISTRICTS[d], x, 6, z] : null));
   }
   for (let i = 0; i < 4; i++)
@@ -384,6 +386,7 @@ const PANEL = {
   today,
   lens: () => LENS[ui.lens](),
   hall,
+  country,
   people() {
     if (kin()) return household(kin());
     if (ui.lot != null) return building(S.lots[ui.lot]);
@@ -1378,7 +1381,8 @@ const kin = () => (ui.tab === 'people' && ui.fam != null && S.households.list.fi
   LOT = { cottage: 'Cottage', flats: 'Block of flats', shop: 'Shop', farm: 'Farm', station: 'Power station', kiln: 'Brickworks', mill: 'Cloth mill', harbour: 'Harbour', clinic: 'Clinic', school: 'Primary school', vocational: 'Vocational school', hall: 'Festival hall', park: 'Park' },
   WORK = { kiln: 'the brickworks', farm: 'the farms', mill: 'the mill', port: 'the harbour', build: 'the building sites', shop: 'the shops', clinic: 'the clinic', school: 'the school', state: 'the town hall', owner: 'their own firms' },
   firmAt = id => S.firms.find(f => f.lot === id),
-  lotName = l => (l.kind === 'park' && !l.on && S.camp[l.d] > 0 ? 'Emergency homes' : !l.on && !firmAt(l.id) ? 'Building site' : l.kind === 'works' ? R.FIRMS[firmAt(l.id)?.k]?.name || 'Empty works' : LOT[l.kind] || cap1(l.kind)),
+  UP = { mill: 'Sawmill', harbour: 'Carters’ yard' }, // what stands there in a town up the river
+  lotName = l => (l.kind === 'park' && !l.on && S.camp[l.d] > 0 ? 'Emergency homes' : !l.on && !firmAt(l.id) ? 'Building site' : l.kind === 'works' ? R.FIRMS[firmAt(l.id)?.k]?.name || 'Empty works' : (S.local?.sea === false && UP[l.kind]) || LOT[l.kind] || cap1(l.kind)),
   spotName = l => (l.kind === 'harbour' ? 'the harbour' : `${low1(lotName(l))}, ${R.DISTRICTS[l.d]}`),
   ageing = kids => (kids.length ? `${plural(kids.length, 'child', 'children')} (${kids.slice().sort((a, b) => a - b).map(a => a || 'a baby').join(', ')})` : 'no children'),
   called = h => (h.speaks ? who(h.group).name : 'Family ' + family(h).name),
@@ -1563,12 +1567,12 @@ function today() {
     return `<h2>A quiet week</h2><p class="soft">Nothing presses today${all.length ? `, and ${plural(all.length, 'matter')} can wait` : ''}. Good time to think ahead: tap a building, or look at the town through one of the buttons below.</p>${choices([
       { go: 'page', v: 'build', text: 'Public works', small: 'Build for the years to come' },
       { go: 'page', v: 'trade', text: 'Trading partners', small: 'Who sells, who buys' },
-    ])}`;
+    ])}${neighbour()}`;
   return `<div class="say">${btn('who', top.who, face(top.who, S.groups.find(g => g.id === top.who).trust), `aria-label="${who(top.who).name}"`)}<div><h2>${top.title}</h2><p>${top.text}</p></div></div>${choices(top.opts)}<div class="wait">${list
     .filter(m => m !== top)
     .slice(0, 5)
     .map(m => btn('matter', m.id, `<i class="${m.rank >= 60 ? 'hot' : ''}"></i><span>${m.title}</span><small>${m.when}</small>`))
-    .join('')}</div>${S.foe.power ? '' : btn('later', top.id, 'Not now, remind me in half a year', 'class="plain"')}`;
+    .join('')}</div>${S.foe.power ? '' : btn('later', top.id, 'Not now, remind me in half a year', 'class="plain"')}${neighbour()}`;
 }
 const key = (...rows) => `<div class="key">${rows.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`,
   open_ = () => !S.foe.power;
@@ -1632,11 +1636,56 @@ function works(plan, d, text) {
   const no = R.block(S, plan, d);
   return { go: 'site', v: plan + (d ? ':' + d : ''), text: text || R.PLANS[plan].name, small: no || `about ${num(R.PLANS[plan].cost)}`, off: !!no };
 }
+/** Both towns side by side, and everything that joins them */
+function country() {
+  const c = R.country();
+  if (!c) return hall();
+  const names = c.towns.map(R.townName),
+    row = (text, f, good = 0, show = num) => {
+      const [a, b] = c.glance.map(f);
+      return `<span>${text}</span><b class="${good && a !== b ? ((a - b) * good > 0 ? 'good' : 'bad') : ''}">${show(a)}</b><b class="${good && a !== b ? ((b - a) * good > 0 ? 'good' : 'bad') : ''}">${show(b)}</b>`;
+    },
+    way = c.link.road
+      ? '<p>The road between the towns is open. Goods and families move in both directions.</p>'
+      : c.link.building
+        ? `<p>The crews are building the road. About ${plural(c.link.building, 'week')} of work are left, as long as the treasury can pay 1,500 a week.</p>`
+        : `<p>Only the river and an old track join the towns. Timber floats down, and boats bring a little cloth up.</p>${
+            open_() ? choices([{ go: 'road', v: '', text: 'Build the road', small: '1,500 a week for 32 weeks, 48,000 in all' }]) : ''
+          }`,
+    most = c.link.road ? [180, 540] : [15, 200],
+    send = (i, g, text) => {
+      const k = g === 'cloth' ? 'sendCloth' : 'send',
+        v = c.towns[i].local[k] || 0,
+        id = `send-${i}-${g}`;
+      return `<label class="set"><span>${text}</span><b id="out-${id}">${num(v)}</b><input type="range" data-send="${i}:${g}" data-k="${id}" data-u="" min="0" max="${most[g === 'cloth' ? 1 : 0]}" step="5" value="${v}"></label>`;
+    };
+  return `<h2>The country</h2><p>Both towns share one treasury, one set of laws and one vote. Each town gets its own buildings.</p><div class="twin"><span></span><i>${names[0]}</i><i>${names[1]}</i>${[
+    row('For you, in %', x => x.here, 1),
+    row('Families', x => x.families),
+    row('Without work', x => x.out, -1),
+    row('Without a home', x => x.homeless, -1),
+    ...(planned() ? [] : [row('Bread', x => x.food, -1, num1), row('Cloth', x => x.cloth, -1, num1)]),
+    row('Timber', x => x.timber),
+  ].join('')}</div><h3>The way between them</h3>${way}${
+    planned() && open_()
+      ? `<h3>What each town sends every week</h3>${send(0, 'cloth', `Cloth from ${names[0]}`)}${send(0, 'food', `Grain from ${names[0]}`)}${send(1, 'food', `Grain from ${names[1]}`)}<p class="soft">What leaves is missing at home. It arrives after a week.</p>`
+      : planned() ? '' : '<p class="soft">Merchants decide what they send. They look at the prices in both towns and at the cost of the way.</p>'
+  }`;
+}
+/** The other town in one line on Today */
+function neighbour() {
+  const c = R.country();
+  if (!c) return '';
+  const i = 1 - c.towns.indexOf(S),
+    x = c.glance[i],
+    worst = x.homeless > 12 ? `${plural(x.homeless, 'family has', 'families have')} no home` : x.out > 15 ? `${plural(x.out, 'household has', 'households have')} no work` : x.here < 50 ? 'Many are against you' : 'Nothing presses there';
+  return `<div class="wait">${btn('town', i, `<i class="${x.here < 40 ? 'hot' : ''}"></i><span>${R.townName(c.towns[i])}: ${worst}</span><small>look</small>`)}</div>`;
+}
 function hall() {
   const W = S.stat.weeks || [],
     net = W.length ? W.reduce((t, w) => t + Object.values(w).reduce((a, b) => a + b, 0), 0) / W.length : 0,
     row = (v, text, small) => btn('page', v, `<b>${text}</b><small>${small}</small>`);
-  return `<h2>Town hall</h2><p>${
+  return `<h2>${R.country() ? 'Government' : 'Town hall'}</h2><p>${
     W.length ? `Lately the town ${net >= 0 ? 'earned' : 'lost'} about <b>${num(Math.abs(net))}</b> a week.` : ''
   } ${R.debt(S) > 0 ? `It owes ${num(R.debt(S))}.` : 'It has no debts.'}</p><div class="menu">${[
     planned() ? row('budget', 'The plan', 'Prices, wages, firms and targets') : row('budget', 'Budget', 'Taxes, tariffs and spending'),
@@ -1648,6 +1697,7 @@ function hall() {
     row('trade#market', 'The market', 'Buy and sell at once'),
     row('rival', O.foe(S).name, S.foe.power ? 'Governs now' : 'Your opponent'),
     row('news', 'What happened', 'And settings'),
+    ...(R.country() ? [row('country', 'The country', R.country().link.road ? 'Both towns and the road' : 'Both towns, and a road to build')] : []),
     btn('loan', '1', '<b>Borrow money</b><small>Offers and conditions</small>'),
   ].join('')}</div>`;
 }
@@ -2114,7 +2164,7 @@ function draw(force) {
   const f = document.activeElement,
     mine = $('panel').contains(f) && f.dataset ? [f.dataset.go, f.dataset.v, f.id] : null;
   // A lens stays on while the player looks at people and buildings in it
-  const big = ['hall', 'build', 'trade', 'budget', 'rival', 'news'].includes(ui.tab);
+  const big = ['country', 'hall', 'build', 'trade', 'budget', 'rival', 'news'].includes(ui.tab);
   document.body.classList.toggle('tall', big);
   $('lenses').innerHTML = Object.entries(LENSES)
     .map(([k, n]) => btn('lens', k, n, on(ui.lens === k)))
@@ -2149,6 +2199,10 @@ function draw(force) {
     left > 0 ? `<i class="wide">${planned() ? 'congress' : 'vote'} in </i>${left} ${left === 1 ? 'year' : 'years'}<i class="slim"> left</i>` : planned() ? 'congress' : 'vote'
   }</small></span><span class="more">Town hall</span>`;
   $('stats').setAttribute('aria-pressed', big);
+  const c = R.country();
+  $('towns').hidden = !c;
+  document.body.classList.toggle('two', !!c);
+  if (c) $('towns').innerHTML = c.towns.map((x, i) => btn('town', i, `<span>${R.townName(x)}</span> <b>${c.glance[i].here}%</b>`, on(x === S))).join('');
   $('speed').innerHTML = `${btn('run', '', speed ? 'Pause' : 'Play', `class="run" aria-label="${speed ? 'Pause' : 'Let time run'}"`)}${[1, 2, 6, 16]
     .map(k => btn('speed', k, k + '×', on((speed || fast) === k)))
     .join('')}`;
@@ -2169,6 +2223,22 @@ function colour() {
 // ---------- Clicks ----------
 const GO = {
   today: () => open({ tab: ui.lens && ui.tab !== 'lens' && ui.tab === 'people' ? 'lens' : 'today', who: null, plan: null, partner: null, loan: null }),
+  /** Shows the other town. A tap on the town that is shown opens the page about both. */
+  town: v => {
+    const c = R.country();
+    if (!c) return;
+    if (c.towns[v] === S) return ui.tab === 'country' ? GO.today() : open({ tab: 'country', who: null });
+    turnTo(c.towns[v]);
+  },
+  road: () => {
+    const no = R.act(S, { t: 'road' });
+    toast(no || 'The crews start this week.', no ? 'bad' : 'good');
+    draw(true);
+  },
+  towns: v => {
+    ui.two = v === '2';
+    for (const b of $('card').querySelectorAll('[data-go=towns]')) b.setAttribute('aria-pressed', b.dataset.v === v);
+  },
   hall: () => (ui.tab === 'hall' ? GO.today() : open({ tab: 'hall', who: null })),
   /** page#part opens a page and scrolls to one part of it */
   page: v => {
@@ -2246,7 +2316,10 @@ const GO = {
   },
   speed: v => {
     const next = { 1: 2, 2: 6, 6: 16, 16: 1 };
-    speed = fast = +v === fast && speed && matchMedia('(max-width:860px)').matches ? next[v] : +v; // phones have room for one pace button, and each tap goes on to the next
+    if (matchMedia('(max-width:860px)').matches) { // phones have room for one pace button, and each tap goes on to the next. Only Play starts the time.
+      fast = next[v];
+      if (speed) speed = fast;
+    } else speed = fast = +v;
     draw(true);
   },
   fix: v => remedy(kin() || S.groups.find(g => g.id === ui.who), +v),
@@ -2448,8 +2521,15 @@ const GO = {
   },
   fresh: () => fresh(),
   begin: () => {
-    if (S.week === 0 && ui.side !== S.side) {
-      S = R.newGame(town, S.seed, S.pace, ui.side);
+    if (S.week === 0 && (ui.side !== S.side || ui.two !== !!R.country())) {
+      const pace = S.pace;
+      if (ui.two) {
+        const second = SEEDS[(SEEDS.indexOf(S.seed) + 7) % SEEDS.length];
+        S = R.newCountry([town, makeTown(second)], [S.seed, second], pace, ui.side)[0];
+      } else {
+        R.alone();
+        S = R.newGame(town, S.seed, pace, ui.side);
+      }
       ui.tab = 'today';
       start(S);
     }
@@ -2501,7 +2581,7 @@ const GO = {
     close();
     if (e) return toast(e, 'bad');
     news();
-    store.set(S);
+    store.set(R.save(S));
     speed = 1;
     open({ tab: S.foe.power ? 'rival' : 'people', who: null });
   },
@@ -2530,6 +2610,7 @@ function remedy(who, n) {
   if (!x) return;
   const [tab, a, d] = x.go;
   if (x.no) return;
+  if (tab === 'act' && ['road', 'send'].includes(a)) return open({ tab: 'country', who: null });
   if (tab === 'act') {
     const e = R.act(S, { t: a });
     if (e) toast(e, 'bad');
@@ -2563,11 +2644,33 @@ function crisis(size, offer) {
   speed = back || 1;
   open({ tab: 'people', who: 'amara' });
 }
+/** The picture and the sheet turn to the other town. Time goes on in both. */
+function turnTo(next) {
+  const lens = ui.lens;
+  ui = { ...ui, tab: lens ? 'lens' : 'today', matter: null, later: {}, who: null, fam: null, lot: null, plan: null, partner: null, tapped: false };
+  start(next);
+  signed = R.signs(S).length;
+  seenNews = S.news[0] ? S.news[0].w + S.news[0].text : 0;
+  draw(true);
+}
+let heardThere = '';
+/** What happens in the other town is told with its name. A question there turns the page to it. */
+function elsewhere() {
+  const c = R.country();
+  if (!c) return;
+  const x = c.towns.find(t => t !== S),
+    n = x.news[0];
+  if (n && n.w === x.week && n.tone === 'bad' && n.text !== heardThere) toast(`${R.townName(x)}: ${n.text}`, 'bad');
+  heardThere = n?.text;
+  if (x.ask && !S.ask && !x.over && !x.foe.power) turnTo(x);
+}
 function fresh() {
   ui.side = S?.side || 'market';
   const pool = SEEDS.filter(s => s !== S?.seed),
     seed = pool[Math.floor(Math.random() * pool.length)];
   store.clear();
+  ui.two = !!R.country();
+  R.alone();
   ui = { ...ui, tab: 'today', lens: null, matter: null, later: {}, who: null, fam: null, lot: null, plan: null, partner: null, stop: null };
   $('wait').hidden = false;
   close();
@@ -2589,6 +2692,13 @@ document.addEventListener('input', e => {
   if (k) $('out-' + k).textContent = e.target.value + e.target.dataset.u;
 });
 document.addEventListener('change', e => {
+  if (e.target.dataset.send) {
+    const [i, g] = e.target.dataset.send.split(':'),
+      no = R.act(R.country().towns[i], { t: 'send', g, n: +e.target.value });
+    if (no) toast(no, 'bad');
+    held = false;
+    return draw(true);
+  }
   if (e.target.dataset.pick) return GO[e.target.dataset.pick](e.target.value);
   const k = e.target.dataset.k;
   if (k) {
@@ -2675,7 +2785,7 @@ function intro(old) {
           .map(([k, a, b]) => btn('side', k, `<b>${a}</b><small>${b}</small>`, on(ui.side === k)))
           .join(
             '',
-          )}</div><h3>How often should crises come?</h3><div class="acts">${paces()}</div><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><h3>How to play</h3><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div>${btn('begin', '', 'Start', 'class="main"')}`,
+          )}</div><h3>How many towns?</h3><div class="acts">${btn('towns', '1', '<b>One town</b><small>A port on the coast</small>', on(!ui.two))}${btn('towns', '2', '<b>Two towns</b><small>New and unfinished: a second town lies up the river, with timber, but without looms or a harbour</small>', on(ui.two))}</div><h3>How often should crises come?</h3><div class="acts">${paces()}</div><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><h3>How to play</h3><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div>${btn('begin', '', 'Start', 'class="main"')}`,
   );
 }
 function offer() {
@@ -2763,7 +2873,7 @@ function ending() {
     a = s[0],
     z = s[s.length - 1],
     wz = R.worst(S, z)[0];
-  if (R.goesOn(S)) store.set(S);
+  if (R.goesOn(S)) store.set(R.save(S));
   else store.clear();
   card(
     `<h2>${
@@ -2822,7 +2932,7 @@ function endingPlan() {
     s = S.groups.slice().sort((a, b) => (o.foe ? a.trust - b.trust : b.trust - a.trust)),
     a = s[0],
     z = s[s.length - 1];
-  if (R.goesOn(S)) store.set(S);
+  if (R.goesOn(S)) store.set(R.save(S));
   else store.clear();
   card(
     `<h2>${
@@ -2859,10 +2969,11 @@ function week() {
   if (S.week % 9 === 5) view.sail();
   view.refresh(S);
   news();
+  elsewhere();
   const sg = R.signs(S).length;
   if (sg > signed && speed > 1) speed = 1;
   signed = sg;
-  if (S.week % 8 === 0) store.set(S);
+  if (S.week % 8 === 0) store.set(R.save(S));
   if (ui.power && !S.foe.power) open({ tab: 'rival', who: null }); // called back before the vote
   ui.power = S.foe.power;
   if (S.over) {
@@ -2875,7 +2986,7 @@ function week() {
     return;
   }
   ended = false;
-  if (S.week >= 7 && !S.asked && !planned() && !S.foe.power) {
+  if (S.week >= 7 && !S.asked && !planned() && !S.foe.power && S.local?.sea !== false) {
     S.asked = true;
     if (!S.deals.some(d => d.who === 'maluwa')) offer();
   } else if (S.week % 48 === 0) review();
@@ -2886,6 +2997,7 @@ function place() {
   const taken = [];
   const w = $('stage').clientWidth,
     h = $('stage').clientHeight,
+    roof = (w < 620 ? 66 : 8) + (R.country() ? 52 : 0), // under the numbers and the two buttons
     put = (e, p, dy) => {
       if (!p || p[0] < -40 || p[1] < -40 || p[0] > w + 40 || p[1] > h + 60) {
         e.style.display = 'none';
@@ -2918,12 +3030,12 @@ function place() {
         put(e, null, 0);
         continue;
       }
-      p[1] = Math.max(p[1], b + (w < 620 ? 66 : 8));
+      p[1] = Math.max(p[1], b + roof);
       p[0] = Math.max(a / 2 + 6, Math.min(w - a / 2 - 6, p[0]));
       for (let i = 0; i < 6; i++) {
         const hit = taken.find(t => Math.abs(t[0] - p[0]) < (t[2] + a) / 2 + 4 && Math.abs(t[1] - p[1]) < Math.max(t[3], b) + 3);
         if (!hit) break;
-        p[1] = hit[1] - hit[3] - 4 > b + (w < 620 ? 66 : 8) ? hit[1] - hit[3] - 4 : hit[1] + b + 4;
+        p[1] = hit[1] - hit[3] - 4 > b + roof ? hit[1] - hit[3] - 4 : hit[1] + b + 4;
       }
       taken.push([p[0], p[1], a, b]);
     }
@@ -2943,11 +3055,11 @@ function place() {
   if (html !== drawnWays) $('ways').innerHTML = drawnWays = html;
 }
 addEventListener('visibilitychange', () => {
-  if (document.hidden && S && !S.over) store.set(S);
+  if (document.hidden && S && !S.over) store.set(R.save(S));
 });
 function boot(data) {
-  const kept = data?.S || store.get(),
-    fits = kept && kept.v === R.VERSION;
+  let kept = data?.S || store.get();
+  const fits = kept && kept.v === R.VERSION;
   setTimeout(async () => {
     try {
       await Core.ready;
@@ -2960,10 +3072,14 @@ function boot(data) {
     let good = fits;
     if (fits)
       try {
-        R.migrate(kept, makeTown(kept.seed));
+        if (kept.country) {
+          const C = kept.country;
+          kept = R.openCountry(C, C.towns.map(x => makeTown(x.seed)))[kept.at || 0];
+        } else R.migrate(kept, makeTown(kept.seed));
         good = !kept.over || R.goesOn(kept);
       } catch (e) {
         console.error(e);
+        R.alone();
         good = false;
       }
     const seed = good ? kept.seed : SEEDS[1],
@@ -2979,7 +3095,7 @@ function boot(data) {
   }, 30);
 }
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ S }));
+hot?.snapshot?.(() => ({ S: R.save(S) }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
 window.commcap = {
   get S() {

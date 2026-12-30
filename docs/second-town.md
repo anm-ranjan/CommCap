@@ -157,6 +157,20 @@ A new country gives its first town a harbour and makes the second one inland. Ho
 
 `{ t: 'name', v: 'New Harbour' }`, at any time, also in opposition. Up to 20 letters. Signs that mean something in HTML are refused, and the page strips them again when it shows a name. The name is part of the saved game, and a town without one is called Port Selwa. The field is in the town hall under "What happened". The same decision works for either town of a country.
 
+## Built: the page for two towns (30 December)
+
+The player chooses one town or two on the first card. Two towns are marked there as new and unfinished.
+
+- **Two buttons under the numbers** switch town. Each shows its name and its own vote. The numbers above show the shared treasury and the vote of the whole country. A tap on the town that is already shown opens the page about both.
+- **"The country"**, also in the town hall: both towns side by side, the road, and on the communist side what each town sends every week.
+- The other town goes on. Its bad news arrives with its name, and a question there turns the page to it. Today ends with one line about it.
+- **In the code:** `js/core.js` holds the country and keeps one state object for each town, so the screens still work with one `S`. Every question and decision says which town it means. `turnTo()` in `ui.js` changes town through `start()`, with one picture at a time. The saved game holds the whole country, and saves with one town are unchanged.
+- **The picture up the river:** `upRiver(town)` in `town.js` returns the same town with dry, wooded ground instead of the sea, without a pier, and with `inland: true`. Streets, buildings and the bridge stay where they are. Port workers load in the carters' yard, and no ships come. The picture for Godot (`townOf`) leaves out `pier` and has `inland`.
+- **Tests:** `node tools/screens.mjs market 0 two` and `node tools/life.mjs market 0 inland`.
+
 ## Still open
 
-- The new country has to give its second town the name Kestrel Ford at the start. The core does not do that yet.
+- Kestrel Ford still has a district called "Harbour", and its sawmill and carters' yard look like the mill and the harbour building. The 3D session wants to propose new models as its step 5.
+- The zoomed-out country from the approved picture, and the page "One year of the road".
+- A long message can touch the two buttons while a page is open on a phone.
+- Texts about looms and the quay in the inland town.

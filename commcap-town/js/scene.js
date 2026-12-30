@@ -9,7 +9,7 @@ export const FORMAT = 1;
 const r3 = v => Math.round(v * 1000) / 1000, turn = b => r3(Math.atan2(b.uz * b.side, -b.ux * b.side));
 export function townOf(T) {
   return {
-    format: FORMAT, seed: T.seed, size: SIZE, roadHalfWidth: ROAD, waterY: 0, heights: Array.from(T.h, r3), river: T.river.map(r3), heart: T.heart, pier: T.pier,
+    format: FORMAT, seed: T.seed, size: SIZE, roadHalfWidth: ROAD, waterY: 0, heights: Array.from(T.h, r3), river: T.river.map(r3), heart: T.heart, ...(T.pier ? { pier: T.pier } : {}), ...(T.inland ? { inland: true } : {}),
     roads: T.roads.map((r, i) => ({ id: r.id, kind: r.kind, bridge: i === 1 ? T.link : null, land: r.land ?? null, points: r.pts.map(([x, z], j) => [r3(x), r3(r.y[j]), r3(z)]) })),
     lots: T.lots.map(b => ({ id: b.id, kind: b.kind, district: b.district, x: r3(b.x), y: r3(b.y), z: r3(b.z), ry: turn(b), width: b.w, depth: b.d, groundLow: r3(b.lo), land: b.land ?? null, unused: !!b.taken })),
     trees: T.trees.map(([x, y, z, scale, mix, land]) => ({ x: r3(x), y: r3(y), z: r3(z), scale: r3(scale), mix: r3(mix), land: land ?? null, kind: mix < 0.45 ? 'conifer' : 'broadleaf' })),

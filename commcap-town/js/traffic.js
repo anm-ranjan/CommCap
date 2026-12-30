@@ -59,7 +59,7 @@ export function makeTraffic(town, life) {
   const rides = [{ s: 4, v: 3 }, { s: trunk.length * 0.6, v: -3 }];
   const LINES = Object.keys(town.land || {}), shuttles = Object.fromEntries(LINES.map((d, i) => [d, { pts: track(town, d), s: 5, v: 3, i }])); // one tram goes to and fro on each line to new land
   const fleet = Array.from({ length: 3 }, () => ({ t: -1 }));
-  const P = town.pier, end = SIZE, sea = [[P.x + 34 > end - 6 ? P.x - 30 : P.x + 34, end - 3], [P.x + 14, end - 5], [P.x + 2.6, P.z1 - 3]];
+  const P = town.pier, end = SIZE, sea = P && [[P.x + 34 > end - 6 ? P.x - 30 : P.x + 34, end - 3], [P.x + 14, end - 5], [P.x + 2.6, P.z1 - 3]];
   const route = t => { const [a, b, c] = sea, u = 1 - t; return [0, 1].map(q => u * u * a[q] + 2 * u * t * b[q] + t * t * c[q]); };
   const along = (pts, s) => { s = Math.max(0, Math.min(pts.length - 1.001, s)); const j = Math.floor(s), f = s - j, a = pts[j], b = pts[j + 1]; return [0, 1, 2].map(q => a[q] + (b[q] - a[q]) * f); };
   /** A tram at s on a line: its place, its direction, and where its steps are */
@@ -108,7 +108,7 @@ export function makeTraffic(town, life) {
     return [p[0] - ((b[2] - a[2]) / l) * o, p[1] + 0.2, p[2] + ((b[0] - a[0]) / l) * o];
   }
   /** A ship comes in, lies at the pier and leaves again */
-  function sail() { const f = fleet.find(f => f.t < 0); if (f) f.t = 0; }
+  function sail() { const f = P && fleet.find(f => f.t < 0); if (f) f.t = 0; }
   const ships = () => fleet.flatMap((f, i) => {
     if (f.t < 0) return [];
     const t = f.t < 1 ? f.t : f.t < 1.6 ? 1 : 2.6 - f.t, q = 1 - (1 - t) * (1 - t), a = route(q), b = route(Math.min(1, q + 0.01)), c = route(Math.max(0, q - 0.01));
