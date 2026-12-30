@@ -129,7 +129,7 @@ export function matters(S) {
     const [k, part] = Object.keys(S.still || {}).map(k => [k, idling(S, k)]).sort((a, b) => b[1] - a[1])[0] || ['', 0],
       firms = Object.values(S.last || {}).filter(l => l.goal > 0),
       told = firms.length ? Math.floor((firms.reduce((t, l) => t + Math.min(1, l.said / l.goal), 0) / firms.length) * 100) : 0, // what the managers claim
-      name = R.FIRMS[k]?.name || { mill: 'Cloth mill', kiln: 'Brickworks', port: 'Harbour', build: 'Building yard', farm: 'Farm', shop: 'Shops', service: 'Canteens and laundries' }[k] || k,
+      name = R.FIRMS[k]?.name || { mill: 'Cloth mill', kiln: 'Brickworks', port: S.local?.sea === false ? 'Carters’ yard' : 'Harbour', build: 'Building yard', farm: 'Farm', shop: 'Shops', service: 'Canteens and laundries' }[k] || k,
       look = [opt('lens', 'work', 'See who is at work', 'Homes and workplaces'), opt('page', 'budget#targets', 'Firms and people', 'Machines, targets, moves')];
     if (part > 0.15 && S.reforms.press) add('still', 30 + part * 40, feels(S, 'work'), `${name}: paid, with nothing to do`, `For about ${Math.round(part * 100)}% of the time the people there stand around. ${reason({ why: 'standstill', v: { k, by: S.still[k][1], part: Math.round(part * 100) } }).split('. ').slice(1).join('. ')}`, look);
     else if (part > 0.15 && told >= 75) add('still', 14, 'yara', told === 100 ? 'All plans are met' : `The plan is met by ${told}%`, `${told === 100 ? 'Every firm reports that it has reached its target' : 'So the firms report'}, and everybody has a job.`, look);

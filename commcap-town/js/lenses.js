@@ -26,7 +26,7 @@ export function lens(S, k, good) {
     ways = [], // { from, to, n }
     H = S.households.list,
     home = new Map(),
-    name = l => (l.kind === 'works' ? R.FIRMS[S.firms.find(f => f.lot === l.id)?.k]?.name || 'Empty works' : { mill: 'Cloth mill', kiln: 'Brickworks', farm: 'Farm', shop: 'Shop', harbour: 'Harbour', station: 'Power station' }[l.kind] || '');
+    name = l => (l.kind === 'works' ? R.FIRMS[S.firms.find(f => f.lot === l.id)?.k]?.name || 'Empty works' : { mill: 'Cloth mill', kiln: 'Brickworks', farm: 'Farm', shop: 'Shop', harbour: S.local?.sea === false ? 'Carters’ yard' : 'Harbour', station: 'Power station' }[l.kind] || '');
   for (const h of H) if (h.home != null) home.set(h.home, [...(home.get(h.home) || []), h]);
   const share = (list, f) => (list.filter(f).length / list.length) * 100;
   if (k === 'homes') {

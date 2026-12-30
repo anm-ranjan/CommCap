@@ -168,9 +168,16 @@ The player chooses one town or two on the first card. Two towns are marked there
 - **The picture up the river:** `upRiver(town)` in `town.js` returns the same town with dry, wooded ground instead of the sea, without a pier, and with `inland: true`. Streets, buildings and the bridge stay where they are. Port workers load in the carters' yard, and no ships come. The picture for Godot (`townOf`) leaves out `pier` and has `inland`.
 - **Tests:** `node tools/screens.mjs market 0 two` and `node tools/life.mjs market 0 inland`.
 
+## Built: words for the town up the river (30 December)
+
+- `js/inland.js` is one table that turns the words of the port into those of Kestrel Ford: looms into saws, dockers into carters, the harbour into the carters' yard, and the district "Harbour" into "Riverside". It changes only what the player reads, never a key, a tag or a town's name.
+- The section "your mill against the ships" and the price of weaving are left out there, because the sawmill makes no cloth.
+- **An ignored order is gone:** the capitalist player could order cloth exports in Kestrel Ford, and nothing happened. Now the rules refuse it with a reason, and the page does not offer it.
+- `tools/screens.mjs ... two` fails when a word of the coast shows up in the inland town. New texts about the mill or the harbour need a line in the table.
+
 ## Still open
 
-- Kestrel Ford still has a district called "Harbour", and its sawmill and carters' yard look like the mill and the harbour building. The 3D session wants to propose new models as its step 5.
+- **Under communism the road can empty Kestrel Ford:** in 2 of 3 finished games it ended with 168 and 186 families, against 422 at the start. Without the road it kept 403 to 557. Not explained yet.
+- The sawmill and the carters' yard still look like the mill and the harbour building. The 3D session plans new models as its step 5.
 - The zoomed-out country from the approved picture, and the page "One year of the road".
 - A long message can touch the two buttons while a page is open on a phone.
-- Texts about looms and the quay in the inland town.

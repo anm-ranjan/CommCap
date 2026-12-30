@@ -348,6 +348,7 @@ No decide(State &s, const Json &a, bool byFoe) {
   if (t == "renew") return renew(s, word(a, "k"));
   if (t == "export") {
     if (!product(word(a, "g"))) return "Unknown product.";
+    if (inland(s) && !s.plan() && word(a, "g") == "cloth" && truth(a, "v")) return "Nobody weaves here. The cloth comes from the port.";
     s.eco.sell[word(a, "g")] = truth(a, "v");
     return {};
   }

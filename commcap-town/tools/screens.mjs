@@ -17,7 +17,9 @@ const wrong = console.error; console.error = e => faults.set('error: ' + e, e.st
 await import('../js/ui.js'); await new Promise(r => setTimeout(r, 400));
 let S = commcap.S; if (S.seed !== begun.seed) faults.set('the saved game was not loaded', '');
 let shown = 0; const kinds = {};
-const look = where => { shown++; for (const id of ['towns', 'panel', 'card', 'when', 'stats', 'lenses']) { const t = els[id].innerHTML.replace(/<[^>]*>/g, ' '), m = t.match(/.{0,70}\b(undefined|NaN|null|Infinity|\[object).{0,40}/); if (m) faults.set(`${where}: ${m[0]}`, ''); } };
+/** Up the river nobody may read about looms, docks or a harbour. The words that are left out here are right: partners have harbours, and goods land in the port. */
+const COAST = /\b(the harbour|Harbour|quay|pier|docks?|dockers?|looms?|weav\w*|cranes?)\b/;
+const look = where => { shown++; if (how === 'two' && commcap.S.local?.sea === false && els.title.textContent !== 'The country' && !/^page country/.test(where) && S.week) for (const id of ['panel', 'card']) for (const t of els[id].innerHTML.split(/<[^>]*>/)) if (COAST.test(t) && !t.startsWith('New and unfinished')) faults.set(`words of the coast, ${where}: ${t.trim().slice(0, 120)}`, ''); for (const id of ['towns', 'panel', 'card', 'when', 'stats', 'lenses']) { const t = els[id].innerHTML.replace(/<[^>]*>/g, ' '), m = t.match(/.{0,70}\b(undefined|NaN|null|Infinity|\[object).{0,40}/); if (m) faults.set(`${where}: ${m[0]}`, ''); } };
 const click = (go, v = '') => { try { for (const f of heard.click) f({ target: { closest: () => ({ disabled: false, dataset: { go, v: String(v) } }) } }); look(`${go} ${v} week ${S.week}`); kinds[go] = 1; } catch (e) { faults.set(`${go} ${v} week ${S.week}: ${e.message}`, e.stack.split('\n')[1]); } };
 /** Everything that only looks, and the first remedy of each person */
 function tour() {

@@ -1,5 +1,6 @@
 // Screens and controls. Every decision goes through act() in the rules.
 import { makeTown, upRiver } from './town.js';
+import { inlandWords } from './inland.js';
 import { SEEDS } from './seeds.js';
 import * as Picture from './view.js';
 import * as Core from './core.js';
@@ -27,6 +28,9 @@ const $ = id => document.getElementById(id),
   num = v => Math.round(v).toLocaleString('en'),
   esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`),
   tone = v => (v >= 60 ? '#4d7f35' : v >= 48 ? '#b07a10' : '#b8432f');
+/** What the player reads in a town up the river, where nobody weaves and no ship lands */
+const upstream = () => S?.local?.sea === false,
+  worded = t => (upstream() ? inlandWords(t, (R.country()?.towns || [S]).map(R.townName)) : t);
 const KEY = 'commcap-town-1',
   store = {
     get() {
@@ -730,7 +734,7 @@ const PANEL = {
       .join('')}</div>
     ${market()}<h3>Your rival, ${R.RIVAL}</h3><div class="bars"><span>Life in ${R.townName(S)}</span><div><i style="width:${R.approval(S)}%;--c:#b8432f"></i></div><b>${Math.round(R.approval(S))}</b><span>Life in ${R.RIVAL}</span><div><i style="width:${S.rival.life}%;--c:#1d6e7c"></i></div><b>${Math.round(S.rival.life)}</b></div><p class="soft">When life is clearly better there, families move. It also signs the partners you leave alone.</p>
     ${
-      planned()
+      planned() || upstream()
         ? ''
         : `<h3>Cloth: your mill against the ships</h3>${chart()}${mood(S.mill.mood, Firm.millWeighs(S))}<p class="soft">Mill jobs now ${S.mill.jobs} of ${S.mill.cap}. Foreign mills get about 6% better every year. Imports hold ${Math.round(S.mill.share * 100)}% of the market. Cloth costs ${S.price.cloth.toFixed(1)}.</p>`
     }`;
@@ -1159,6 +1163,7 @@ function market() {
   } Large orders move the price against you. A ship needs a month.</p>${all.map(g => row1(g, makes(g))).join('')}`;
 }
 function row1(g, made) {
+  if (g === 'cloth' && upstream() && !planned()) made = false; // it comes from the port, and the shops own it
   const P = R.PRODUCTS[g],
     o = R.OPEN[g],
     d = P ? S.px[g].d : S.heat[g],
@@ -1178,7 +1183,7 @@ function row1(g, made) {
   }</b> each, ${priceWord(d)}.${
     cl && planned()
       ? ' Every piece you export is missing in your own shops.'
-      : cl
+      : cl && !upstream()
         ? ` Your mill needs ${S.mill.price.toFixed(1)} to weave one${S.mill.price > w ? ', so every export is a loss for it. New looms change that' : ', so exports pay off'}.`
         : ''
   }</p>${P ? spark(S.px[g].h) : ''}${
@@ -2170,10 +2175,11 @@ function draw(force) {
     .map(([k, n]) => btn('lens', k, n, on(ui.lens === k)))
     .join('');
   $('low').setAttribute('aria-expanded', !document.body.classList.contains('low'));
-  $('panel').innerHTML =
+  const page =
     (S.foe.power && ['build', 'trade', 'budget'].includes(ui.tab)
       ? `<p class="reply no">${O.foe(S).name} governs now. You can look, and decide nothing until you are back.</p>`
       : '') + PANEL[ui.tab]();
+  $('panel').innerHTML = ui.tab === 'country' ? page : worded(page); // that page speaks about both towns
   if (view.panel) {
     const g = ui.tab === 'people' && S.groups.find(g => g.id === ui.who);
     const h = kin() || (g && S.households.list.find(h => h.speaks && h.group === g.id));
@@ -2660,7 +2666,7 @@ function elsewhere() {
   if (!c) return;
   const x = c.towns.find(t => t !== S),
     n = x.news[0];
-  if (n && n.w === x.week && n.tone === 'bad' && n.text !== heardThere) toast(`${R.townName(x)}: ${n.text}`, 'bad');
+  if (n && n.w === x.week && n.tone === 'bad' && n.text !== heardThere) toast('', 'bad', `${R.townName(x)}: ${x.local?.sea === false ? inlandWords(n.text) : n.text}`);
   heardThere = n?.text;
   if (x.ask && !S.ask && !x.over && !x.foe.power) turnTo(x);
 }
@@ -2741,17 +2747,18 @@ let back = 0;
 function card(html) {
   back = speed;
   speed = 0;
-  $('card').innerHTML = html;
+  $('card').innerHTML = S.week ? worded(html) : html; // the first card belongs to both towns
   $('veil').hidden = false;
   $('card').focus();
 }
 function close() {
   $('veil').hidden = true;
 }
-function toast(t, tone = '') {
+/** said: words from the other town, which are ready */
+function toast(t, tone = '', said = '') {
   const p = document.createElement('p');
   p.className = tone;
-  p.textContent = t;
+  p.textContent = said || worded(t);
   $('toast').append(p);
   while ($('toast').children.length > 2) $('toast').firstChild.remove();
   setTimeout(() => p.remove(), 6500);
@@ -3013,6 +3020,7 @@ function place() {
   }
   for (const [e, f] of tags) {
     const v = f();
+    if (v) v[0] = worded(v[0]);
     if (!v) {
       e.style.display = 'none';
       continue;
