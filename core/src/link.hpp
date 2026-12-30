@@ -9,10 +9,11 @@ enum class Passage { Apart, Track, Road };
 struct Link {
   int32_t rng = 1;                                   // its own dice, so that the towns keep theirs
   int road = 0;                                      // the week the road was finished. 0: there is only the track
+  int building = 0;                                  // weeks of work left on the road, 0: nobody builds
   bool apart = false;                                // for comparisons: nobody moves
   std::array<double, 2> due{};                       // parts of a family that have not left yet, by the town they leave
   std::array<int, 2> left{}, homeless{}, jobless{};  // who left each town so far, and how many of them had no home or no work
-  std::array<double, 2> grain{}, timber{};           // what each town has sent so far
+  std::array<double, 2> grain{}, timber{}, cloth{};  // what each town has sent so far
   static Link read(const Json &);
   Json write() const;
 };

@@ -216,12 +216,15 @@ void Search::capital(const std::string &why) {
 void Search::idle() {
   const std::string id = g.id;
   if (p.is("kiln")) add("bridge", "Fund the bridge, so the bricks can leave the hill", {"build", "bridge"}, [id](State &t) { openBridge(t), employ(t, id); });
-  if (p.is("mill")) {
+  if (remote(s)) add("road", "Fund the road to the other town, so more can be sold there", {"act", "road"}, {}, true);
+  if (p.is("mill") && inland(s)) {
+    if (s.mill.level < 3) add("looms", "Fund new saws, so timber costs less to cut", {"build", "looms"}, {}, true);
+  } else if (p.is("mill")) {
     if (f.rule("tariff") < 60) add("tariff", "Raise the cloth tariff again", {"budget", "tariff"}, {}, true);
     if (s.mill.level < 3) add("looms", "Fund new looms, so the mill can compete", {"build", "looms"}, {}, true);
   }
   if (p.is("build")) add("anything", "Give building work to a local crew", {"build"}, [id](State &t) { employ(t, id); });
-  if (p.is("port")) add("deal", "Sign a trade deal, so more ships come", {"trade"}, {}, true);
+  if (p.is("port") && !inland(s)) add("deal", "Sign a trade deal, so more ships come", {"trade"}, {}, true);
   if (std::any_of(s.firms.begin(), s.firms.end(), [](const Firm &x) { return x.mood && *x.mood < 48; })) add("orders", "Sign a trade deal for factory goods, so the firms dare to hire", {"trade"}, {}, true);
   if (!p.is("build")) {
     add("industry", "Invite a new industry that hires them", {"build", "industry"}, {}, true);
@@ -249,9 +252,10 @@ void Search::market(const std::string &why) {
   else if (why == "crowdedclass" || why == "untaught" || why == "nodegree") school(why);
   else if (why == "fever") fever(false);
   else if (why == "profit") {
-    if (s.mill.level < 6) add("looms", "Fund new looms, so the mill can compete", {"build", "looms"}, {}, true);
-    if (f.rule("tariff") < 60) add("tariff", "Raise the cloth tariff again", {"budget", "tariff"}, {}, true);
-    add("clothdeal", "Sell cloth abroad", {"trade"}, {}, true);
+    if (remote(s)) add("road", "Fund the road to the other town, so the sawmill can sell more", {"act", "road"}, {}, true);
+    if (s.mill.level < 6) add("looms", inland(s) ? "Fund new saws, so timber costs less to cut" : "Fund new looms, so the mill can compete", {"build", "looms"}, {}, true);
+    if (!inland(s) && f.rule("tariff") < 60) add("tariff", "Raise the cloth tariff again", {"budget", "tariff"}, {}, true);
+    if (!inland(s)) add("clothdeal", "Sell cloth abroad", {"trade"}, {}, true);
   } else if (why == "dear") add("tarGoods", "Lower the tariff on factory goods", {"budget", "tarGoods"}, rule("tarGoods", 10), true);
   else if (why == "cheapfood") {
     if (f.rule("tarFood") < 40) add("tarFood", "Raise the grain tariff, so farmers earn more", {"budget", "tarFood"}, [](State &t) { t.facts.priceOwnFood = std::min(1.1, t.facts.priceOwnFood + 0.12); });
@@ -259,7 +263,8 @@ void Search::market(const std::string &why) {
     lessTax();
   } else if (why == "tax") add("tax", "Lower the income tax", {"budget", "tax"}, rule("tax", std::max(10.0, f.rule("tax") - 4)), true);
   else if (why == "cloth") {
-    if (s.mill.level < 6) add("looms", "Fund new looms, so cloth gets cheaper to make", {"build", "looms"}, {}, true);
+    if (remote(s)) add("road", "Fund the road to the other town, so cloth gets here", {"act", "road"}, [](State &t) { t.facts.priceCloth *= 0.7; }, true);
+    if (s.mill.level < 6 && !inland(s)) add("looms", "Fund new looms, so cloth gets cheaper to make", {"build", "looms"}, {}, true);
     if (f.rule("tariff") > 20) add("tariffdown", "Lower the cloth tariff (the mill will feel it)", {"budget", "tariff"}, [](State &t) { t.facts.priceCloth = std::min(t.facts.priceCloth, 7.4); });
     lessTax();
   } else if (why == "food") {
@@ -310,12 +315,14 @@ void Search::planned(const std::string &why) {
     land();
     add("crews", "Move more people to the building firm", {"budget", "build"}, {}, true);
   } else if (why == "queuefood") {
-    add("grain", "Order more grain from abroad", {"budget", "grain"}, food(0.5), true);
+    if (s.local && s.local->carts > 0) add("sendfood", "Have the other town send more grain", {"act", "send"}, food(0.5), true);
+    if (!inland(s)) add("grain", "Order more grain from abroad", {"budget", "grain"}, food(0.5), true);
     add("farmhands", "Move people to the farm", {"budget", "farm"}, food(0.6));
     if (!f.reformed("plots")) add("plots", "Allow private plots", {"budget", "reforms"}, food(0.35));
   } else if (why == "queuecloth") {
-    add("millhands", "Move people to the mill", {"budget", "mill"}, cloth(0.6), true);
-    if (s.mill.level < 6) add("looms", "Order new looms for the mill", {"build", "looms"}, cloth(0.4));
+    if (inland(s)) add("sendcloth", "Have the other town send more cloth", {"act", "send"}, cloth(0.5), true);
+    else add("millhands", "Move people to the mill", {"budget", "mill"}, cloth(0.6), true);
+    if (s.mill.level < 6 && !inland(s)) add("looms", "Order new looms for the mill", {"build", "looms"}, cloth(0.4));
     if (rule("clothPrice") < 16) add("clothup", "Raise the price of cloth, so fewer people queue", {"budget", "clothPrice"}, cloth(0.7));
     if (!f.reformed("shops")) add("shops", "Allow small private shops", {"budget", "reforms"}, cloth(0.5));
   } else if (why == "food") {

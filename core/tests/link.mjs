@@ -8,7 +8,7 @@ const { ask, only, askCountry } = await import('./player/core.mjs'), js = f => i
 const R = await js('rules.js'), { makeTown, roadMap } = await js('town.js'), { SEEDS } = await js('seeds.js');
 const make = i => { const seed = SEEDS[+i], T = makeTown(seed), { town, ...open } = R.newGame(T, seed, 'calm', side); return ask({ ...open, map: roadMap(T) }, [{ fn: 'split' }]).state; };
 let towns = [make(one), make(two)], link = { rng: 7, road: 0, apart: way === 'apart' };
-if (kind === 'inland') towns[0].local = { sea: true }, towns[1].local = { sea: false, fields: 1.6, woods: 12, pile: 60, felled: 60, timber: 60 };
+if (kind === 'inland') towns[0].local = { sea: true }, towns[1].local = { sea: false, fields: 1.6, pile: 60, felled: 60, timber: 45 };
 const faults = [], mean = (l, f) => l.reduce((t, x) => t + f(x), 0) / Math.max(1, l.length), r1 = x => Math.round(x * 10) / 10;
 /** The town goes on without a player: questions get their first answer, no opponent governs, and the treasury never blocks anything */
 const keep = (S, i, _, w) => {

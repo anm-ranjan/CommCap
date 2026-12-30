@@ -301,6 +301,7 @@ const Question QUESTIONS[] = {
     {"war", 2, 0, -1, war, '-', nullptr, nullptr},
     {"pits", 3, 336, -1, pitsAsk, 'b', [](const State &s) { return s.week > 100 && s.facts.power > 0 && s.facts.pits == 0; }, [](const State &) { return 2.0; }},
 };
+const char *const COAST[] = {"more", "quay", "strike", "owner", "dump", "wall", "boats"}; // about looms, cloth and ships, which an inland town does not have
 const Question *find(const std::string &id) { for (const auto &q : QUESTIONS) if (id == q.id) return &q; return nullptr; }
 
 /** Partners change their minds, prices drift, and dependence fades while you buy elsewhere */
@@ -403,7 +404,7 @@ void events(State &s) {
     e.todo = Json();
   }
   if (s.week % 24 == 0) partnersChange(s);
-  if (!s.plan() && s.week % 100 == 0 && s.mill.level < std::min(6.0, s.week / 100.0)) say(s, "Davi Santor: \"Foreign mills run newer looms than ours. Every year we fall further behind.\"", "bad", "davi");
+  if (!s.plan() && !inland(s) && s.week % 100 == 0 && s.mill.level < std::min(6.0, s.week / 100.0)) say(s, "Davi Santor: \"Foreign mills run newer looms than ours. Every year we fall further behind.\"", "bad", "davi");
   warnings(s);
   rival(s);
   if (e.missed >= 10 && e.ask.isNull() && !e.loans.empty()) { ask(s, "default"); return; }
@@ -416,6 +417,7 @@ void events(State &s) {
   for (const auto &q : QUESTIONS) {
     if (q.side != 'b' && !(s.plan() ? q.side == 'p' : q.side == 'm' || q.side == ' ')) continue;
     if (const Json *again = e.asks.find(q.id); again && again->type == Json::Type::Number && again->num > s.week) continue;
+    if (inland(s) && std::any_of(std::begin(COAST), std::end(COAST), [&](const char *x) { return std::string(x) == q.id; })) continue;
     if (!q.can(s)) continue;
     list.emplace_back(&q, q.weight(s));
     all += list.back().second;

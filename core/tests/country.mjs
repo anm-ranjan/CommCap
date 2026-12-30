@@ -6,20 +6,20 @@ process.env.COMMCAP_CORE = how;
 const { ask, askCountry } = await import('./player/core.mjs'), js = f => import(new URL('../../commcap-town/js/' + f, import.meta.url).href);
 const R = await js('rules.js'), { makeTown, roadMap } = await js('town.js'), { SEEDS } = await js('seeds.js');
 const make = i => { const seed = SEEDS[+i], T = makeTown(seed), { town, ...open } = R.newGame(T, seed, 'calm', side); return ask({ ...open, map: roadMap(T) }, [{ fn: 'split' }]).state; };
-const start = () => { const towns = [make(one), make(two)]; towns[0].local = { sea: true }; towns[1].local = { sea: false, fields: 1.6, woods: 12, pile: 60, felled: 60, timber: 60 }; return { towns, link: { rng: 7, road: 1 } }; };
+const start = () => { const towns = [make(one), make(two)]; return { towns, link: { rng: 7 } }; };
 const faults = [], fault = x => { if (faults.length < 8) faults.push(x); }, sum = C => C.towns.reduce((t, S) => t + Object.values(S.money).reduce((a, b) => a + b, 0), 0);
 let C = start(), r = 11; const rnd = n => Math.floor((r = (r * 48271) % 2147483647) / 2147483647 * n), pick = a => a[rnd(a.length)], all = sum(C), made = {}, refused = {};
 const D = ['harbour', 'old', 'quarry'], plan = side === 'plan', pol = (k, v) => ({ t: 'policy', k, v });
 const IDEAS = [() => ({ t: 'build', plan: pick(['flats', 'clinic', 'school', 'park', 'looms', 'vocational', 'hall']), bid: plan ? 'state' : 'solid', d: pick(D) }), () => ({ t: 'build', plan: pick(['flats', 'park']), bid: plan ? 'state' : 'solid', d: pick(D) }), () => ({ t: 'buy', g: pick(['timber', 'machines', 'bricks']), n: 5 + rnd(30) }),
   () => pol(pick(['pension', 'primary', 'upkeep', 'trades']), 60 + rnd(60)), () => pol(pick(['patrol', 'jobs', 'oldplaces']), rnd(40)), () => ({ t: 'deal', who: pick(['norrhaven', 'haelin', 'maluwa', 'umbeya']), good: pick(['timber', 'food', 'machines']), size: pick([6, 1, 120]), offer: pick(['premium', 'cloth', 'bricks', 'access10']) }),
-  ...(plan ? [() => ({ t: 'reform', k: pick(['plots', 'shops', 'councils', 'press']) }), () => ({ t: 'print', n: 5000 }), () => ({ t: 'send', n: rnd(150) }), () => pol(pick(['wage', 'foodPrice', 'clothPrice']), 6 + rnd(30)), () => ({ t: 'move', from: 'port', to: 'farm', n: 4 }), () => (rnd(6) ? pol('grain', rnd(250)) : { t: 'border' })]
-    : [() => ({ t: 'borrow', who: pick(['bank', 'bonds']), size: pick([5000, 10000, 15000]) }), () => ({ t: 'repay', who: 'bank' }), () => pol(pick(['tax', 'tariff', 'tarFood', 'dole']), 10 + rnd(25)), () => pol('stalls', !!rnd(2)), () => ({ t: 'law' })])];
+  ...(plan ? [() => ({ t: 'reform', k: pick(['plots', 'shops', 'councils', 'press']) }), () => ({ t: 'print', n: 5000 }), () => ({ t: 'road' }), () => ({ t: 'send', n: rnd(150) }), () => ({ t: 'send', g: 'cloth', n: rnd(500) }), () => pol(pick(['wage', 'foodPrice', 'clothPrice']), 6 + rnd(30)), () => ({ t: 'move', from: 'port', to: 'farm', n: 4 }), () => (rnd(6) ? pol('grain', rnd(250)) : { t: 'border' })]
+    : [() => ({ t: 'road' }), () => ({ t: 'borrow', who: pick(['bank', 'bonds']), size: pick([5000, 10000, 15000]) }), () => ({ t: 'repay', who: 'bank' }), () => pol(pick(['tax', 'tariff', 'tarFood', 'dole']), 10 + rnd(25)), () => pol('stalls', !!rnd(2)), () => ({ t: 'law' })])];
 /** Keys in one order, and a zero like a number that is missing */
 const sorted = x => Array.isArray(x) ? x.map(sorted) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).filter(k => x[k] !== 0).sort().map(k => [k, sorted(x[k])])) : x;
 const plain = X => JSON.stringify(sorted({ towns: X.towns.map(({ log, ...S }) => S), link: X.link }));
 let last = null, ms = 0; const seen = [];
 /** What has to hold after every single call */
-const check = (what, C) => { if (sum(C) !== all) fault(`${what}: ${sum(C) - all} crowns too many`); C.towns.forEach((S, i) => { for (const x of R.audit(S)) fault(`${what}, town ${i}: ${x}`); }); };
+const check = (what, C) => { if (sum(C) !== all) fault(`${what}: ${sum(C) - all} crowns too many`); C.towns.forEach((S, i) => { const l = S.local; if (l.pile !== l.felled + l.got - l.sold - l.sent || l.pile < 0 || [l.pile, l.parcel, l.bales].some(x => !Number.isInteger(x) || x < 0)) fault(`${what}, town ${i}: the pile of timber`); for (const x of R.audit(S)) fault(`${what}, town ${i}: ${x}`); }); };
 for (let w = 0; w < +weeks; w++) {
   const calls = [];
   for (const i of [0, 1]) if (C.towns[i].ask) calls.push({ fn: 'do', town: i, a: { t: 'answer', id: C.towns[i].ask.id, v: rnd(2) } });

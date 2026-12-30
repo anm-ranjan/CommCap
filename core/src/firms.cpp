@@ -258,19 +258,19 @@ double dealHelp(const State &s, const std::string &good, double amount) {
   return 0;
 }
 std::vector<Weight> millWeighs(const State &s) {
-  const double cash = s.eco.money.at("mill"), q = s.mill.price / (6.3 * s.eco.world * (1 + s.facts.rule("tariff") / 100));
+  const double cash = s.eco.money.at("mill"), q = inland(s) ? s.mill.price / s.local->timber : s.mill.price / (6.3 * s.eco.world * (1 + s.facts.rule("tariff") / 100));
   const auto &deals = s.eco.deals;
   const double c = static_cast<double>(std::count_if(deals.begin(), deals.end(), [](const Deal &d) { return d.give == "cloth"; }));
   Weighing w;
-  w.add(clamp((1.35 - q) * 45, -34, 24), q > 1.35 ? "Foreign cloth is much cheaper" : "Its cloth can compete with the ships");
+  w.add(clamp((1.35 - q) * 45, -34, 24), inland(s) ? (q > 1.35 ? "Timber brings less than it costs to cut" : "Timber brings more than it costs to cut") : q > 1.35 ? "Foreign cloth is much cheaper" : "Its cloth can compete with the ships");
   w.add(c * 9, c > 1 ? "Partners have ordered cloth" : "A partner has ordered cloth");
-  w.add((skillFit(s) - 1) * 14, "Too few people here can look after the looms");
+  w.add((skillFit(s) - 1) * 14, inland(s) ? "Too few people here can look after the saws" : "Too few people here can look after the looms");
   if (s.mill.level) {
     const double grid = workShare(s);
-    w.add(7 * grid, "Electric power runs its looms");
-    w.add(-6 * (1 - grid), "Its looms get too little electric power");
+    w.add(7 * grid, inland(s) ? "Electric power runs its saws" : "Electric power runs its looms");
+    w.add(-6 * (1 - grid), inland(s) ? "Its saws get too little electric power" : "Its looms get too little electric power");
   }
-  w.add(ideas(s) * 100, "Graduates improve its patterns");
+  w.add(ideas(s) * 100, inland(s) ? "Graduates improve its machines" : "Graduates improve its patterns");
   if (cash < 2500) w.add(-12 * (1 - clamp(cash / 2500, 0, 1)), "It hardly has the money for wages");
   if (s.facts.rule("tax") > 24) w.add(-4, "High taxes");
   if (s.facts.strike && s.facts.strike->at == "mill") w.add(-10, "The strike");
@@ -299,6 +299,7 @@ std::optional<int> plot(const State &s, const std::string &id) {
 Verdict courts(const State &s, const std::string &id, const std::string &pull) {
   const Industry *x = findIndustry(id);
   if (!x || (pull != "none" && pull != "grant" && pull != "free")) return {false, {}, "Unknown offer."};
+  if (inland(s) && id == "cannery") return {false, {}, "There is no sea here, and no fish."};
   const Firm *own = nullptr;
   for (const auto &f : s.firms) if (f.k == id) { own = &f; break; }
   if (!plot(s, id)) return {false, {}, own ? "We are as large here as we want to be for now." : "You have no site left for us. All are taken."};
@@ -346,12 +347,12 @@ void millConfidence(State &s) {
   if (*m.glad >= 36 && m.jobs > m.cap * 0.95 && m.cap < 122 && jobless(s) > 5) {
     m.cap += 10;
     m.glad = 0;
-    say(s, "The mill trusts its future and sets up looms for ten more weavers.", "good");
+    say(s, inland(s) ? "The sawmill trusts its future and makes room for ten more hands." : "The mill trusts its future and sets up looms for ten more weavers.", "good");
   }
   if (*m.sour >= 24 && m.cap > 36) {
     m.cap -= 10;
     m.sour = 0;
-    say(s, "The mill sells ten of its looms. " + because(list), "bad");
+    say(s, std::string(inland(s) ? "The sawmill gives up ten of its places. " : "The mill sells ten of its looms. ") + because(list), "bad");
   }
   if (*m.mood < WARN) tell(s, "worrymill", "The owners of the mill are worried. " + because(list), "bad", "yara", 96);
 }

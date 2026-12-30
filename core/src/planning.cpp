@@ -54,6 +54,8 @@ bool jammed(const State &s, const std::string &k) { const auto j = s.facts.jam.f
 double loomLevel(const State &s) { return (1 + 0.45 * s.mill.level * loomFit(s) * powered(s)) * s.mill.skill; }
 double take(State &s, const Group &g, double x, const char *why) { return pay(s, g.id, "state", std::min(s.eco.money.at(g.id), x), why); }
 double groupsMoney(const State &s) { double t = 0; for (const auto &g : s.groups) t += s.eco.money.at(g.id); return t; }
+/** What a firm is called in this town */
+std::string called(const State &s, const std::string &k) { return inland(s) && k == "mill" ? "State sawmill" : inland(s) && k == "port" ? "Carters' yard" : find(k)->name; }
 using Hands = std::vector<std::pair<std::string, double>>;
 
 /** What is made, and what the managers write down */
@@ -66,7 +68,7 @@ Numbers produce(State &s, const Hands &h, std::vector<std::string> &lacking) {
     const StateFirm &firm = *find(k);
     const Industry *x0 = findIndustry(k);
     const bool dry = f.drought > 0;
-    const double w = std::min(crew(h, k), places(s, k)), level = (k == "farm" ? 1 : reading(s)) * (k == "mill" ? loomLevel(s) : x0 && x0->skilled ? engineFit(s) : 1) * (x0 ? powered(s) : 1), norm = w * firm.rate * level;
+    const double w = std::min(crew(h, k), places(s, k)), level = (k == "farm" ? 1 : reading(s)) * (k == "mill" ? loomLevel(s) : x0 && x0->skilled ? engineFit(s) : 1) * (x0 ? powered(s) : 1), norm = w * (k == "mill" && inland(s) ? SAWN : firm.rate) * level;
     double x = norm * effort(s, k) * fit(s, k);
     if (k == "farm") x = x * (dry ? 0.5 : 1) * (s.local ? s.local->fields : 1) + (f.reformed("plots") ? 95 * (dry ? 0.6 : 1) : 0);
     if (k == "kiln") x = std::min(x, f.linked() ? 60.0 : f.ferry2 ? 36.0 : 26.0);
@@ -78,13 +80,15 @@ Numbers produce(State &s, const Hands &h, std::vector<std::string> &lacking) {
     Report *last = p.report(k);
     const double got = x + (last ? last->rest : 0), all = std::floor(got);
     made[k] = all;
-    make(s, firm.good, all, k);
+    const bool saws = k == "mill" && inland(s); // timber goes on the pile, and there is no cloth to steal
+    if (saws) stack(s, all), made[k] = 0;
+    else make(s, firm.good, all, k);
     const auto b = p.bosses.find(k);
     const double lie = f.reformed("press") ? 0.05 : clamp((1 - (b != p.bosses.end() ? b->second.honest : 0.6)) * (f.reformed("councils") ? 0.5 : 1), 0, 1);
     const double goal = norm * f.target.at(k) / 100, said = std::max(all, all + (goal - all) * lie);
     if (!last) p.last.emplace_back(k, Report{}), last = &p.last.back().second;
     *last = {got - all, all, jsRound(said), jsRound(goal)};
-    if (const auto book = p.book.find(firm.good); book != p.book.end()) book->second = clamp(book->second + (said - all), 0, 4000);
+    if (const auto book = p.book.find(firm.good); !saws && book != p.book.end()) book->second = clamp(book->second + (said - all), 0, 4000);
   }
   return made;
 }
@@ -98,7 +102,7 @@ void wearOut(State &s, const Hands &h) {
     const double t = f.target.at(k) / 100, w = f.wear[k] = clamp(wear(s, k) - 0.34 * t * t * (1 + hangover(s, k)), 0, 100); // unsteady hands break machines
     if (!jammed(s, k) && w < 45 && next(s.rng) < (45 - w) / 45 * 0.06) {
       f.jam[k] = 5;
-      say(s, std::string(find(k)->name) + ": a worn-out machine has broken, and most of the work stops for five weeks. The manager says nobody warned him.", "bad");
+      say(s, called(s, k) + ": a worn-out machine has broken, and most of the work stops for five weeks. The manager says nobody warned him.", "bad");
     }
     push += (f.target.at(k) - 100) * crew(h, k);
     people += crew(h, k);
@@ -318,7 +322,7 @@ No move(State &s, const Json &a) {
   if (!find(from) || !find(to) || from == to || !exists(s, to) || !n || *n < 1) return "Unknown order.";
   const Hands h = hands(s);
   const double most = places(s, to), there = crew(h, to);
-  if (there + *n > most) return std::string(find(to)->name) + ": there is work for " + whole(most) + " households at most, and " + whole(there) + " are there. More people would only stand around.";
+  if (there + *n > most) return called(s, to) + ": there is work for " + whole(most) + " households at most, and " + whole(there) + " are there. More people would only stand around.";
   if (crew(h, from) - *n < 4) return "A few people have to stay, or the place falls apart.";
   for (auto &x : s.facts.shift) if (x.first == from) x.second -= *n; else if (x.first == to) x.second += *n;
   for (auto &g : s.groups) if (from == profile(g.id).work) sway(s, g, -*n * 0.12);
@@ -332,7 +336,7 @@ No boss(State &s, const std::string &k) {
   const std::string old = b->second.name;
   b->second = newBoss(s);
   party(s, -2.5);
-  say(s, std::string(find(k)->name) + ": " + old + " is out, " + b->second.name + " takes over. It needs a few weeks to settle.");
+  say(s, called(s, k) + ": " + old + " is out, " + b->second.name + " takes over. It needs a few weeks to settle.");
   return {};
 }
 No repair(State &s, const std::string &k, bool patch) {
@@ -340,7 +344,7 @@ No repair(State &s, const std::string &k, bool patch) {
   double &cash = s.eco.money.at("state");
   const auto w = f.wear.find(k);
   if (w == f.wear.end() || !exists(s, k)) return "Unknown firm.";
-  const std::string name = find(k)->name;
+  const std::string name = called(s, k);
   if (patch) {
     if (w->second >= 60) return "It still runs well enough without this.";
     if (cash < PATCH) return "The town does not have that much money.";
@@ -370,7 +374,7 @@ No inspect(State &s, const std::string &k) {
   p.seen[k] = s.week;
   if (const auto book = p.book.find(find(k)->good); book != p.book.end()) book->second = 0;
   const bool lies = l->said - l->made > l->goal * 0.05;
-  const std::string head = "Your inspectors counted. The " + lower(find(k)->name);
+  const std::string head = "Your inspectors counted. The " + lower(called(s, k));
   say(s, lies ? head + " made " + whole(l->made) + ", not " + whole(l->said) + "." : head + " reports the truth.", lies ? "bad" : "good");
   b->second.honest = std::min(0.92, b->second.honest + 0.06);
   return {};
@@ -408,6 +412,7 @@ No border(State &s) {
 No found(State &s, const std::string &k) {
   const Industry *x = findIndustry(k);
   if (!x) return "Unknown factory.";
+  if (inland(s) && k == "cannery") return "There is no sea here, and no fish.";
   Economy &e = s.eco;
   Firm *own = nullptr;
   for (auto &f : s.firms) if (f.k == k) { own = &f; break; }
@@ -548,7 +553,7 @@ void stepPlan(State &s) {
     pay(s, "state", "abroad", grain * 10, "Grain from abroad");
     ships += grain;
   }
-  loadGrain(s);
+  loadGoods(s);
   if (e.goods.at("food") > 2200) use(s, "food", e.goods.at("food") - 2200);
   localWeek(s);
   const double loose = clamp((groupsMoney(s) / n - 140) / 500, 0, 1);
@@ -559,7 +564,7 @@ void stepPlan(State &s) {
   ships += factories(s, h);
   settle(s);
   finishCottages(s);
-  pay(s, "abroad", "state", f.quarantine != 0 ? 500 : clamp(crew(h, "port") / 44, 0.3, 1.15) * 1400 + ships * 6 + static_cast<double>(e.deals.size()) * 220, "Harbour");
+  pay(s, "abroad", "state", f.quarantine != 0 ? 500 : clamp(crew(h, "port") / 44, 0.3, 1.15) * 1400 + (ships + freight(s)) * 6 + static_cast<double>(e.deals.size()) * 220, "Harbour");
   household(s, n, h, part);
   townWorks(s, h, part);
   partyMood(s);

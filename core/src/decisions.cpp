@@ -326,7 +326,7 @@ No decide(State &s, const Json &a, bool byFoe) {
   if (t == "answer") return reply(s, a);
   if (t == "build") return build(s, a);
   if (t == "stop") return stop(s, a);
-  if (t == "send") return orderGrain(s, number(a, "n").value_or(-1));
+  if (t == "send") return orderGoods(s, word(a, "g").empty() ? "food" : word(a, "g"), number(a, "n").value_or(-1));
   if (t == "buy") return buy(s, word(a, "g"), number(a, "n"));
   if (t == "resell") return resell(s, word(a, "g"), number(a, "n"));
   if (t == "renew") return renew(s, word(a, "k"));

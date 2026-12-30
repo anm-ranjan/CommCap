@@ -58,6 +58,30 @@ void move(State &a, State &b, size_t at) {
 double cartage(Passage p, bool timber) { return p == Passage::Road ? (timber ? 10 : 0.5) : (timber ? 70 : 4); }
 namespace {
 double grainCarts(Passage p) { return p == Passage::Road ? 180 : 15; }
+constexpr double RAFT = 15, RAFTS = 60, LUMBER = 130; // a load on the river, how many a week, and how many on the road
+void crossed(State &a, State &b, double n) { a.local->crossed += n, b.local->crossed += n; }
+/** Money from a purse in one town into a purse in the other */
+void across(State &a, const std::string &from, State &b, const std::string &to, double x) {
+  x = std::min(jsRound(x), a.eco.money.at(from));
+  a.eco.money.at(from) -= x, a.eco.money.at("abroad") += x, b.eco.money.at(to) += x, b.eco.money.at("abroad") -= x;
+}
+/** Capitalist side: the inland shops buy cloth from the mill in the port, or from a ship there. The more the port's own shops buy abroad, the more they do. */
+void bringCloth(Link &l, State &port, State &up, size_t from, State &seat) {
+  if (port.plan() || !port.local || !inland(up) || inland(port)) return;
+  const Passage way = passage(l);
+  const double each = cartage(way, false) / 2, most = clothCarts(way == Passage::Road ? grainCarts(way) : 0), world = 6.3 * port.eco.world, duty = world * port.facts.rule("tariff") / 100, cash = up.eco.money.at("shop") * 0.6;
+  const double n = std::floor(std::min({up.local->order, most, cash / (std::max(port.mill.price, world + duty) + each)}));
+  port.local->asked = std::floor(std::min(up.local->order, most) * (1 - port.mill.share));
+  if (n < 1) return;
+  const double own = std::floor(std::min(n * (1 - port.mill.share), std::max(0.0, port.eco.goods.at("cloth") - 200))), ship = n - own;
+  if (own >= 1) use(port, "cloth", own);
+  make(up, "cloth", n), l.cloth[from] += n, crossed(port, up, n * 0.1);
+  across(up, "shop", port, "mill", own * port.mill.price);
+  pay(up, "shop", "abroad", std::min(up.eco.money.at("shop"), jsRound(ship * world)));
+  across(up, "shop", seat, "state", ship * duty);
+  pay(up, "shop", "port", std::min(up.eco.money.at("shop"), jsRound(n * each)));
+  up.local->cloth = (own * port.mill.price + ship * (world + duty)) / n + each;
+}
 /** The larger the difference between the prices, the more is sent. The town that sends keeps two weeks of bread. */
 void trade(Link &l, State &a, State &b, size_t from, bool timber) {
   const Passage way = passage(l);
@@ -65,14 +89,17 @@ void trade(Link &l, State &a, State &b, size_t from, bool timber) {
   if (!timber) a.local->carts = grainCarts(way);
   if (a.plan() && !timber) { // the state sends what you have ordered
     const double n = a.local->parcel;
-    if (n >= 1) make(b, "food", n), a.local->parcel = 0, l.grain[from] += n;
+    if (n >= 1) make(b, "food", n), a.local->parcel = 0, l.grain[from] += n, crossed(a, b, n * 0.3);
+    const double c = a.local->bales;
+    if (c >= 1) make(b, "cloth", c), a.local->bales = 0, l.cloth[from] += c, crossed(a, b, c * 0.1);
     return;
   }
   const auto price = [&](const State &s) { return timber ? s.local->timber : BREAD * s.local->grain; };
-  const double each = cartage(way, timber), carts = way == Passage::Road ? (timber ? 14 : grainCarts(way)) : (timber ? 1 : grainCarts(way)), gain = price(b) - price(a) - each;
-  double n = std::floor(carts * clamp(gain / (timber ? 30 : 2), 0, 1));
+  const bool raft = timber && inland(a) && way == Passage::Track; // timber floats down the river, but nothing floats up
+  const double each = raft ? RAFT : cartage(way, timber), carts = raft ? RAFTS : way == Passage::Road ? (timber ? (inland(a) ? LUMBER : 14) : grainCarts(way)) : (timber ? 1 : grainCarts(way)), gain = price(b) - price(a) - each;
+  double n = std::floor(carts * clamp(gain / (timber ? (inland(a) ? 12 : 30) : 2), 0, 1));
   n = std::min(n, timber ? a.local->pile : std::floor(a.eco.goods.at("food") - KEEP * mouths(a)));
-  if (!a.plan()) n = std::min(n, std::floor(b.eco.money.at("shop") * 0.2 / (price(a) + each)));
+  if (!a.plan()) n = std::min(n, std::floor(b.eco.money.at("shop") * (inland(a) ? 0.5 : 0.2) / (price(a) + each)));
   if (!(n >= 1)) return;
   if (!a.plan()) { // on the communist side both ends belong to the state
     const double paid = jsRound(n * price(a));
@@ -80,6 +107,8 @@ void trade(Link &l, State &a, State &b, size_t from, bool timber) {
     a.eco.money.at("abroad") -= paid, a.eco.money.at(timber ? seller(a) : "shop") += paid;
     pay(b, "shop", "port", n * each);
   }
+  if (timber) crossed(a, b, n * 2);
+  else crossed(a, b, n * 0.3);
   if (timber) a.local->pile -= n, a.local->sent += n, b.local->pile += n, b.local->got += n, l.timber[from] += n;
   else use(a, "food", n), make(b, "food", n), l.grain[from] += n;
 }
@@ -95,7 +124,9 @@ double pull(const State &from, const Household &h, const State &to) {
 void link(Link &l, State &a, State &b) {
   const Passage way = passage(l);
   if (way == Passage::Apart || !a.houses || !b.houses || !a.over.isNull() || !b.over.isNull() || a.facts.closed || b.facts.closed || a.facts.quarantine != 0 || b.facts.quarantine != 0) return;
+  if (a.local && b.local) a.local->crossed = b.local->crossed = 0;
   for (const bool timber : {false, true}) trade(l, a, b, 0, timber), trade(l, b, a, 1, timber);
+  bringCloth(l, a, b, 0, a), bringCloth(l, b, a, 1, a);
   State *town[] = {&a, &b};
   std::array<std::vector<double>, 2> draw; // both sides look at each other before anybody leaves
   std::array<double, 2> sum{};
@@ -130,7 +161,8 @@ Link Link::read(const Json &j) {
   if (const Json *x = j.find("rng")) l.rng = static_cast<int32_t>(x->number());
   if (const Json *x = j.find("road")) l.road = x->integer();
   l.apart = j.truth("apart");
-  two("due", l.due), two("left", l.left), two("homeless", l.homeless), two("jobless", l.jobless), two("grain", l.grain), two("timber", l.timber);
+  two("due", l.due), two("left", l.left), two("homeless", l.homeless), two("jobless", l.jobless), two("grain", l.grain), two("timber", l.timber), two("cloth", l.cloth);
+  if (const Json *x = j.find("building")) l.building = x->integer();
   return l;
 }
 Json Link::write() const {
@@ -138,7 +170,8 @@ Json Link::write() const {
   const auto two = [](const auto &x) { Json r = Json::array(); r.items = {Json(x[0]), Json(x[1])}; return r; };
   j["rng"] = static_cast<int>(rng), j["road"] = road;
   if (apart) j["apart"] = true;
-  j["due"] = two(due), j["left"] = two(left), j["homeless"] = two(homeless), j["jobless"] = two(jobless), j["grain"] = two(grain), j["timber"] = two(timber);
+  if (building) j["building"] = building;
+  j["due"] = two(due), j["left"] = two(left), j["homeless"] = two(homeless), j["jobless"] = two(jobless), j["grain"] = two(grain), j["cloth"] = two(cloth), j["timber"] = two(timber);
   return j;
 }
 } // namespace commcap

@@ -1,5 +1,6 @@
 #include "country.hpp"
 #include "decisions.hpp"
+#include "ledger.hpp"
 #include "planning.hpp"
 #include "politics.hpp"
 #include "week.hpp"
@@ -7,6 +8,8 @@
 
 namespace commcap {
 namespace {
+constexpr double ROAD_WEEK = 1500; // what the road costs in each week of work
+constexpr int ROAD_WEEKS = 32;
 /** The whole treasury moves on. Each town still adds up alone, because the purse 'abroad' stands for everything outside of it. */
 void purse(State &from, State &to) {
   double &x = from.eco.money.at("state");
@@ -73,13 +76,29 @@ void week(Country &c) {
     c.a.foe.inner = c.b.foe.inner = (c.a.foe.inner * n + c.b.foe.inner * (all - n)) / all;
   }
   link(c.link, c.a, c.b);
+  if (c.link.building && c.a.eco.money.at("state") > ROAD_WEEK) { // half of the crew comes from each town
+    pay(c.a, "state", "build", ROAD_WEEK / 2, "The road between the towns");
+    Numbers &here = c.a.eco.money, &there = c.b.eco.money; // not through pay(): nothing of this is foreign money
+    here.at("state") -= ROAD_WEEK / 2, here.at("abroad") += ROAD_WEEK / 2, there.at("abroad") -= ROAD_WEEK / 2, there.at("build") += ROAD_WEEK / 2;
+    if (!--c.link.building) {
+      c.link.road = c.a.week;
+      for (State *s : {&c.a, &c.b}) say(*s, "The road to the other town is open. Goods and people can move now, in both directions.", "good");
+    }
+  }
   if (!c.own) hear(c), count(c);
 }
 std::optional<std::string> act(Country &c, int i, const Json &a) {
   const std::string t = a.word("t");
   std::optional<std::string> no;
   const auto was = powers(c);
-  if (t == "continue") {
+  if (t == "road") {
+    if (const Answer x = actFoe(c.a, {t, "", ""}); x.mine) return x.no;
+    if (!c.a.over.isNull()) return "The vote is over.";
+    if (c.link.road) return "The road already stands.";
+    if (c.link.building) return "The crews are already at work on it.";
+    if (c.a.eco.money.at("state") < 2 * ROAD_WEEK) return "The treasury is too low to begin. The road takes " + whole(ROAD_WEEK) + " a week.";
+    c.link.building = ROAD_WEEKS;
+  } else if (t == "continue") {
     if (c.a.over.isNull() || c.b.over.isNull()) return "The term is not over yet.";
     if (!(no = act(c.a, a))) holding(c, 1, [&](State &s) { no = act(s, a); });
     if (!c.own) laws(c.a, c.b);
@@ -125,7 +144,11 @@ Country Country::read(const Json &j) {
   if (c.own) return c;
   for (int i = 0; i < 2; i++) {
     State &s = c.town(i);
-    if (!s.local) s.local = Local{};
+    if (!s.local) {
+      s.local = Local{};
+      if (i) s.local->sea = false, s.local->fields = 1.6, s.local->timber = 45, stack(s, 60);
+      else if (s.plan()) s.local->sendCloth = 250; // the state has always sent some
+    }
     s.local->seat = !i;
   }
   if (c.log.empty() && !c.a.week) purse(c.b, c.a), laws(c.a, c.b), c.b.foe.k = c.a.foe.k, c.b.party = c.a.party, hear(c); // a new country: both towns put their money together

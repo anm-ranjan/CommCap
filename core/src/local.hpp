@@ -13,13 +13,17 @@ struct Local {
   double grain = 1;    // against the usual price
   double timber = 126; // crowns for one load
   double pile = 0;     // timber for sale, in whole loads
-  double woods = 0;    // how much can be felled in a week at the most
   double fields = 1;   // the harvest against that of an ordinary town
   bool sea = true;     // whether ships come here
   bool seat = true;    // the treasury of the country lies here, and interest is paid here
   Voters voters;       // in the other town
   double nation = -1;  // trust in the whole country as the week began. Below 0: this town is all there is.
   double rest = 0;     // a part of a load that is not felled yet
+  double order = 0;    // inland: the cloth its shops ask the port for each week
+  double cloth = 8;    // inland: what a piece of cloth cost its shops last, with the way
+  double asked = 0;    // port: cloth from the own mill that the inland shops want each week
+  double crossed = 0;  // goods that came or went on the way last week, in cartloads. The carters of an inland town live from them.
+  double sendCloth = 0, bales = 0; // communist side: the same as send and parcel, for cloth
   double send = 0;     // communist side: grain you have ordered to the other town each week
   double carts = 0;    // how much grain the way can carry in a week, as link() found it last. 0: there is no way.
   double parcel = 0;   // grain that has left and has not arrived yet
@@ -27,14 +31,25 @@ struct Local {
   static Local read(const Json &);
   Json write() const;
 };
+constexpr double SAWN = 1.5;      // loads one worker of the sawmill makes in a week
+/** How many pieces of cloth can travel in a week when so much grain can. Boats are pulled up the river when there is no road. */
+inline double clothCarts(double grain) { return grain > 100 ? 540 : 200; }
+/** What the carters of an inland town earn from, counted like ships at the harbour */
+double freight(const State &);
 /** What everybody in town eats in a week */
 double mouths(const State &);
 /** One week of felling, and prices a step closer to what the stores say. Does nothing in a town that is alone. */
 void localWeek(State &);
-/** Communist side: how much grain this town sends every week. Says why not when that is impossible. */
-std::optional<std::string> orderGrain(State &, double n);
-/** Loads the ordered grain, before the shops open. When there is less, everything goes, and the town is told. */
-void loadGrain(State &);
+/** A town up the river: no ships, a sawmill in place of the weaving mill, and a carters' yard in place of the harbour */
+bool inland(const State &);
+/** An inland town that is only reached by the old track and the river */
+bool remote(const State &);
+/** Timber from the sawmill goes on the pile */
+void stack(State &, double n);
+/** Communist side: how much grain or cloth this town sends every week. Says why not when that is impossible. */
+std::optional<std::string> orderGoods(State &, const std::string &good, double n);
+/** Loads what was ordered, before the shops open. When there is less, everything goes, and the town is told. */
+void loadGoods(State &);
 /** Whoever owns the pile and is paid for it */
 const char *seller(const State &);
 /** Whether builders can get timber for a house: from the pile, or from the yard if there is enough for the town's own sites, too */

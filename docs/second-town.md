@@ -129,6 +129,30 @@ Decided by Tommie on 30 December. The decision is `{ t: 'send', n: 60 }` in the 
 - Still separate in each town: the bank, the big firms and court cases, and how much lenders trust you.
 - **Not measured:** whether a player who governs both towns well can win. All test players so far decide at random or very simply.
 
+## Built: the inland town and the road (30 December)
+
+A new country gives its first town a harbour and makes the second one inland. How the same twelve groups live there is Claude's proposal.
+
+- **A sawmill in place of the weaving mill.** Each worker makes 1.5 loads a week. On the capitalist side it hires while a load earns more than the wage. New looms are new saws there. This replaces the felling described above under local prices, and `woods` is gone.
+- **A carters' yard in place of the harbour.** It lives from what crosses the way.
+- **All cloth comes from the port.** Capitalist shops buy it from the port's mill, or from a ship there, with the tariff. The communist player orders it: `{ t: 'send', g: 'cloth', n: 250 }`, and 250 is the order at the start.
+- **The river.** Without a road, up to 60 loads of timber a week float down, and boats bring up to 200 pieces of cloth. With a road it is 130 and 540.
+- **The road** is a decision of the country: `{ t: 'road' }`, 1,500 a week for 32 weeks, 48,000 in all. Half of the crew comes from each town. The work waits while the treasury is empty.
+- No cannery inland, no questions about looms, cloth and ships, and remedies that fit: the road, new saws, more cloth or grain from the other town.
+- **Measured** on the capitalist side (two pairs, averages of years 7 and 8, no player, treasury kept above zero):
+
+| | Inland, track | Inland, road | Port, track | Port, road |
+| --- | --- | --- | --- | --- |
+| Jobs in the mill | 17, 5 | 54, 54 | 42, 23 | 24, 23 |
+| Price of cloth | 21.1, 17.8 | 10.2, 10.8 | 13.7, 11.2 | 9.8, 10.4 |
+| Price of bread | 5.6, 5.6 | 9.0, 9.3 | 9.9, 9.5 | 9.8, 9.3 |
+| Mood | 49, 52 | 60, 62 | 50, 49 | 52, 54 |
+| Trust | 19, 21 | 36, 37 | 20, 22 | 28, 31 |
+| Mood of the weavers' group | 47, 50 | 62, 65 | 50, 47 | 41, 44 |
+
+- On the communist side the same runs say little: without a player both towns decay, with or without a road.
+- Not included yet: texts in which people speak of weaving and the quay, sending factory goods from an inland town, and strikes and the mill owner's question inland.
+
 ## Still open
 
 - **How renaming works.** Proposal: the name is part of the saved game and changes through `act()`, like every decision. Every text asks for the name. Names are short, and the page must show them as plain text, never as HTML.
