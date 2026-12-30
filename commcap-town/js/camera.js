@@ -3,7 +3,7 @@ import { SIZE, heightAt } from './town.js';
 
 /** pad: how much of the picture the sheet covers at the bottom. The town moves up by half of it. on.pick gets the building, or null. */
 export function makeCamera(host, surface, town, on) {
-  const hs = Object.values(town.heart), eye = { x: (Math.min(...hs.map(p => p[0])) + Math.max(...hs.map(p => p[0]))) / 2, z: 74, d: host.clientWidth < host.clientHeight * 1.05 ? 128 : 112, a: -0.3 };
+  const hs = Object.values(town.heart), eye = { x: (Math.min(...hs.map(p => p[0])) + Math.max(...hs.map(p => p[0]))) / 2, z: 74, d: host.clientWidth < host.clientHeight * 1.05 ? 128 : 112, a: -0.3, out: 1 };
   const cam = { eye, from: [0, 0, 0], to: [0, 0, 0], w: 0, h: 0, fov: 36, pad: 0 };
   let wish = null, axes = null;
   const limit = (v, a, b) => Math.max(a, Math.min(b, v)), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -44,6 +44,9 @@ export function makeCamera(host, surface, town, on) {
   }
   const go = (x, z, d) => { wish = { x, z, d: d || eye.d }; };
 
+  /** Nearer or further. out: how far somebody has tried to go beyond the limit; the page then shows the country. */
+  const near = f => { eye.out = eye.d > 213 ? Math.max(1, eye.out * f) : 1; eye.d *= f; };
+
   // One finger or the left button moves, two fingers or the right button turn, wheel or pinch zooms
   const ptr = new Map();
   let moved = 0, pinch = null;
@@ -61,13 +64,13 @@ export function makeCamera(host, surface, town, on) {
         let t = g - pinch[1];
         if (t > 3.14) t -= 6.283;
         if (t < -3.14) t += 6.283;
-        eye.d *= pinch[0] / Math.max(20, l); eye.a += t; drag(dx / 2, dy / 2);
+        near(pinch[0] / Math.max(20, l)); eye.a += t; drag(dx / 2, dy / 2);
       }
       pinch = [l, g];
     }
   };
   const up = e => { ptr.delete(e.pointerId); pinch = null; if (moved < 7 && e.type === 'pointerup') { const r = surface.getBoundingClientRect(); on.tap(e.clientX - r.left, e.clientY - r.top); } };
-  const menu = e => e.preventDefault(), wheel = e => { e.preventDefault(); wish = null; eye.d *= Math.exp(limit(e.deltaY, -60, 60) * 0.0016); };
+  const menu = e => e.preventDefault(), wheel = e => { e.preventDefault(); wish = null; near(Math.exp(limit(e.deltaY, -60, 60) * 0.0016)); };
   const heard = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, contextmenu: menu, wheel };
   for (const k in heard) surface.addEventListener(k, heard[k], { passive: false });
 
@@ -88,7 +91,7 @@ export function makeCamera(host, surface, town, on) {
     if (now) wish = null; else { Object.assign(eye, was); wish = to; aim(); }
   }
   size(); aim();
-  return Object.assign(cam, { aim, screen, ray, size, follow, fit, go, zoom: f => { wish = null; eye.d *= f; }, turn: a => (eye.a += a), dispose: () => { for (const k in heard) surface.removeEventListener(k, heard[k]); } });
+  return Object.assign(cam, { aim, screen, ray, size, follow, fit, go, zoom: f => { wish = null; near(f); }, turn: a => (eye.a += a), dispose: () => { for (const k in heard) surface.removeEventListener(k, heard[k]); } });
 }
 
 /** Where the page can send the camera: to a person, a building or the bridge */

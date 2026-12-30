@@ -74,3 +74,6 @@ select{font:600 15px/1.2 Figtree,system-ui,sans-serif;color:inherit;background:v
 #towns{position:absolute;z-index:2;left:12px;top:12px;display:flex;gap:6px;width:min(420px,calc(100% - 80px))}#towns button{flex:1;background:#fffffff0;box-shadow:0 2px 8px #0004;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:8px 10px}#towns [aria-pressed=true]{background:var(--ink);color:#fff}
 .twin{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:0 10px;font-size:15px}.twin>*{padding:8px 0;border-top:1px solid var(--line)}.twin i{font-style:normal;color:var(--soft);font-size:14px;overflow:hidden;text-overflow:ellipsis}.twin>:nth-child(-n+3){border-top:0}.twin .good{color:var(--ok)}.twin .bad{color:var(--brick)}
 @media(max-width:860px){#towns{left:10px;right:10px;top:62px;width:auto}#towns button{font-size:14px}body.two.tall #toast p:not(:last-child){display:none}}
+#land{position:absolute;inset:0;z-index:1;background:#a5c25f}#land svg{display:block}
+.sign{position:absolute;background:#fff;border-radius:10px;padding:6px 11px;box-shadow:0 2px 8px #0004;text-align:left;white-space:nowrap;min-height:0}button.sign{min-height:44px}.sign b{display:block;font:700 15px/1.25 var(--head)}.sign small{display:block;font-weight:500;font-size:13px}
+div.sign{white-space:normal;width:max-content;max-width:min(200px,42vw)}

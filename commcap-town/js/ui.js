@@ -1,6 +1,7 @@
 // Screens and controls. Every decision goes through act() in the rules.
 import { makeTown, upRiver } from './town.js';
 import { inlandWords } from './inland.js';
+import { countryMap } from './countrymap.js';
 import { SEEDS } from './seeds.js';
 import * as Picture from './view.js';
 import * as Core from './core.js';
@@ -1677,6 +1678,36 @@ function country() {
       : planned() ? '' : '<p class="soft">Merchants decide what they send. They look at the prices in both towns and at the cost of the way.</p>'
   }`;
 }
+let trips = []; // what has travelled so far, week by week
+/** Loads a week between the towns, both ways together, over the last weeks that this page has seen */
+function flowing(c) {
+  const all = g => (c.link[g] || [0, 0]).reduce((a, b) => a + b, 0), now = { w: S.week, grain: all('grain'), cloth: all('cloth'), timber: all('timber') };
+  if (trips.length && (trips.at(-1).w > now.w || trips.at(-1).cloth > now.cloth)) trips = []; // another game
+  if (trips.at(-1)?.w !== now.w) trips.push(now);
+  while (trips.length > 9) trips.shift();
+  const old = trips[0], n = now.w - old.w;
+  return n > 0 ? Object.fromEntries(['grain', 'cloth', 'timber'].map(g => [g, (now[g] - old[g]) / n])) : null;
+}
+let drawnLand = '';
+/** The country from far above lies over the town while the page about it is open */
+function drawLand(c) {
+  const flow = c && flowing(c), box = $('land'), on = c && ui.tab === 'country';
+  box.hidden = !on;
+  if (!on) return;
+  const w = $('stage').clientWidth, h = $('stage').clientHeight, phone = matchMedia('(max-width:860px)').matches, names = c.towns.map(R.townName),
+    road = c.link.road ? 'road' : c.link.building ? 'work' : 'track',
+    m = countryMap({ w, h, top: phone ? 150 : 110, bottom: h - (phone ? $('side').offsetHeight : 0) - 14, towns: c.glance, road, left: c.link.building || 0, flow }),
+    sign = ([x, y], up, inner, i) => `<${i == null ? 'div' : `button data-go="enter" data-v="${i}"`} class="sign" style="left:${Math.round(x)}px;top:${Math.round(y)}px;translate:-50% ${up}">${inner}</${i == null ? 'div' : 'button'}>`,
+    loads = flow && ['timber', 'grain', 'cloth'].filter(g => flow[g] >= 0.5).map(g => `${num(flow[g])} ${g}`).join(', '),
+    html = m.svg + sign(m.at[1], '-100%', `<b>${names[1]}</b><small>${c.glance[1].here}% for you, ${num(c.glance[1].families)} families</small>`, 1) + sign(m.at[0], '0', `<b>${names[0]}</b><small>${c.glance[0].here}% for you, ${num(c.glance[0].families)} families</small>`, 0) +
+      sign(m.way, '-50%', `<b>${{ road: 'Road', work: 'Road in work', track: 'Old track and river' }[road]}</b><small>${road === 'work' ? `${plural(c.link.building, 'week')} of work left` : loads ? loads + ' a week' : 'Little travels here'}</small>`);
+  if (html === drawnLand) return;
+  box.innerHTML = drawnLand = html;
+  for (const e of box.querySelectorAll('.sign')) { // no sign leaves the picture
+    const half = e.offsetWidth / 2 + 8;
+    e.style.left = Math.max(half, Math.min(w - half, parseFloat(e.style.left))) + 'px';
+  }
+}
 /** The other town in one line on Today */
 function neighbour() {
   const c = R.country();
@@ -2171,7 +2202,7 @@ function draw(force) {
   const f = document.activeElement,
     mine = $('panel').contains(f) && f.dataset ? [f.dataset.go, f.dataset.v, f.id] : null;
   // A lens stays on while the player looks at people and buildings in it
-  const big = ['country', 'hall', 'build', 'trade', 'budget', 'rival', 'news'].includes(ui.tab);
+  const big = ['hall', 'build', 'trade', 'budget', 'rival', 'news'].includes(ui.tab);
   document.body.classList.toggle('tall', big);
   $('lenses').innerHTML = Object.entries(LENSES)
     .map(([k, n]) => btn('lens', k, n, on(ui.lens === k)))
@@ -2215,6 +2246,7 @@ function draw(force) {
     .map(k => btn('speed', k, k + '×', on((speed || fast) === k)))
     .join('')}`;
   faces();
+  drawLand(c);
   dirty = false;
   colour();
 }
@@ -2238,6 +2270,8 @@ const GO = {
     if (c.towns[v] === S) return ui.tab === 'country' ? GO.today() : open({ tab: 'country', who: null });
     turnTo(c.towns[v]);
   },
+  /** A tap on a town in the picture of the country goes there */
+  enter: v => (R.country()?.towns[v] === S ? GO.today() : GO.town(v)),
   road: () => {
     const no = R.act(S, { t: 'road' });
     toast(no || 'The crews start this week.', no ? 'bad' : 'good');
@@ -2738,6 +2772,7 @@ const cover = () => {
   const px = matchMedia('(max-width:860px)').matches ? $('side').offsetHeight : 0;
   document.body.style.setProperty('--sheet', px + 'px');
   view?.cover(Math.min(px, innerHeight * 0.56));
+  if (S && !$('land').hidden) drawLand(R.country()); // the sheet has another height now
 };
 if (window.ResizeObserver) new ResizeObserver(cover).observe($('side'));
 $('zin').onclick = () => view.zoom(0.75);
@@ -2928,6 +2963,10 @@ function loop(t) {
       toast('Something went wrong in the rules, so the clock has stopped. Your last saved game is safe.', 'bad');
       draw(true);
     }
+  }
+  if (view.eye.out > 1.25) { // whoever zooms out beyond the town sees the country
+    view.eye.out = 1;
+    if (R.country() && ui.tab !== 'country') open({ tab: 'country', who: null });
   }
   if (dirty && t - drawn > 700) {
     drawn = t;
