@@ -5,6 +5,7 @@
 #include "decisions.hpp"
 #include "firms.hpp"
 #include "learning.hpp"
+#include "link.hpp"
 #include "loans.hpp"
 #include "needs.hpp"
 #include "people.hpp"
@@ -178,13 +179,27 @@ static Json run(const Json &request) {
   out["results"] = std::move(results);
   return out;
 }
+/** Two towns and the way between them, for a number of weeks */
+static Json country(const Json &request) {
+  const auto &towns = request.at("towns").items;
+  if (towns.size() != 2) throw std::runtime_error("a country has two towns");
+  State a = State::read(towns[0]), b = State::read(towns[1]);
+  Link l = Link::read(request.at("link"));
+  for (int i = request.at("weeks").integer(); i > 0; i--) step(a), step(b), link(l, a, b);
+  Json out = Json::object();
+  out["towns"] = Json::array();
+  out["towns"].items = {a.write(), b.write()};
+  out["link"] = l.write();
+  return out;
+}
 } // namespace commcap
 
 /** The answer stays valid until the next call. Errors come back as {"error": "..."}. */
 extern "C" const char *commcap_run(const char *request) {
   static std::string answer;
   try {
-    answer = commcap::run(commcap::Json::parse(request)).dump();
+    const commcap::Json j = commcap::Json::parse(request);
+    answer = (j.find("towns") ? commcap::country(j) : commcap::run(j)).dump();
   } catch (const std::exception &e) {
     commcap::Json j = commcap::Json::object();
     j["error"] = std::string(e.what());

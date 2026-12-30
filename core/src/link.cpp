@@ -1,0 +1,111 @@
+#include "link.hpp"
+#include "households.hpp"
+#include "people.hpp"
+#include "profile.hpp"
+#include "who.hpp"
+#include "works.hpp"
+#include <algorithm>
+
+namespace commcap {
+namespace {
+constexpr double WEEKLY = 0.006;  // of the families who are drawn as strongly as possible, how many leave in a week when there is a road
+constexpr double TRACK = 0.15;    // the same on the old track, against the road
+constexpr double SETTLED = 6;     // so much better must life be elsewhere before anybody thinks of it
+constexpr double ROOF = 0.6;      // what a free home there adds for a family that has none here
+constexpr int FEW = 14;           // a trade with so few households loses no more, as in the rest of the rules
+
+bool free(const State &s, const Household &h) {
+  return !h.speaks && !h.with && !h.guest && !h.care && !h.kind->is("pension") && !h.kind->owner() && s.group(h.group).n > FEW;
+}
+/** One household takes everything along. Money goes through the purse 'abroad' of both towns, so each of them still adds up alone. */
+void move(State &a, State &b, size_t at) {
+  Household h = a.houses->list[at];
+  a.houses->list.erase(a.houses->list.begin() + static_cast<long>(at));
+  Group &from = a.group(h.group), &to = b.group(h.group);
+  from.n--, a.folk.left++;
+  if (h.job == Job::Idle) from.out--;
+  else if (h.job != Job::Own) {
+    from.moved--;
+    if (h.job == Job::Factory) from.firm = *from.firm - 1;
+    if (h.job == Job::Service) from.serv = *from.serv - 1;
+  }
+  to.n++, b.folk.arrived++;
+  if (!b.plan()) to.out++, h.job = Job::Idle; // it looks for work first
+  else h.job = Job::Own;
+  for (const int age : h.kids) from.kids[age]--, to.kids[age]++, a.folk.went++, b.folk.came++;
+  const double all = h.savings + h.nest;
+  a.eco.money.at(h.group) -= h.savings, a.eco.money.at("abroad") += all;
+  b.eco.money.at(h.group) += h.savings, b.eco.money.at("abroad") -= all;
+  if (h.nest != 0) a.eco.money.at("nest") -= h.nest, b.eco.money["nest"] += h.nest;
+  // The town that is left loses what these people know, and learning() must not count them again
+  const auto know = [&](State &s, double n) {
+    Schooling &x = s.learn.adults;
+    if (h.school & Basic) x.basic = std::max(0.0, x.basic + n);
+    if (h.school & Trade) x.trade = std::max(0.0, x.trade + n);
+    if (h.school & Degree) x.high = std::max(0.0, x.high + n);
+    s.learn.n += static_cast<int>(n);
+  };
+  know(a, -1), know(b, 1);
+  h.id = ++b.houses->last;
+  h.home = h.at = -1, h.camp.clear(), h.work.clear(), h.owes = 0, h.barred = 0, h.leaves = false;
+  b.houses->list.push_back(std::move(h));
+}
+} // namespace
+
+Passage passage(const Link &l) { return l.apart ? Passage::Apart : l.road ? Passage::Road : Passage::Track; }
+double pull(const State &from, const Household &h, const State &to) {
+  if (!free(from, h)) return 0;
+  const Group &there = to.group(h.group);
+  const double gain = clamp((there.mood.value_or(50) - h.mood - SETTLED) / 40, 0, 1), roof = h.home < 0 && h.camp.empty() ? ROOF * room(to) : 0, work = clamp(1 - 4.0 * there.out / there.n, 0.1, 1);
+  const double n = population(to), home = clamp(1 - 5 * std::max(0.0, n - homes(to)) / n, 0.1, 1); // the shorter homes are there, the fewer come. Never nobody.
+  return std::min(1.0, gain + roof) * work * home;
+}
+void link(Link &l, State &a, State &b) {
+  const Passage way = passage(l);
+  if (way == Passage::Apart || !a.houses || !b.houses || !a.over.isNull() || !b.over.isNull() || a.facts.closed || b.facts.closed || a.facts.quarantine != 0 || b.facts.quarantine != 0) return;
+  State *town[] = {&a, &b};
+  std::array<std::vector<double>, 2> draw; // both sides look at each other before anybody leaves
+  std::array<double, 2> sum{};
+  for (int i = 0; i < 2; i++) for (const auto &h : town[i]->houses->list) draw[i].push_back(pull(*town[i], h, *town[1 - i])), sum[i] += draw[i].back();
+  std::array<std::vector<int>, 2> go;
+  for (int i = 0; i < 2; i++) {
+    l.due[i] += sum[i] * WEEKLY * (way == Passage::Road ? 1 : TRACK);
+    for (; l.due[i] >= 1; l.due[i]--) {
+      if (!(sum[i] > 0)) continue;
+      double x = next(l.rng) * sum[i];
+      for (size_t k = 0; k < draw[i].size(); k++) {
+        if (draw[i][k] == 0 || (x -= draw[i][k]) > 0) continue;
+        go[i].push_back(town[i]->houses->list[k].id);
+        sum[i] -= draw[i][k], draw[i][k] = 0;
+        break;
+      }
+    }
+  }
+  if (go[0].empty() && go[1].empty()) return;
+  for (int i = 0; i < 2; i++) for (const int id : go[i]) {
+    auto &list = town[i]->houses->list;
+    const auto h = std::find_if(list.begin(), list.end(), [&](const Household &x) { return x.id == id; });
+    if (!free(*town[i], *h)) continue; // the last of its trade who could go has gone
+    l.left[i]++, l.homeless[i] += h->home < 0, l.jobless[i] += h->job == Job::Idle;
+    move(*town[i], *town[1 - i], static_cast<size_t>(h - list.begin()));
+  }
+  follow(a), follow(b);
+}
+Link Link::read(const Json &j) {
+  Link l;
+  const auto two = [&](const char *k, auto &to) { if (const Json *x = j.find(k)) for (size_t i = 0; i < 2; i++) to[i] = static_cast<std::remove_reference_t<decltype(to[0])>>(x->items.at(i).number()); };
+  if (const Json *x = j.find("rng")) l.rng = static_cast<int32_t>(x->number());
+  if (const Json *x = j.find("road")) l.road = x->integer();
+  l.apart = j.truth("apart");
+  two("due", l.due), two("left", l.left), two("homeless", l.homeless), two("jobless", l.jobless);
+  return l;
+}
+Json Link::write() const {
+  Json j = Json::object();
+  const auto two = [](const auto &x) { Json r = Json::array(); r.items = {Json(x[0]), Json(x[1])}; return r; };
+  j["rng"] = static_cast<int>(rng), j["road"] = road;
+  if (apart) j["apart"] = true;
+  j["due"] = two(due), j["left"] = two(left), j["homeless"] = two(homeless), j["jobless"] = two(jobless);
+  return j;
+}
+} // namespace commcap

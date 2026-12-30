@@ -1,13 +1,19 @@
 # The second town
 
-Starting notes for stage 6, written on 29 December 2026. **Only the section "Decided" is agreed with Tommie. Everything else is a proposal by Claude, and nothing is built.**
+Starting notes for stage 6, written on 29 December 2026, with the decisions of 30 December. **Only the section "Decided" is agreed with Tommie. Everything else is a proposal by Claude, and only the first part of the link is built (see "Built").**
 
 ## Decided
 
 - Tommie wants the second town sooner (29 December). The rest of stage 5 is kept short.
 - Order until then: finish the tests of centre and suburbs (done), fix the schools (measured: the rules work, only the test players need a change), then the second town.
 - Culture, press and most of the new goods come after the second town. There they gain a purpose: towns can trade, specialise and compete for people.
-- Water: Claude recommended a simple version or postponing it. Tommie agreed without choosing between the two, see question 1.
+- Water is postponed until the second town exists (30 December). A town upstream gives it its best reason.
+- One treasury and one set of laws for both towns, with the building works chosen for each town (30 December).
+- One vote for the whole country, with the result of each town shown (30 December).
+- The second town is there from the start but hard to reach, so that the road is a decision (30 December).
+- It is an inland town up the river from Port Selwa, with timber and grain, without a harbour or a mill (30 December).
+- The screen: zoomed out, the player sees the country. Two buttons under the numbers switch town, each with its own vote (30 December, picture in `Progress_Report/two_towns_idea.png`).
+- The towns are called Port Selwa and Kestrel Ford. The player can rename both (30 December).
 - From before: the country starts with two towns of different strengths, joined by roads, rail and ports that the player funds. Dams wait for a second town that can be hurt by them (`networks.md`). Favours and scandals belong to this stage. The world map with 15 territories is stage 7.
 
 ## Why now
@@ -49,19 +55,30 @@ Looked up on 29 December. It has not been tried out.
 ## Proposal: how to build it
 
 - **Two states and a link between them.** Each town stays a complete `State`, and a new C++ module moves goods, families and money between the two once a week. The existing rules and tests stay valid for one town.
-- What belongs to the country has to exist only once. The treasury and the policy are the hard part, because nearly every rule reads them. Decide this before writing code.
+- What belongs to the country has to exist only once. There is one treasury and one set of laws. They are the hard part, because nearly every rule reads them. Decide how two states share them before writing code.
 - `audit(S)` must balance over both towns: what leaves one arrives in the other or is on the road.
 - One log of decisions with the town in each, so that a replay still gives the same game.
 - Old saves keep loading as a country with one town.
 - New modules are written in C++ only. The JavaScript rules are a reference for what was ported.
 - First step, before any screen: two ordinary towns with a link, run without a player, and measure whether prices, homes and wages at both ends move, gradually and in both directions.
 
-## Questions for Tommie
+## Built: families between two towns (30 December)
 
-Asked on 29 December, not answered yet. Ask again before building the link between the towns.
+`core/src/link.*`. The game does not use it yet. One request to the core takes two towns, the way between them and a number of weeks.
 
-1. **Water:** postpone it until the second town exists, or build river, pumping station, pipes and drains first? Claude recommends postponing: a town upstream gives water its best reason.
-2. **One treasury and one set of laws for both towns, or one for each?** Claude recommends one treasury and one set of laws, with the building works chosen for each town.
-3. **One vote for the whole country, or one in each town?** Claude recommends one vote, with the result of each town shown.
-4. **Is the second town there from the start, or does it join later?** Claude recommends that it is there from the start but hard to reach, so that the road is a decision.
-5. **Name and character of the second town.**
+- Each household looks at its own trade in the other town: how much better life is there, how many are out of work, how short homes are. A family without a home is also drawn by a free one there. On the track 15% as many move as on a road. The strengths are Claude's guesses.
+- It takes its purse, savings for old age, children and schooling along. Money goes through the purse `abroad` of both towns, so each town still adds up alone.
+- Characters, pensioners and owners stay. So does everybody while a border is closed, a harbour is in quarantine or a term is over.
+- **Measured** in three pairs of ordinary towns on each side, ten years, no player (`core/tests/link.mjs`). The first town built flats in years 2 to 4, and its mill was hit in years 5 and 6.
+
+| Families that moved with a road, to the first town / away from it | By year 4 | By year 10 |
+| --- | --- | --- |
+| Capitalist, three pairs | 21/5, 20/10, 23/5 | 30/38, 34/63, 35/40 |
+| Communist, three pairs | 25/0, 13/1, 16/0 | 58/0, 27/15, 31/2 |
+
+- Money, goods and people added up in all 18 runs.
+- **Goods need local prices first.** Bread follows a world price and hardly looks at the harvest in town. Timber has no local price at all: the town hall buys it from abroad. Wages are settings. Until that changes, a road cannot make timber cheaper at one end and dearer at the other.
+
+## Still open
+
+- **How renaming works.** Proposal: the name is part of the saved game and changes through `act()`, like every decision. Every text asks for the name. Names are short, and the page must show them as plain text, never as HTML.
