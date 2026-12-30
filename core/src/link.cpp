@@ -163,6 +163,8 @@ Link Link::read(const Json &j) {
   l.apart = j.truth("apart");
   two("due", l.due), two("left", l.left), two("homeless", l.homeless), two("jobless", l.jobless), two("grain", l.grain), two("timber", l.timber), two("cloth", l.cloth);
   if (const Json *x = j.find("building")) l.building = x->integer();
+  if (const Json *x = j.find("before")) l.before = *x;
+  if (const Json *x = j.find("after")) l.after = *x;
   return l;
 }
 Json Link::write() const {
@@ -171,6 +173,8 @@ Json Link::write() const {
   j["rng"] = static_cast<int>(rng), j["road"] = road;
   if (apart) j["apart"] = true;
   if (building) j["building"] = building;
+  if (!before.isNull()) j["before"] = before;
+  if (!after.isNull()) j["after"] = after;
   j["due"] = two(due), j["left"] = two(left), j["homeless"] = two(homeless), j["jobless"] = two(jobless), j["grain"] = two(grain), j["cloth"] = two(cloth), j["timber"] = two(timber);
   return j;
 }

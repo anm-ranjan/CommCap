@@ -14,6 +14,7 @@ struct Link {
   std::array<double, 2> due{};                       // parts of a family that have not left yet, by the town they leave
   std::array<int, 2> left{}, homeless{}, jobless{};  // who left each town so far, and how many of them had no home or no work
   std::array<double, 2> grain{}, timber{}, cloth{};  // what each town has sent so far
+  Json before, after;                                // both towns in the week the road opened and a year later, for the page. No rule reads them.
   static Link read(const Json &);
   Json write() const;
 };

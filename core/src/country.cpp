@@ -81,11 +81,37 @@ void week(Country &c) {
     Numbers &here = c.a.eco.money, &there = c.b.eco.money; // not through pay(): nothing of this is foreign money
     here.at("state") -= ROAD_WEEK / 2, here.at("abroad") += ROAD_WEEK / 2, there.at("abroad") -= ROAD_WEEK / 2, there.at("build") += ROAD_WEEK / 2;
     if (!--c.link.building) {
-      c.link.road = c.a.week;
+      c.link.road = c.a.week, c.link.before = glance(c);
       for (State *s : {&c.a, &c.b}) say(*s, "The road to the other town is open. Goods and people can move now, in both directions.", "good");
     }
   }
   if (!c.own) hear(c), count(c);
+  if (!c.link.before.isNull() && c.link.after.isNull() && c.a.week >= c.link.road + YEAR) {
+    c.link.after = glance(c);
+    for (State *s : {&c.a, &c.b}) say(*s, "The road has been open for a year. The page about the country compares both towns, then and now.");
+  }
+}
+Json glance(Country &c) {
+  Json r = Json::array();
+  for (int i = 0; i < 2; i++) {
+    const State &s = c.town(i);
+    const double n = population(s), yours = support(s) / n * 100;
+    Json t = Json::object();
+    t["here"] = roundInt(s.foe.power ? 100 - yours : yours), t["families"] = n, t["trust"] = roundInt(approval(s));
+    int out = 0, none = 0;
+    for (const auto &g : s.groups) out += g.out;
+    double rent = 0, homes = 0;
+    if (s.houses) for (const auto &h : s.houses->list) {
+      none += h.home < 0 && !h.with;
+      if (h.home >= 0 && !s.plan()) rent += s.facts.rent.at(s.lot(h.home)->d), homes++;
+    }
+    t["out"] = out, t["homeless"] = none, t["cloth"] = s.facts.priceCloth, t["food"] = s.facts.priceFood, t["timber"] = s.local->timber;
+    if (homes > 0) t["rent"] = rent / homes;
+    if (s.plan()) t["queueFood"] = roundInt(s.facts.queueFood * 100), t["queueCloth"] = roundInt(s.facts.queueCloth * 100);
+    t["left"] = c.link.left[i];
+    r.items.push_back(std::move(t));
+  }
+  return r;
 }
 std::optional<std::string> act(Country &c, int i, const Json &a) {
   const std::string t = a.word("t");

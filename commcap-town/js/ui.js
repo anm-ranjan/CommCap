@@ -1642,6 +1642,34 @@ function works(plan, d, text) {
   const no = R.block(S, plan, d);
   return { go: 'site', v: plan + (d ? ':' + d : ''), text: text || R.PLANS[plan].name, small: no || `about ${num(R.PLANS[plan].cost)}`, off: !!no };
 }
+/** What changed in both towns since the road opened: up to today, and after a year for good */
+function roadYear(c) {
+  const { before, after, road } = c.link;
+  if (!before) return '';
+  const now = after || c.glance,
+    weeks = S.week - road,
+    row = (text, k, good, show = num) => {
+      const cell = i => {
+        const a = show(before[i][k] ?? 0),
+          b = show(now[i][k] ?? 0),
+          g = Array.isArray(good) ? good[i] : good,
+          up = a === b ? 0 : (now[i][k] ?? 0) > (before[i][k] ?? 0) ? 1 : -1;
+        return `<span class="change">${a} <s>→</s> <b class="${up * g > 0 ? 'good' : up * g < 0 ? 'bad' : ''}">${b}</b></span>`;
+      };
+      return `<span>${text}</span>${cell(0)}${cell(1)}`;
+    },
+    went = [0, 1].map(i => now[i].left - before[i].left),
+    names = c.towns.map(R.townName),
+    moved = i => (went[i] ? `${plural(went[i], 'family', 'families')} moved to ${names[1 - i]}.` : `Nobody moved to ${names[1 - i]}.`);
+  return `<h3 id="roadyear">${after ? 'One year of the road' : `The road so far: ${plural(weeks, 'week')}`}</h3><div class="twin"><span></span><i>${names[0]}</i><i>${names[1]}</i>${[
+    ...(planned()
+      ? [row('Food missing', 'queueFood', -1, v => num(v) + '%'), row('Cloth missing', 'queueCloth', -1, v => num(v) + '%')]
+      : [row('Timber', 'timber', [-1, 1]), row('Bread', 'food', -1, num1), row('Cloth', 'cloth', -1, num1), row('Rent', 'rent', -1, num1)]),
+    row('Without work', 'out', -1),
+    row('Without a home', 'homeless', -1),
+    row('Families', 'families', 0),
+  ].join('')}</div><p>${moved(1)} ${moved(0)}</p><p class="soft">On the left the week the road opened, on the right ${after ? 'a year later' : 'today'}. Green is better for the people there, red is worse.${planned() ? '' : ` ${names[1]} sells timber, so a higher price helps there.`} Your other decisions count in these numbers, too.</p>`;
+}
 /** Both towns side by side, and everything that joins them */
 function country() {
   const c = R.country();
@@ -1672,7 +1700,7 @@ function country() {
     row('Without a home', x => x.homeless, -1),
     ...(planned() ? [] : [row('Bread', x => x.food, -1, num1), row('Cloth', x => x.cloth, -1, num1)]),
     row('Timber', x => x.timber),
-  ].join('')}</div><h3>The way between them</h3>${way}${
+  ].join('')}</div><h3>The way between them</h3>${way}${roadYear(c)}${
     planned() && open_()
       ? `<h3>What each town sends every week</h3>${send(0, 'cloth', `Cloth from ${names[0]}`)}${send(0, 'food', `Grain from ${names[0]}`)}${send(1, 'food', `Grain from ${names[1]}`)}<p class="soft">What leaves is missing at home. It arrives after a week.</p>`
       : planned() ? '' : '<p class="soft">Merchants decide what they send. They look at the prices in both towns and at the cost of the way.</p>'
@@ -1700,7 +1728,7 @@ function drawLand(c) {
     sign = ([x, y], up, inner, i) => `<${i == null ? 'div' : `button data-go="enter" data-v="${i}"`} class="sign" style="left:${Math.round(x)}px;top:${Math.round(y)}px;translate:-50% ${up}">${inner}</${i == null ? 'div' : 'button'}>`,
     loads = flow && ['timber', 'grain', 'cloth'].filter(g => flow[g] >= 0.5).map(g => `${num(flow[g])} ${g}`).join(', '),
     html = m.svg + sign(m.at[1], '-100%', `<b>${names[1]}</b><small>${c.glance[1].here}% for you, ${num(c.glance[1].families)} families</small>`, 1) + sign(m.at[0], '0', `<b>${names[0]}</b><small>${c.glance[0].here}% for you, ${num(c.glance[0].families)} families</small>`, 0) +
-      sign(m.way, '-50%', `<b>${{ road: 'Road', work: 'Road in work', track: 'Old track and river' }[road]}</b><small>${road === 'work' ? `${plural(c.link.building, 'week')} of work left` : loads ? loads + ' a week' : 'Little travels here'}</small>`);
+      sign(m.way, '-50%', `<b>${{ road: 'Road', work: 'Road in work', track: 'Old track and river' }[road]}</b><small>${road === 'work' ? `${plural(c.link.building, 'week')} of work left` : loads ? loads + ' a week' : flow ? 'Little travels here' : road === 'road' ? 'Open in both directions' : 'Timber floats down'}</small>`);
   if (html === drawnLand) return;
   box.innerHTML = drawnLand = html;
   for (const e of box.querySelectorAll('.sign')) { // no sign leaves the picture
@@ -1715,7 +1743,9 @@ function neighbour() {
   const i = 1 - c.towns.indexOf(S),
     x = c.glance[i],
     worst = x.homeless > 12 ? `${plural(x.homeless, 'family has', 'families have')} no home` : x.out > 15 ? `${plural(x.out, 'household has', 'households have')} no work` : x.here < 50 ? 'Many are against you' : 'Nothing presses there';
-  return `<div class="wait">${btn('town', i, `<i class="${x.here < 40 ? 'hot' : ''}"></i><span>${R.townName(c.towns[i])}: ${worst}</span><small>look</small>`)}</div>`;
+  return `<div class="wait">${btn('town', i, `<i class="${x.here < 40 ? 'hot' : ''}"></i><span>${R.townName(c.towns[i])}: ${worst}</span><small>look</small>`)}${
+    c.link.after && S.week - c.link.road < 64 ? btn('page', 'country#roadyear', '<i></i><span>One year of the road: what it changed in both towns</span><small>look</small>') : ''
+  }</div>`;
 }
 function hall() {
   const W = S.stat.weeks || [],

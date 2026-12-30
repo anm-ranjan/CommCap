@@ -27,6 +27,8 @@ void holding(Country &, int town, const std::function<void(State &)> &);
 bool isLaw(const Json &action);
 /** Whether a setting is chosen for each town. All others are laws of the country. */
 bool townSetting(const std::string &);
+/** How both towns do, for the buttons, the country page and the look back at the road */
+Json glance(Country &);
 /** Everything that does not add up. Empty when all is well. */
 std::vector<std::string> mismatches(const Country &);
 } // namespace commcap
