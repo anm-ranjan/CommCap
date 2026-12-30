@@ -71,6 +71,7 @@ let S,
 let ui = {
   side: 'market',
   two: false, // a country with two towns, chosen at the start
+  mayor: true, // whether a mayor begins in the second town
   move: null,
   tab: 'today', // which page the sheet shows
   lens: null,
@@ -413,6 +414,7 @@ const PANEL = {
   lens: () => LENS[ui.lens](),
   hall,
   country,
+  mayor,
   people() {
     if (kin()) return household(kin());
     if (ui.lot != null) return building(S.lots[ui.lot]);
@@ -1594,12 +1596,12 @@ function today() {
     return `<h2>A quiet week</h2><p class="soft">Nothing presses today${all.length ? `, and ${plural(all.length, 'matter')} can wait` : ''}. Good time to think ahead: tap a building, or look at the town through one of the buttons below.</p>${choices([
       { go: 'page', v: 'build', text: 'Public works', small: 'Build for the years to come' },
       { go: 'page', v: 'trade', text: 'Trading partners', small: 'Who sells, who buys' },
-    ])}${neighbour()}`;
+    ])}${mayors()}${neighbour()}`;
   return `<div class="say">${btn('who', top.who, face(top.who, S.groups.find(g => g.id === top.who).trust), `aria-label="${who(top.who).name}"`)}<div><h2>${top.title}</h2><p>${top.text}</p></div></div>${choices(top.opts)}<div class="wait">${list
     .filter(m => m !== top)
     .slice(0, 5)
     .map(m => btn('matter', m.id, `<i class="${m.rank >= 60 ? 'hot' : ''}"></i><span>${m.title}</span><small>${m.when}</small>`))
-    .join('')}</div>${S.foe.power ? '' : btn('later', top.id, 'Not now, remind me in half a year', 'class="plain"')}${neighbour()}`;
+    .join('')}</div>${S.foe.power ? '' : btn('later', top.id, 'Not now, remind me in half a year', 'class="plain"')}${mayors()}${neighbour()}`;
 }
 const key = (...rows) => `<div class="key">${rows.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`,
   open_ = () => !S.foe.power;
@@ -1757,6 +1759,13 @@ function drawLand(c) {
     e.style.left = Math.max(half, Math.min(w - half, parseFloat(e.style.left))) + 'px';
   }
 }
+/** A decision about the mayor of the town on the screen */
+function office_(a, said) {
+  const no = R.act(S, { t: 'mayor', ...a }),
+    text = no || said();
+  if (text) toast(text, no ? 'bad' : 'good');
+  draw(true);
+}
 /** The other town in one line on Today */
 function neighbour() {
   const c = R.country();
@@ -1768,11 +1777,55 @@ function neighbour() {
     c.link.after && S.week - c.link.road < 64 ? btn('page', 'country#roadyear', '<i></i><span>One year of the road: what it changed in both towns</span><small>look</small>') : ''
   }</div>`;
 }
+const stars = n => `<span class="stars" role="img" aria-label="${plural(n, 'star')} of 5">${'★'.repeat(n)}<s>${'★'.repeat(5 - n)}</s></span>`;
+/** The office of the mayor in the town on the screen, or null where there is none */
+const office = (c = R.country()) => c?.mayors?.town[c.towns.indexOf(S)] || null;
+/** Who governs this town for the player, with how much money, and what comes next */
+function mayor() {
+  const o = office();
+  if (!o) return hall();
+  const m = o.mayor,
+    here = R.townName(S),
+    wins = R.country().mayors.wins,
+    pool = o.pool
+      .map(p => `<div class="job"><div class="row"><h3>${p.name}</h3>${stars(p.stars)}</div><p class="soft">${num(p.pay)} crowns a week. ${['Acts twice a year, wastes a third of what buildings cost, and often picks the second best.', 'Acts three times a year. A quarter of the building money is wasted.', 'Acts every two months and weighs what helps the whole town. A sixth of the building money is wasted.', 'Acts every six weeks and makes few mistakes. Little is wasted.', 'Acts every month on several needs at once. Nothing is wasted.'][p.stars - 1]}</p>${open_() ? btn('hire', p.id, m ? `Replace ${m.who.name.split(' ')[0]}` : 'Hire') : ''}</div>`)
+      .join(''),
+    who_ = `<h3 id="applicants">Who wants the office</h3><p class="soft">Towns with better schools draw better people. ${wins ? `You were re-elected ${wins === 1 ? 'once' : wins + ' times'}, so mayors cost less.` : 'Nobody with five stars applies before you are re-elected. Then mayors also cost less, and yours earns a star.'}</p>${pool}`;
+  if (!m) return `<h2>You govern ${here} yourself</h2><p>A mayor can run this town for you, with a weekly budget. Taxes, laws, deals, loans and the road stay with you, and you can stop any building.</p>${who_}`;
+  const weeks = w => (w <= S.week ? 'now' : `in ${plural(w - S.week, 'week')}`),
+    plea = m.plea;
+  return `<h2>${m.who.name}, mayor of ${here}</h2><p>${stars(m.who.stars)} ${num(m.who.pay)} crowns a week. ${S.foe.power ? `${O.foe(S).name} governs now, so your mayors do not work.` : ''}</p>${
+    plea ? `<h3>Only you can do this</h3><p>${who(plea.group).name}’s people need: ${R.NEEDS[plea.need].toLowerCase()}. What would help most:</p>${choices([{ go: 'plea', v: '', text: plea.text, small: 'You decide this for the country' }])}` : ''
+  }<h3>What comes next</h3>${
+    m.plans.length
+      ? m.plans.map(p => `<div class="job"><div class="row"><h3>${p.text}</h3><span class="soft">${weeks(p.due)}</span></div><p class="soft">${num(p.cost)} crowns, for ${who(p.group).name}’s people. They need: ${R.NEEDS[p.need].toLowerCase()}.</p>${open_() ? btn('veto', p.id, 'Stop this') : ''}</div>`).join('')
+      : '<p class="soft">No new building is planned. You hear three weeks before one begins.</p>'
+  }<h3>Money</h3><label class="set"><span>A week, at most</span><b id="out-mayor">${num(m.budget)}</b><input type="range" data-mayor="1" data-k="mayor" data-u="" min="0" max="1500" step="50" value="${m.budget}" ${open_() ? '' : 'disabled'}></label><p class="soft">${num(m.fund)} are saved up for larger works. The money stays in the treasury until it is spent.${m.runs > 0 ? ` ${num(m.runs)} a week go to services the mayor has added.` : ''}</p><h3>What should come first?</h3><div class="pick">${[['', 'The mayor decides'], ...Object.entries(R.NEEDS).filter(([k]) => k !== 'more')].map(([k, t]) => btn('wish', k, t, on(m.wish === k))).join('')}</div><h3>Lately</h3>${
+    m.done.length ? `<div class="news">${m.done.slice(0, 6).map(d => `<p>${d.text}${d.cost ? `, ${num(d.cost)}` : ''} <span class="soft">${S.week - d.w < 2 ? 'now' : `${plural(S.week - d.w, 'week')} ago`}</span></p>`).join('')}</div>` : '<p class="soft">Nothing yet.</p>'
+  }<p class="soft">What you decide in this town yourself, the mayor leaves alone for half a year.</p>${open_() ? btn('unhire', '', ui.stop === 'mayor' ? 'Really govern alone?' : 'Dismiss the mayor and govern alone') : ''}${who_}`;
+}
+/** What the mayors of both towns have to say on Today: a warning, a plea or a building */
+function mayors() {
+  const c = R.country();
+  if (!c?.mayors) return '';
+  return c.towns
+    .map((x, i) => {
+      const o = c.mayors.town[i], m = o.mayor, a = o.alert, t = R.townName(x),
+        said = v => (x.local?.sea === false ? inlandWords(v) : v);
+      if (!m || x.foe.power || x.over) return '';
+      const line = (hot, text, small) => btn('mayorof', i, `<i class="${hot ? 'hot' : ''}"></i><span>${text}</span><small>${small}</small>`);
+      if (a && S.week - a.w < 12 && !(ui.later['mayor' + i] >= a.w))
+        return `<div class="job warn"><h3>${a.kind === 'fall' ? `${t} turns away from you` : `Only ${a.here}% of ${t} are behind you`}</h3><p>${a.kind === 'fall' ? `Support fell from ${a.was}% to ${a.here}% in half a year. ` : ''}What people there lack most: ${R.NEEDS[a.need].toLowerCase()}.${m.plea ? ` The mayor cannot solve everything with money and asks you: <b>${said(m.plea.text)}</b>.` : ''}</p><div class="pick">${m.plea ? btn('pleaof', i, 'Do what the mayor asks') : ''}${btn('mayorof', i, 'More money')}${btn('takeover', i, 'Take over myself')}${btn('carryon', i, 'Carry on')}</div></div>`;
+      if (m.plans.length) return `<div class="wait">${line(0, `${m.who.name} in ${t} plans: ${said(m.plans[0].text)}`, 'see')}</div>`;
+      return m.plea && x === S ? `<div class="wait">${line(0, `${m.who.name} asks you: ${said(m.plea.text)}`, 'see')}</div>` : '';
+    })
+    .join('');
+}
 function hall() {
   const W = S.stat.weeks || [],
     net = W.length ? W.reduce((t, w) => t + Object.values(w).reduce((a, b) => a + b, 0), 0) / W.length : 0,
     row = (v, text, small) => btn('page', v, `<b>${text}</b><small>${small}</small>`);
-  return `<h2>${R.country() ? 'Government' : 'Town hall'}</h2><p>${
+  return `<h2>Town hall</h2><p>${
     W.length ? `Lately the town ${net >= 0 ? 'earned' : 'lost'} about <b>${num(Math.abs(net))}</b> a week.` : ''
   } ${R.debt(S) > 0 ? `It owes ${num(R.debt(S))}.` : 'It has no debts.'}</p><div class="menu">${[
     planned() ? row('budget', 'The plan', 'Prices, wages, firms and targets') : row('budget', 'Budget', 'Taxes, tariffs and spending'),
@@ -1784,6 +1837,7 @@ function hall() {
     row('trade#market', 'The market', 'Buy and sell at once'),
     row('rival', O.foe(S).name, S.foe.power ? 'Governs now' : 'Your opponent'),
     row('news', 'What happened', 'And settings'),
+    ...(office() ? [row('mayor', 'The mayor', office().mayor ? `${office().mayor.who.name}, ${plural(office().mayor.who.stars, 'star')}` : 'You govern this town yourself')] : []),
     ...(R.country() ? [row('country', 'The country', R.country().link.road ? 'Both towns and the road' : 'Both towns, and a road to build')] : []),
     btn('loan', '1', '<b>Borrow money</b><small>Offers and conditions</small>'),
   ].join('')}</div>`;
@@ -2331,6 +2385,7 @@ const GO = {
   },
   towns: v => {
     ui.two = v === '2';
+    if ($('second')) $('second').hidden = !ui.two;
     for (const b of $('card').querySelectorAll('[data-go=towns]')) b.setAttribute('aria-pressed', b.dataset.v === v);
   },
   hall: () => (ui.tab === 'hall' ? GO.today() : open({ tab: 'hall', who: null })),
@@ -2614,12 +2669,53 @@ const GO = {
     fresh();
   },
   fresh: () => fresh(),
+  /** The page about the mayor of one of the towns */
+  mayorof: i => {
+    const x = R.country().towns[i];
+    if (x !== S) turnTo(x);
+    open({ tab: 'mayor', who: null });
+  },
+  hire: v => office_({ do: 'hire', n: +v }, () => `${office().mayor.who.name} takes the office.`),
+  unhire: () => {
+    if (ui.stop !== 'mayor') {
+      ui.stop = 'mayor';
+      return draw(true);
+    }
+    ui.stop = null;
+    office_({ do: 'fire' }, () => 'You govern this town yourself now.');
+  },
+  takeover: i => {
+    GO.mayorof(i);
+    office_({ do: 'fire' }, () => `You govern ${R.townName(S)} yourself now.`);
+    open({ tab: 'today', who: null });
+  },
+  carryon: i => {
+    ui.later['mayor' + i] = S.week;
+    draw(true);
+  },
+  veto: v => office_({ do: 'veto', n: +v }, () => 'Stopped. The mayor will not propose it again for a year.'),
+  wish: k => office_({ do: 'wish', k }, () => ''),
+  plea: () => {
+    const p = office()?.mayor?.plea;
+    if (p) visit(p);
+  },
+  pleaof: i => {
+    const x = R.country().towns[i];
+    if (x !== S) turnTo(x);
+    GO.plea();
+  },
+  begins: v => {
+    ui.mayor = v === '1';
+    for (const b of $('card').querySelectorAll('[data-go=begins]')) b.setAttribute('aria-pressed', b.dataset.v === v);
+  },
   begin: () => {
     if (S.week === 0 && (ui.side !== S.side || ui.two !== !!R.country())) {
       const pace = S.pace;
       if (ui.two) {
         const second = SEEDS[(SEEDS.indexOf(S.seed) + 7) % SEEDS.length];
         S = R.newCountry([town, makeTown(second)], [S.seed, second], pace, ui.side)[0];
+        const { towns, mayors } = R.country();
+        if (ui.mayor) R.act(towns[1], { t: 'mayor', do: 'hire', n: mayors.town[1].pool[0].id });
       } else {
         R.alone();
         S = R.newGame(town, S.seed, pace, ui.side);
@@ -2701,9 +2797,11 @@ const GO = {
 /** Carries out a remedy, or opens the page where it is decided */
 function remedy(who, n) {
   const x = R.remedies(S, who)[n];
-  if (!x) return;
+  if (x && !x.no) visit(x);
+}
+/** Opens the place where a remedy is carried out */
+function visit(x) {
   const [tab, a, d] = x.go;
-  if (x.no) return;
   if (tab === 'act' && ['road', 'send'].includes(a)) return open({ tab: 'country', who: null });
   if (tab === 'act') {
     const e = R.act(S, { t: a });
@@ -2786,6 +2884,8 @@ document.addEventListener('input', e => {
   if (k) $('out-' + k).textContent = e.target.value + e.target.dataset.u;
 });
 document.addEventListener('change', e => {
+  if (e.target.dataset.mayor) held = false;
+  if (e.target.dataset.mayor) return office_({ do: 'budget', n: +e.target.value }, () => '');
   if (e.target.dataset.send) {
     const [i, g] = e.target.dataset.send.split(':'),
       no = R.act(R.country().towns[i], { t: 'send', g, n: +e.target.value });
@@ -2881,7 +2981,7 @@ function intro(old) {
           .map(([k, a, b]) => btn('side', k, `<b>${a}</b><small>${b}</small>`, on(ui.side === k)))
           .join(
             '',
-          )}</div><h3>How many towns?</h3><div class="acts">${btn('towns', '1', '<b>One town</b><small>A port on the coast</small>', on(!ui.two))}${btn('towns', '2', '<b>Two towns</b><small>New and unfinished: a second town lies up the river, with timber, but without looms or a harbour</small>', on(ui.two))}</div><h3>How often should crises come?</h3><div class="acts">${paces()}</div><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><h3>How to play</h3><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div>${btn('begin', '', 'Start', 'class="main"')}`,
+          )}</div><h3>How many towns?</h3><div class="acts">${btn('towns', '1', '<b>One town</b><small>A port on the coast. Best for your first game</small>', on(!ui.two))}${btn('towns', '2', '<b>Two towns</b><small>A second town lies up the river, with timber, but without looms or a harbour</small>', on(ui.two))}</div><div id="second" ${ui.two ? '' : 'hidden'}><h3>Who runs the second town?</h3><div class="acts">${btn('begins', '1', '<b>A mayor</b><small>With a budget from you. You can step in at any time</small>', on(ui.mayor))}${btn('begins', '0', '<b>You</b><small>You run both towns from the first week</small>', on(!ui.mayor))}</div></div><h3>How often should crises come?</h3><div class="acts">${paces()}</div><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><h3>How to play</h3><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div>${btn('begin', '', 'Start', 'class="main"')}`,
   );
 }
 function offer() {

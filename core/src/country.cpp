@@ -69,6 +69,8 @@ void week(Country &c) {
   if (!c.own) c.b.eco.prices = c.a.eco.prices, laws(c.a, c.b); // the world has one price for everybody
   holding(c, 1, [](State &s) { step(s); });
   if (!c.own) {
+    laws(c.b, c.a);
+    mayorsWeek(c);
     laws(c.b, c.a); // an answer can change a law there, too
     follows(c, was);
     const double n = population(c.a), all = n + population(c.b); // the party listens to both towns
@@ -117,7 +119,10 @@ std::optional<std::string> act(Country &c, int i, const Json &a) {
   const std::string t = a.word("t");
   std::optional<std::string> no;
   const auto was = powers(c);
-  if (t == "road") {
+  if (t == "mayor") {
+    if (c.own) return "Each town governs itself here.";
+    if ((no = actMayor(c, i, a))) return no;
+  } else if (t == "road") {
     if (const Answer x = actFoe(c.a, {t, "", ""}); x.mine) return x.no;
     if (!c.a.over.isNull()) return "The vote is over.";
     if (c.link.road) return "The road already stands.";
@@ -126,8 +131,10 @@ std::optional<std::string> act(Country &c, int i, const Json &a) {
     c.link.building = ROAD_WEEKS;
   } else if (t == "continue") {
     if (c.a.over.isNull() || c.b.over.isNull()) return "The term is not over yet.";
+    const bool again = c.a.over.truth("won") && !was[0];
     if (!(no = act(c.a, a))) holding(c, 1, [&](State &s) { no = act(s, a); });
     if (!c.own) laws(c.a, c.b);
+    if (!no && again) reelected(c);
   } else if (!c.own && isLaw(a)) { // people in both towns have a view on it
     if (!(no = act(c.town(i), a))) no = act(c.town(1 - i), a);
     laws(c.town(i), c.town(1 - i));
@@ -144,6 +151,7 @@ std::optional<std::string> act(Country &c, int i, const Json &a) {
     }
   }
   if (no) return no;
+  if (t != "mayor") respect(c, i, a);
   if (!c.own) c.town(1 - i).party = c.town(i).party, c.town(1 - i).foe.inner = c.town(i).foe.inner, hear(c);
   Json entry = Json::array();
   entry.items = {Json(c.a.week), Json(i), a};
@@ -165,7 +173,7 @@ std::vector<std::string> mismatches(const Country &c) {
 Country Country::read(const Json &j) {
   const auto &towns = j.at("towns").items;
   if (towns.size() != 2) throw std::runtime_error("a country has two towns");
-  Country c{State::read(towns[0]), State::read(towns[1]), Link::read(j.at("link")), j.truth("own"), {}};
+  Country c{State::read(towns[0]), State::read(towns[1]), Link::read(j.at("link")), j.truth("own"), {}, {}};
   if (const Json *l = j.find("log")) c.log = l->items;
   if (c.own) return c;
   for (int i = 0; i < 2; i++) {
@@ -178,6 +186,11 @@ Country Country::read(const Json &j) {
     s.local->seat = !i;
   }
   if (c.log.empty() && !c.a.week) purse(c.b, c.a), laws(c.a, c.b), c.b.foe.k = c.a.foe.k, c.b.party = c.a.party, hear(c); // a new country: both towns put their money together
+  if (const Json *m = j.find("mayors")) c.mayors = Mayors::read(*m);
+  else {
+    c.mayors.rng = c.link.rng * 31 + 7;
+    for (int i = 0; i < 2; i++) applicants(c, i);
+  }
   return c;
 }
 Json Country::write() const {
@@ -186,6 +199,7 @@ Json Country::write() const {
   j["towns"].items = {a.write(), b.write()};
   j["link"] = link.write();
   if (own) j["own"] = true;
+  else j["mayors"] = mayors.write();
   j["log"] = Json::array();
   j["log"].items = log;
   return j;

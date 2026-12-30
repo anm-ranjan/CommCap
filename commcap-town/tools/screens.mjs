@@ -19,10 +19,16 @@ let S = commcap.S; if (S.seed !== begun.seed) faults.set('the saved game was not
 let shown = 0; const kinds = {};
 /** Up the river nobody may read about looms, docks or a harbour. The words that are left out here are right: partners have harbours, and goods land in the port. */
 const COAST = /\b(the harbour|Harbour|quay|pier|docks?|dockers?|looms?|weav\w*|cranes?)\b/;
-const look = where => { shown++; if (how === 'two' && commcap.S.local?.sea === false && els.title.textContent !== 'The country' && !/^page country/.test(where) && S.week) for (const id of ['panel', 'card']) for (const t of els[id].innerHTML.split(/<[^>]*>/)) if (COAST.test(t) && !t.startsWith('New and unfinished')) faults.set(`words of the coast, ${where}: ${t.trim().slice(0, 120)}`, ''); for (const id of ['towns', 'panel', 'card', 'when', 'stats', 'lenses']) { const t = els[id].innerHTML.replace(/<[^>]*>/g, ' '), m = t.match(/.{0,70}\b(undefined|NaN|null|Infinity|\[object).{0,40}/); if (m) faults.set(`${where}: ${m[0]}`, ''); } };
+const look = where => { shown++; if (how === 'two' && commcap.S.local?.sea === false && els.title.textContent !== 'The country' && !/^page country/.test(where) && S.week) for (const id of ['panel', 'card']) for (const t of els[id].innerHTML.split(/<[^>]*>/)) if (COAST.test(t) && !t.startsWith('A second town lies up the river')) faults.set(`words of the coast, ${where}: ${t.trim().slice(0, 120)}`, ''); for (const id of ['towns', 'panel', 'card', 'when', 'stats', 'lenses']) { const t = els[id].innerHTML.replace(/<[^>]*>/g, ' '), m = t.match(/.{0,70}\b(undefined|NaN|null|Infinity|\[object).{0,40}/); if (m) faults.set(`${where}: ${m[0]}`, ''); } };
 const click = (go, v = '') => { try { for (const f of heard.click) f({ target: { closest: () => ({ disabled: false, dataset: { go, v: String(v) } }) } }); look(`${go} ${v} week ${S.week}`); kinds[go] = 1; } catch (e) { faults.set(`${go} ${v} week ${S.week}: ${e.message}`, e.stack.split('\n')[1]); } };
 /** Everything that only looks, and the first remedy of each person */
 function tour() {
+  if (how === 'two') { // the mayors: hired, asked, overruled and dismissed
+    const at = commcap.R.country().towns.indexOf(S); click('mayorof', at); const o = () => commcap.R.country().mayors.town[at];
+    if (!o().mayor && !S.foe.power && o().pool[0]) click('hire', o().pool[0].id);
+    if (o().mayor) { click('mayorof', at); click('wish', ['', 'home', 'cost'][S.week % 3]); if (o().mayor?.plans[0] && S.week % 2) click('veto', o().mayor.plans[0].id); click('plea'); click('pleaof', at); click('mayorof', at); click('carryon', at); if (S.week % 5 === 0) click('takeover', at); }
+    S = commcap.S;
+  }
   click('today'); for (const m of [...els.panel.innerHTML.matchAll(/data-go="matter" data-v="([^"]*)"/g)]) click('matter', m[1]); const top = els.panel.innerHTML.match(/data-go="cure" data-v="([^"]*)"/); if (top) click('cure', top[1]); click('today'); click('later', els.panel.innerHTML.match(/data-go="later" data-v="([^"]*)"/)?.[1]); click('hall');
   for (const t of ['people', 'build', 'trade', 'budget', 'rival', 'news', 'trade#market', 'budget#schools']) click('page', t);
   for (const l of ['homes', 'goods', 'power', 'work', 'mood']) click('lens', l); click('lens', 'goods'); for (const m of [...els.panel.innerHTML.matchAll(/data-go="ware" data-v="([^"]*)"/g)]) click('ware', m[1]);

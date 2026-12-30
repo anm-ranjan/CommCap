@@ -129,7 +129,7 @@ export function newCountry(towns, seeds, pace, side) {
 export function country() {
   if (!both) return null;
   if (both.of !== both.C) Object.assign(both, { of: both.C, glance: talk({ country: both.C, calls: [{ fn: 'glance' }] }).results[0] });
-  return { towns: both.S, link: both.C.link, glance: both.glance };
+  return { towns: both.S, link: both.C.link, mayors: both.C.mayors, glance: both.glance };
 }
 /** What is written to the saved game */
 export function save(S) {

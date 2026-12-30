@@ -14,9 +14,12 @@ const IDEAS = [() => ({ t: 'build', plan: pick(['flats', 'clinic', 'school', 'pa
   () => pol(pick(['pension', 'primary', 'upkeep', 'trades']), 60 + rnd(60)), () => pol(pick(['patrol', 'jobs', 'oldplaces']), rnd(40)), () => ({ t: 'deal', who: pick(['norrhaven', 'haelin', 'maluwa', 'umbeya']), good: pick(['timber', 'food', 'machines']), size: pick([6, 1, 120]), offer: pick(['premium', 'cloth', 'bricks', 'access10']) }),
   ...(plan ? [() => ({ t: 'reform', k: pick(['plots', 'shops', 'councils', 'press']) }), () => ({ t: 'print', n: 5000 }), () => ({ t: 'road' }), () => ({ t: 'send', n: rnd(150) }), () => ({ t: 'send', g: 'cloth', n: rnd(500) }), () => pol(pick(['wage', 'foodPrice', 'clothPrice']), 6 + rnd(30)), () => ({ t: 'move', from: 'port', to: 'farm', n: 4 }), () => (rnd(6) ? pol('grain', rnd(250)) : { t: 'border' })]
     : [() => ({ t: 'road' }), () => ({ t: 'borrow', who: pick(['bank', 'bonds']), size: pick([5000, 10000, 15000]) }), () => ({ t: 'repay', who: 'bank' }), () => pol(pick(['tax', 'tariff', 'tarFood', 'dole']), 10 + rnd(25)), () => pol('stalls', !!rnd(2)), () => ({ t: 'law' })])];
+// Mayors come and go, get more and less money, and are overruled
+const office = i => C.mayors?.town[i], both = f => () => { const i = rnd(2); return { town: i, a: { t: 'mayor', ...f(office(i)) } }; };
+const MAYORS = [both(o => ({ do: 'hire', n: o?.pool.length ? pick(o.pool).id : 0 })), both(() => ({ do: 'budget', n: rnd(8) * 250 })), both(o => ({ do: 'veto', n: o?.mayor?.plans[0]?.id ?? 0 })), both(() => ({ do: 'wish', k: pick(['', 'home', 'food', 'work']) })), both(() => (rnd(4) ? { do: 'budget', n: 900 } : { do: 'fire' }))];
 /** Keys in one order, and a zero like a number that is missing */
 const sorted = x => Array.isArray(x) ? x.map(sorted) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).filter(k => x[k] !== 0).sort().map(k => [k, sorted(x[k])])) : x;
-const plain = X => JSON.stringify(sorted({ towns: X.towns.map(({ log, ...S }) => S), link: X.link }));
+const plain = X => JSON.stringify(sorted({ towns: X.towns.map(({ log, ...S }) => S), link: X.link, mayors: X.mayors }));
 let last = null, ms = 0; const seen = [];
 /** What has to hold after every single call */
 const check = (what, C) => { if (sum(C) !== all) fault(`${what}: ${sum(C) - all} crowns too many`); C.towns.forEach((S, i) => { const l = S.local; if (l.pile !== l.felled + l.got - l.sold - l.sent || l.pile < 0 || [l.pile, l.parcel, l.bales].some(x => !Number.isInteger(x) || x < 0)) fault(`${what}, town ${i}: the pile of timber`); for (const x of R.audit(S)) fault(`${what}, town ${i}: ${x}`); }); };
@@ -25,6 +28,7 @@ for (let w = 0; w < +weeks; w++) {
   for (const i of [0, 1]) if (C.towns[i].ask) calls.push({ fn: 'do', town: i, a: { t: 'answer', id: C.towns[i].ask.id, v: rnd(2) } });
   if (C.towns[0].over && C.towns[1].over) calls.push({ fn: 'do', a: { t: 'continue' } });
   for (let k = rnd(3); k > 0; k--) calls.push({ fn: 'do', town: rnd(2), a: pick(IDEAS)() });
+  if (!rnd(4)) calls.push({ fn: 'do', ...pick(MAYORS)() });
   for (const c of calls) { // one at a time, so that a fault names its decision
     const x = askCountry(C, [c, { fn: 'country' }]), t = c.a.t + (c.a.t === 'policy' ? ' ' + c.a.k : ''); if (x.results[0] && plain(C) !== plain(x.country)) { fault(`week ${w}, ${JSON.stringify(c.a)} was refused and changed something: ${x.results[0]}`); if (process.env.SHOW) { const d = (a, b, p) => { if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) d(a[k], b[k], p + '.' + k); } else if (a !== b) console.log(w, t, p, a, b); }; d(C.towns, x.country.towns, ''); } } C = x.country;
     (x.results[0] ? refused : made)[t] = ((x.results[0] ? refused : made)[t] || 0) + 1;
@@ -47,7 +51,7 @@ for (const was of [...seen, C]) { // year by year, so that a difference is found
   again = askCountry(again, calls).country;
   if (plain(again) === plain(was)) continue;
   fault(`a replay gives another game before week ${stop}`);
-  for (const t of [0, 1]) for (const k in was.towns[t]) if (JSON.stringify(sorted(was.towns[t][k])) !== JSON.stringify(sorted(again.towns[t][k]))) fault(`town ${t}: ${k} differs`);
+  for (const t of [0, 1]) for (const k in was.towns[t]) if (JSON.stringify(sorted(was.towns[t][k])) !== JSON.stringify(sorted(again.towns[t][k]))) fault(`town ${t}: ${k} differs: ${JSON.stringify(was.towns[t][k])?.slice(0, 80)} and ${JSON.stringify(again.towns[t][k])?.slice(0, 80)}`);
   break;
 }
 const T = C.towns;

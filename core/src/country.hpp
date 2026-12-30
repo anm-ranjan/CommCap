@@ -4,6 +4,7 @@
 // One government also means one opponent, one party and one vote, in which every citizen counts the same.
 #pragma once
 #include "link.hpp"
+#include "mayor.hpp"
 #include "state.hpp"
 #include <functional>
 
@@ -12,6 +13,7 @@ struct Country {
   State a, b;                    // a is the seat, and the town with the harbour
   Link link;
   bool own = false;              // for comparisons: each town keeps a treasury and laws of its own
+  Mayors mayors;                 // who governs a town for the player
   std::vector<Json> log;         // [week, town, decision], in the order they were made
   static Country read(const Json &);
   Json write() const;
