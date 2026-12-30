@@ -6,12 +6,14 @@ import { makeLife } from './life.js';
 import { makeTraffic } from './traffic.js';
 import { makeCamera, makeLooks } from './camera.js';
 import { townOf, stateOf, movingOf } from './scene.js';
-import { makeRatio, fixedRatio } from './ratio.js';
+import { makeRatio, fixedRatio, fixedLevel } from './ratio.js';
+import { makeCrowd } from './crowd.js';
 import { installPackedFetch, watchEngine, unwatchEngine, loadEngineScript, uninstallPackedFetch, engineDownloadState } from './engine_loader.js';
 
 /** Height of a building for a tap: the first size, and what each level adds. Without chimneys. */
 const HIGH = { cottage: [1.7, 0], shop: [1.9, 0], flats: [2.3, 1.54], clinic: [1.6, 0.84], school: [1.6, 0.8], vocational: [1.9, 0], hall: [2.7, 0.8], mill: [2.9, 0], kiln: [2.4, 0], harbour: [2.5, 0], works: [2.5, 0], station: [2.6, 0], farm: [0.5, 0], park: [0.8, 0] };
 
+let starting = null, tell = null; // the canvas of the engine, also while it still starts, and who shows how far it is
 let running = null; // one engine for the whole page, also when another town is loaded
 let sharedRatio = null, ratioTarget = null; // the level and its history survive a town change (turnTo -> start)
 let contextLost = null, guardInstalled = false;
@@ -32,7 +34,7 @@ export function engine(base, say, before) {
       guardInstalled = true;
       window.alert = msg => { window.__lastEngineAlert = String(msg); }; // no engine alert boxes; page never uses alert()
     }
-    before(canvas);
+    starting = canvas; before(canvas);
     installPackedFetch();
     let failLoad, timer;
     const failed = new Promise((_, no) => { failLoad = no; });
@@ -40,7 +42,7 @@ export function engine(base, say, before) {
     const onRej = ev => { ev.preventDefault(); failLoad(ev.reason instanceof Error ? ev.reason : new Error(String(ev.reason || 'Engine start failed'))); };
     window.addEventListener('unhandledrejection', onRej);
     watchEngine(base, {
-      onProgress: (loaded, total) => say(total ? `Loading the town… ${(loaded / 1048576).toFixed(1)} of ${(total / 1048576).toFixed(1)} MB` : `Loading the town… ${(loaded / 1048576).toFixed(1)} MB`),
+      onProgress: (loaded, total) => (tell || say)(total ? `Loading the town… ${(loaded / 1048576).toFixed(1)} of ${(total / 1048576).toFixed(1)} MB` : `Loading the town… ${(loaded / 1048576).toFixed(1)} MB`),
       onError: err => failLoad(err),
     });
     let downloadsDoneAt = 0;
@@ -64,7 +66,7 @@ export function engine(base, say, before) {
       unwatchEngine(); uninstallPackedFetch(); // wrapper removed after the start
     }
     return { canvas, door };
-  })().catch(e => { running = null; throw e; }));
+  })().catch(e => { running = starting = null; throw e; }));
 }
 
 /** The building that a look through the picture meets first. shown: is there anything on this lot? */
@@ -130,7 +132,7 @@ function* targets(S, life, traffic, rise) {
   for (const group of [life.people, life.guards]) for (const f of group)
     if (!f.hide && (f.guard || f.house != null))
       yield { person:f, x:f.x, y:f.y+(f.mode==='boat' ? rise : 0), z:f.z, height:height(f) };
-  for (const r of riders(S,life,traffic)) if (r.person.house != null) yield { ...r, height:height(r.person) };
+  for (const r of riders(S,life,traffic)) if (r.person.house != null) yield { ...r, height:height(r.person), rider:true };
   for (const f of traffic.rally(S).people) yield { ...f, rally:true, height:.55 };
   for (const c of life.carts) {
     for (const offset of [-.5, -.2, .1, .46]) yield { x: c.x + offset*Math.sin(c.ry), y: c.y+(c.mode==='boat' ? rise : 0), z: c.z + offset*Math.cos(c.ry), height: offset === .46 ? .55 : .45, cart: c };
@@ -147,8 +149,8 @@ export function makeView(host, town, on, base = './engine/town') {
   host.prepend(glass); host.append(note);
   const say = t => { note.hidden = !t; note.textContent = t; };
   let canvas = null, door = null, gone = false, loaded = false, now = null, paint = null, sent = '', seen = '', pace = null, sites = new Set();
-  const ratioCtl = sharedRatio ??= makeRatio({ dpr: window.devicePixelRatio || 1, fixed: fixedRatio(globalThis.location?.search || ''), onChange: () => ratioTarget?.() });
-  const onRatio = () => { size(); look(); if (door) door.ratio = ratioCtl.ratio; };
+  const ratioCtl = sharedRatio ??= makeRatio({ dpr: window.devicePixelRatio || 1, fixed: fixedRatio(globalThis.location?.search || ''), fixedLevel: fixedLevel(globalThis.location?.search || ''), onChange: () => ratioTarget?.() });
+  const onRatio = () => { size(); look(); crowdDirty = true; if (door) { door.ratio = ratioCtl.ratio; door.level = ratioCtl.level; door.set_shadow_level?.(ratioCtl.shadowLevel); } };
   ratioTarget = onRatio;
   ratioCtl.setActive(!document.hidden, performance.now());
   const shown = id => { const l = now?.lots[id]; return l && (l.on || l.rise || l.kind === 'park' || sites.has(id)) ? l : null; };
@@ -259,16 +261,21 @@ export function makeView(host, town, on, base = './engine/town') {
     lostBox.append(p, b); host.append(lostBox);
   };
 
+  // A new game or another town while the engine still starts: its canvas must not leave the page
+  tell = say;
+  if (starting) place(starting);
   engine(base, say, place).then(x => {
     if (gone) return;
     if (canvas !== x.canvas) place(x.canvas); // the engine was running already, with another town
     door = x.door;
     contextLost = onLost;
-    door.load_town(JSON.stringify(townOf(town)));
+    const tj = townOf(town);
+    crowd.reset(tj);
+    door.load_town(JSON.stringify(tj));
     if (now) refresh(now);
     if (paint) door.set_tint?.(JSON.stringify(paint));
     door.copy_face = copyFace; updateFace(); look(); say('');
-    loaded = true; door.ratio = ratioCtl.ratio; ratioCtl.reset(performance.now());
+    loaded = true; door.ratio = ratioCtl.ratio; door.level = ratioCtl.level; door.set_shadow_level?.(ratioCtl.shadowLevel); crowdDirty = true; ratioCtl.reset(performance.now());
   }).catch(e => { console.error(e); if (!gone) { say('The 3D town could not be loaded.'); on.fail?.(e); } });
 
   /** Tells Godot where the camera stands, when that has changed */
@@ -280,12 +287,14 @@ export function makeView(host, town, on, base = './engine/town') {
     seen = key; door.set_camera?.(...v);
   }
   /** What changes from week to week. Godot hears of it only when something really is different. */
+  const crowd = makeCrowd();
+  let crowdDirty = true, cTotal = 0, cBuild = 0, cMove = 0, cN = 0;
   function refresh(S) {
     now = S; sites = new Set(S.projects.map(p => siteOf(S, p))); life.sync(S);
     if (!door) return;
     const all = stateOf(town, S, life, traffic), { people, carts, boats, trams, cars, ships, week, ...rest } = all, key = JSON.stringify(rest);
     if (key === sent) return;
-    sent = key; door.set_state(JSON.stringify(all));
+    sent = key; crowd.setState(all); crowdDirty = true; door.set_state(JSON.stringify(all));
   }
   /** dt in seconds of picture time, run is 0 when paused */
   function frame(S, dt, run) {
@@ -297,10 +306,24 @@ export function makeView(host, town, on, base = './engine/town') {
     const k = dt * run;
     rise = Math.max(0, Math.min(.95,rise+(S.water ? 1 : -1)*dt*.95/1.5));
     camera.follow(dt); look();
-    if (k) { life.tick(k, 0); traffic.tick(S, k); } // Godot raises the ferries itself at high water
+    if (k) { life.tick(k, 0); traffic.tick(S, k); }
     if (!door) return;
     if (run !== pace) door.set_speed((pace = run));
-    if (k) door.set_moving(JSON.stringify(movingOf(S, life, traffic)));
+    if (k || crowdDirty || crowd.rising) {
+      const t0 = performance.now(), moving = movingOf(S, life, traffic), t1 = performance.now();
+      const block = crowd.build(moving, { dt, speed: run }), t2 = performance.now();
+      door.set_moving(block);
+      door.crowd_rise = block[1];
+      const t3 = performance.now();
+      crowdDirty = false;
+      cMove += t1 - t0; cBuild += t2 - t1; cTotal += t3 - t0; cN++;
+      if (cN >= 60) {
+        door.crowd_move_ms = +(cMove / cN).toFixed(3);
+        door.crowd_build_ms = +(cBuild / cN).toFixed(3);
+        door.crowd_total_ms = +(cTotal / cN).toFixed(3);
+        cMove = cBuild = cTotal = cN = 0;
+      }
+    }
   }
   return {
     panel, follow,
@@ -309,6 +332,8 @@ export function makeView(host, town, on, base = './engine/town') {
     cover: px => { camera.pad = px; },
     frame, refresh, sail: traffic.sail, screen: camera.screen, spot: traffic.spot, eye: camera.eye, size, zoom: camera.zoom, turn: camera.turn, ...makeLooks(town, traffic.spot, camera),
     ratio: () => ratioCtl.info(),
+    tapTargets: () => now ? [...targets(now, life, traffic, rise)].map(t => ({ x: t.x, y: t.y, z: t.z, height: t.height, kind: t.cart ? 'cart' : t.rally ? 'rally' : t.rider ? 'rider' : t.person.guard ? 'patrol' : t.person.kid ? 'child' : 'person' })) : [],
+    life, traffic,
     dispose: () => { gone = true; observe.disconnect(); document.removeEventListener('visibilitychange', onVis); if (ratioTarget === onRatio) ratioTarget = null; if (contextLost === onLost) contextLost = null; lostBox?.remove(); ratioCtl.setActive(false);
       if (door) { door.show_face(''); door.copy_face = null; }
       watch.disconnect(); camera.dispose(); glass.remove(); note.remove(); canvas?.remove(); },

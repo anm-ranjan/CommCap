@@ -28,7 +28,8 @@ Real-time town and trade game in the browser. The player funds and signs; the to
 | `js/lenses.js` | What the five lenses show on the town: colours, labels, ways of goods. Reads the state, knows no page. | Replace |
 | `js/view.js`, `js/ui.js`, `css/`, `index.html` | Web graphics and screens. | Replace |
 | `js/godot.js`, `engine/` | The normal town picture, drawn by Godot inside the page. The engine is not in git. Without it, or with `?view=old`, the page shows the simple picture from `view.js`. | Keep |
-| `js/engine_loader.js`, `js/view_choice.js`, `js/ratio.js` | Load the packed engine, choose the picture, and lower the resolution on slow devices. | Replace |
+| `js/crowd.js` | Turns people, carts, trams and ships into one block of numbers for Godot. Knows neither the page nor Godot. | Replace |
+| `js/engine_loader.js`, `js/view_choice.js`, `js/ratio.js` | Load the packed engine, choose the picture, and save on shadows and resolution on slow devices. | Replace |
 
 Run locally: `python3 -m http.server`, then open http://localhost:8000.
 
