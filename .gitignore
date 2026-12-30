@@ -8,3 +8,6 @@ HANDOVER.md
 
 # 3D work by Codex on Jarvis, a repository of its own
 /godot/
+
+# The Godot engine and town, made by tools/export_web.sh in the 3D folder on Jarvis
+/commcap-town/engine/

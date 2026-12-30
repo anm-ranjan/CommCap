@@ -6,21 +6,63 @@ import { makeLife } from './life.js';
 import { makeTraffic } from './traffic.js';
 import { makeCamera, makeLooks } from './camera.js';
 import { townOf, stateOf, movingOf } from './scene.js';
+import { makeRatio, fixedRatio } from './ratio.js';
+import { installPackedFetch, watchEngine, unwatchEngine, loadEngineScript, uninstallPackedFetch, engineDownloadState } from './engine_loader.js';
 
 /** Height of a building for a tap: the first size, and what each level adds. Without chimneys. */
 const HIGH = { cottage: [1.7, 0], shop: [1.9, 0], flats: [2.3, 1.54], clinic: [1.6, 0.84], school: [1.6, 0.8], vocational: [1.9, 0], hall: [2.7, 0.8], mill: [2.9, 0], kiln: [2.4, 0], harbour: [2.5, 0], works: [2.5, 0], station: [2.6, 0], farm: [0.5, 0], park: [0.8, 0] };
 
 let running = null; // one engine for the whole page, also when another town is loaded
+let sharedRatio = null, ratioTarget = null; // the level and its history survive a town change (turnTo -> start)
+let contextLost = null, guardInstalled = false;
+const STALL_TIMEOUT = 20000, ENGINE_START_TIMEOUT = 45000; // download only times out after 20 s without a new byte
+
 /** Starts Godot once. Gives its canvas and the functions Godot has filled in. */
 export function engine(base, say, before) {
   return (running ??= (async () => {
     const door = (window.CommCap3D = {}), ready = new Promise(ok => (door.ready = ok)), canvas = document.createElement('canvas');
     canvas.id = 'godot'; // the engine finds its canvas by this name
+    // Capture on window runs before Godot's own canvas listener, so its alert() never fires.
+    window.addEventListener('webglcontextlost', ev => {
+      if (ev.target !== canvas) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      contextLost?.();
+    }, true);
+    if (!guardInstalled) {
+      guardInstalled = true;
+      window.alert = msg => { window.__lastEngineAlert = String(msg); }; // no engine alert boxes; page never uses alert()
+    }
     before(canvas);
-    await new Promise((ok, no) => { const s = document.createElement('script'); s.src = base + '.js'; s.onload = ok; s.onerror = () => no(new Error('Cannot load ' + s.src)); document.head.append(s); });
-    const it = new window.Engine({ executable: base, canvas, canvasResizePolicy: 0, focusCanvas: false, args: [], gdextensionLibs: [], unloadAfterInit: false });
-    await it.startGame({ onProgress: now => say(`Loading the town… ${(now / 1048576).toFixed(0)} MB`) });
-    await ready;
+    installPackedFetch();
+    let failLoad, timer;
+    const failed = new Promise((_, no) => { failLoad = no; });
+    // Godot's loader never rejects startGame() on a failed download; route loader rejections into our race instead.
+    const onRej = ev => { ev.preventDefault(); failLoad(ev.reason instanceof Error ? ev.reason : new Error(String(ev.reason || 'Engine start failed'))); };
+    window.addEventListener('unhandledrejection', onRej);
+    watchEngine(base, {
+      onProgress: (loaded, total) => say(total ? `Loading the town… ${(loaded / 1048576).toFixed(1)} of ${(total / 1048576).toFixed(1)} MB` : `Loading the town… ${(loaded / 1048576).toFixed(1)} MB`),
+      onError: err => failLoad(err),
+    });
+    let downloadsDoneAt = 0;
+    timer = setInterval(() => {
+      const st = engineDownloadState(), now = performance.now();
+      if (st.pending > 0) {
+        downloadsDoneAt = 0;
+        if (now - st.lastByte > STALL_TIMEOUT) failLoad(new Error('The download of the 3D town stopped: no data for 20 s'));
+      } else if (!downloadsDoneAt) downloadsDoneAt = now;
+      else if (now - downloadsDoneAt > ENGINE_START_TIMEOUT) failLoad(new Error('The 3D engine did not start after the download'));
+    }, 500);
+    try {
+      await loadEngineScript(base);
+      const it = new window.Engine({ executable: base, canvas, canvasResizePolicy: 0, focusCanvas: false, args: ['--audio-driver', 'Dummy'], gdextensionLibs: [], unloadAfterInit: false });
+      await Promise.race([
+        (async () => { await it.startGame(); await ready; })(),
+        failed,
+      ]);
+    } finally {
+      clearInterval(timer); window.removeEventListener('unhandledrejection', onRej);
+      unwatchEngine(); uninstallPackedFetch(); // wrapper removed after the start
+    }
     return { canvas, door };
   })().catch(e => { running = null; throw e; }));
 }
@@ -95,7 +137,7 @@ function* targets(S, life, traffic, rise) {
   }
 }
 
-export function makeView(host, town, on, base = '../godot/web/town') {
+export function makeView(host, town, on, base = './engine/town') {
   const life = makeLife(town), traffic = makeTraffic(town, life);
   // Fingers land on a clear sheet over the canvas, so that Godot never hears them
   const glass = document.createElement('div'), note = document.createElement('p');
@@ -104,7 +146,11 @@ export function makeView(host, town, on, base = '../godot/web/town') {
   note.setAttribute('role', 'status'); note.hidden = true;
   host.prepend(glass); host.append(note);
   const say = t => { note.hidden = !t; note.textContent = t; };
-  let canvas = null, door = null, gone = false, now = null, paint = null, sent = '', seen = '', pace = null, sites = new Set();
+  let canvas = null, door = null, gone = false, loaded = false, now = null, paint = null, sent = '', seen = '', pace = null, sites = new Set();
+  const ratioCtl = sharedRatio ??= makeRatio({ dpr: window.devicePixelRatio || 1, fixed: fixedRatio(globalThis.location?.search || ''), onChange: () => ratioTarget?.() });
+  const onRatio = () => { size(); look(); if (door) door.ratio = ratioCtl.ratio; };
+  ratioTarget = onRatio;
+  ratioCtl.setActive(!document.hidden, performance.now());
   const shown = id => { const l = now?.lots[id]; return l && (l.on || l.rise || l.kind === 'park' || sites.has(id)) ? l : null; };
   // The park and field footprints are walkable. Only solid buildings hide people.
   const blocks = id => {
@@ -184,30 +230,50 @@ export function makeView(host, town, on, base = '../godot/web/town') {
       observe.observe(tile);
     }
   }
-  document.addEventListener('visibilitychange',updateFace);
+  function onVis() { ratioCtl.setActive(!document.hidden, performance.now()); updateFace(); }
+  document.addEventListener('visibilitychange', onVis);
   function size() {
     if (!camera.size() || !canvas) return;
-    const k = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(camera.w * k), h = Math.round(camera.h * k) + pixels;
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const k = ratioCtl.ratio, w = Math.round(camera.w * k), h = Math.round(camera.h * k) + pixels;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+      ratioCtl.resized(performance.now());
+    }
     canvas.style.cssText = `position:absolute;left:0;top:0;width:${camera.w}px;height:${camera.h+pixels/k}px;display:block;outline:none`;
   }
   const place = c => { canvas = c; host.prepend(c); size(); };
   const watch = new ResizeObserver(size);
   watch.observe(host);
 
+  let lostBox = null;
+  const onLost = () => {
+    if (gone || lostBox) return;
+    lostBox = document.createElement('div');
+    lostBox.className = 'godot-lost';
+    lostBox.setAttribute('role', 'status');
+    lostBox.style.cssText = 'position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:6;background:#fbf7ee;color:#35302e;padding:14px 16px;border-radius:12px;box-shadow:0 4px 18px #0003;text-align:center;max-width:86%';
+    const p = document.createElement('p'), b = document.createElement('button');
+    p.style.cssText = 'margin:0 0 10px'; p.textContent = 'The browser took the 3D graphics away.';
+    b.type = 'button'; b.textContent = 'Load again'; b.style.cssText = 'min-height:44px;padding:0 14px;border-radius:8px;border:1px solid #b9b2a6;background:#fff;font:inherit';
+    b.addEventListener('click', () => { if (on.reload) on.reload(); else location.reload(); });
+    lostBox.append(p, b); host.append(lostBox);
+  };
+
   engine(base, say, place).then(x => {
     if (gone) return;
     if (canvas !== x.canvas) place(x.canvas); // the engine was running already, with another town
     door = x.door;
+    contextLost = onLost;
     door.load_town(JSON.stringify(townOf(town)));
     if (now) refresh(now);
     if (paint) door.set_tint?.(JSON.stringify(paint));
     door.copy_face = copyFace; updateFace(); look(); say('');
-  }).catch(e => { console.error(e); if (!gone) say('The 3D town could not be loaded.'); });
+    loaded = true; door.ratio = ratioCtl.ratio; ratioCtl.reset(performance.now());
+  }).catch(e => { console.error(e); if (!gone) { say('The 3D town could not be loaded.'); on.fail?.(e); } });
 
   /** Tells Godot where the camera stands, when that has changed */
   function look() {
-    const h = camera.h || 1, extra = pixels/Math.min(devicePixelRatio,2);
+    const h = camera.h || 1, extra = pixels/ratioCtl.ratio;
     const fov = 360/Math.PI*Math.atan(Math.tan(camera.fov*Math.PI/360)*(h+extra)/h);
     const v = [...camera.from, ...camera.to, fov, (camera.pad+extra)/2/(h+extra)], key = v.join();
     if (key === seen || !door) return;
@@ -223,6 +289,11 @@ export function makeView(host, town, on, base = '../godot/web/town') {
   }
   /** dt in seconds of picture time, run is 0 when paused */
   function frame(S, dt, run) {
+    if (door && loaded && !document.hidden) {
+      ratioCtl.frame(performance.now());
+      door.ratio_median = +ratioCtl.median.toFixed(2);
+      door.ratio_mean = +ratioCtl.mean.toFixed(2);
+    }
     const k = dt * run;
     rise = Math.max(0, Math.min(.95,rise+(S.water ? 1 : -1)*dt*.95/1.5));
     camera.follow(dt); look();
@@ -237,7 +308,8 @@ export function makeView(host, town, on, base = '../godot/web/town') {
     whole: at => camera.fit(town.lots.filter(b => now?.lots[b.id].on && !now.lots[b.id].rise), at),
     cover: px => { camera.pad = px; },
     frame, refresh, sail: traffic.sail, screen: camera.screen, spot: traffic.spot, eye: camera.eye, size, zoom: camera.zoom, turn: camera.turn, ...makeLooks(town, traffic.spot, camera),
-    dispose: () => { gone = true; observe.disconnect(); document.removeEventListener('visibilitychange',updateFace);
+    ratio: () => ratioCtl.info(),
+    dispose: () => { gone = true; observe.disconnect(); document.removeEventListener('visibilitychange', onVis); if (ratioTarget === onRatio) ratioTarget = null; if (contextLost === onLost) contextLost = null; lostBox?.remove(); ratioCtl.setActive(false);
       if (door) { door.show_face(''); door.copy_face = null; }
       watch.disconnect(); camera.dispose(); glass.remove(); note.remove(); canvas?.remove(); },
   };

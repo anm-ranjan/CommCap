@@ -1,17 +1,21 @@
 // Trial: the Godot town shows the running game. Open trial3d.html, with ?seed=9 for another town and ?engine=path for another export.
 // The page keeps the rules and decides who walks where, exactly as in the game. Godot only draws. See contract/WEB.md in the Godot folder.
+import { watchEngine, unwatchEngine, loadEngineScript, uninstallPackedFetch } from './engine_loader.js';
 import { makeTown } from './town.js';
 import { makeLife } from './life.js';
 import * as Core from './core.js';
 import { makeTraffic } from './traffic.js';
 import { makeCamera } from './camera.js';
 import { townOf, stateOf, movingOf } from './scene.js';
+import { makeRatio, fixedRatio } from './ratio.js';
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search), began = performance.now();
-const base = q.get('engine') || '../godot/web/town', seed = +(q.get('seed') || 9), WEEK = 4; // seconds for one week at normal speed
+const base = q.get('engine') || './engine/town', seed = +(q.get('seed') || 9), WEEK = 4; // seconds for one week at normal speed
 const say = t => { $('say').hidden = !t; $('say').textContent = t; };
 const on = { pause: false, fast: false, many: false, built: false, night: false, face: false };
 const show = { faces: null, face: 0 }, m = { times: [], state: 0, send: 0, sends: 0 };
+const fixed = fixedRatio(location.search);
+const ratioCtl = makeRatio({ dpr: devicePixelRatio || 1, fixed, onChange: () => size() });
 
 /** The door between the page and Godot. The page makes the object, Godot fills in its functions and then calls ready(). */
 const door = (window.CommCap3D = {});
@@ -39,10 +43,11 @@ function crowd(people) {
 const mean = l => l.reduce((a, b) => a + b, 0) / (l.length || 1);
 function measure() {
   const l = m.times.slice().sort((a, b) => a - b); if (l.length < 30) return;
-  const size = performance.getEntriesByType('resource').filter(r => r.name.includes(base.split('/').pop() + '.')).reduce((a, r) => a + (r.decodedBodySize || 0), 0);
-  door.result = { fps: +(1000 / mean(l)).toFixed(1), slow: +l[Math.floor(l.length * 0.95)].toFixed(1), worst: +l.at(-1).toFixed(0), send: +(m.send / (m.sends || 1)).toFixed(2), people: m.people, start: m.start, size: +(size / 1048576).toFixed(1), draws: door.draws ?? null, apply: door.apply_ms ?? null, pixels: `${$('town').width} x ${$('town').height}` };
+  const size = performance.getEntriesByType('resource').filter(r => r.name.includes(base.split('/').pop() + '.')).reduce((a, r) => a + (r.encodedBodySize || r.decodedBodySize || 0), 0);
+  const avg = ratioCtl.mean || mean(l);
+  door.result = { fps: +(1000 / mean(l)).toFixed(1), slow: +l[Math.floor(l.length * 0.95)].toFixed(1), worst: +l.at(-1).toFixed(0), send: +(m.send / (m.sends || 1)).toFixed(2), people: m.people, start: m.start, size: +(size / 1048576).toFixed(1), draws: door.draws ?? null, apply: door.apply_ms ?? null, ratio: +ratioCtl.ratio.toFixed(2), mean: +avg.toFixed(2), median: +ratioCtl.median.toFixed(2), pixels: `${$('town').width} x ${$('town').height}` };
   const r = door.result;
-  $('info').textContent = `${r.fps} pictures a second\n95 of 100 within ${r.slow} ms, slowest ${r.worst} ms\n${r.people} people, ${r.draws ?? '?'} draw calls\nMoving them: ${r.send} ms${r.apply == null ? '' : ` (Godot ${r.apply} ms)`}\nStarted after ${r.start} s, ${r.size} MB unpacked\n${r.pixels}`;
+  $('info').textContent = `${r.fps} pictures a second\n95 of 100 within ${r.slow} ms, slowest ${r.worst} ms\n${r.people} people, ${r.draws ?? '?'} draw calls\nMoving them: ${r.send} ms${r.apply == null ? '' : ` (Godot ${r.apply} ms)`}\nStarted after ${r.start} s, ${r.size} MB loaded\nLevel ${r.ratio}${fixed ? ' (fixed)' : ''}, mean ${r.mean} ms\n${r.pixels}`;
 }
 
 try {
@@ -51,13 +56,17 @@ try {
   const life = makeLife(T), traffic = makeTraffic(T, life); life.sync(S); for (let i = 0; i < 400; i++) life.tick(0.05, 0);
   // With an export from before step 2 Godot still moves the camera itself, and the clear sheet has to go
   const camera = makeCamera(document.body, $('glass'), T, { tap() {} }); let seen = '';
-  const size = () => { camera.size(); const k = Math.min(devicePixelRatio || 1, 2); $('town').width = Math.round(camera.w * k); $('town').height = Math.round(camera.h * k); };
+  const size = () => { camera.size(); const k = ratioCtl.ratio, w = Math.round(camera.w * k), h = Math.round(camera.h * k), c = $('town'); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; ratioCtl.resized(performance.now()); } };
   size(); addEventListener('resize', size);
+  document.addEventListener('visibilitychange', () => ratioCtl.setActive(!document.hidden, performance.now()));
   const look = dt => { camera.follow(dt); const v = [...camera.from, ...camera.to, camera.fov, 0], key = v.join(); if (key !== seen) { seen = key; door.set_camera?.(...v); } };
-  await script(base + '.js');
-  const engine = new window.Engine({ executable: base, canvas: $('town'), canvasResizePolicy: 0, focusCanvas: false, args: [], gdextensionLibs: [], unloadAfterInit: false });
-  await engine.startGame({ onProgress: (now, all) => say(`Loading the town… ${(now / 1048576).toFixed(1)} MB${all ? ' of ' + (all / 1048576).toFixed(1) : ''}`) });
-  await ready;
+  watchEngine(base, { onProgress: (now, all) => say(`Loading the town… ${(now / 1048576).toFixed(1)}${all ? ' of ' + (all / 1048576).toFixed(1) : ''} MB`) });
+  try {
+    await loadEngineScript(base);
+    const engine = new window.Engine({ executable: base, canvas: $('town'), canvasResizePolicy: 0, focusCanvas: false, args: ['--audio-driver', 'Dummy'], gdextensionLibs: [], unloadAfterInit: false });
+    await engine.startGame();
+    await ready;
+  } finally { unwatchEngine(); uninstallPackedFetch(); }
   if (!door.set_camera) $('glass').remove();
   door.load_town(JSON.stringify(townOf(T)));
   // Everything there can be: trams on every line, 16 cars, a ship and a crowd with boards
@@ -73,13 +82,14 @@ try {
   };
   const send = () => door.set_state(JSON.stringify(whole()));
   send(); camera.fit(T.lots.filter(b => S.lots[b.id].on), true); look(0); door.set_speed(1);
+  ratioCtl.reset(performance.now());
   say(''); $('info').hidden = $('bar').hidden = false;
-  const reset = () => { m.times.length = m.send = m.sends = 0; };
+  const reset = () => { m.times.length = m.send = m.sends = 0; ratioCtl.reset(performance.now()); };
   $('bar').addEventListener('click', async e => {
     const b = e.target.closest('button'), k = b?.dataset.k; if (!k) return;
     if (k === 'reset') return reset();
     if (k === 'face') {
-      show.faces ??= (await (await fetch(q.get('faces') || '../godot/contract/faces.json')).json()).faces;
+      show.faces ??= (await (await fetch(q.get('faces') || './contract/faces.json')).json()).faces;
       on.face = show.face < show.faces.length; door.show_face(on.face ? JSON.stringify(show.faces[show.face++]) : ''); if (!on.face) show.face = 0;
     } else on[k] = !on[k];
     b.setAttribute('aria-pressed', on[k]);
@@ -90,6 +100,7 @@ try {
   const frame = now => {
     const gap = now - last; last = now; requestAnimationFrame(frame);
     if (document.hidden || gap > 2000) return; // the page was in the background
+    ratioCtl.frame(now);
     if (!m.start) m.start = +((now - began) / 1000).toFixed(1);
     m.times.push(gap); if (m.times.length > 600) m.times.shift();
     look(gap / 1000);

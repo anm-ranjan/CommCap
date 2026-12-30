@@ -1,9 +1,10 @@
 // Screens and controls. Every decision goes through act() in the rules.
+import './engine_loader.js'; // first: wraps fetch for commcap.wasm.gz before core.js evaluates
 import { makeTown, upRiver } from './town.js';
 import { inlandWords } from './inland.js';
 import { countryMap } from './countrymap.js';
 import { SEEDS } from './seeds.js';
-import * as Picture from './view.js';
+import { choosePicture, canUseGodot, readSetting, writeSetting, pictureSettingHtml } from './view_choice.js';
 import * as Core from './core.js';
 import * as Rules from './rules.js';
 import * as Grid from './electric.js';
@@ -264,7 +265,25 @@ function townsfolk() {
   }</p>`;
 }
 
-let { makeView } = Picture; // open the page with ?view=godot for the new picture
+let makeView = null, fellBack = false; // chosen in boot(): Godot by default, simple for ?view=old or the setting
+async function fallbackToSimple() {
+  if (fellBack || !S) return;
+  fellBack = true;
+  try {
+    ({ makeView } = await import('./view.js'));
+    start(S);
+    draw(true);
+    toast('The 3D picture could not start, so the simple picture is shown.', 'bad');
+  } catch (e) { console.error(e); }
+}
+function switchPicture(v) {
+  writeSetting(v === 'simple' ? 'simple' : 'new');
+  if (S && R.goesOn(S)) store.set(R.save(S));
+  if (!globalThis.location?.href) return;
+  const url = new URL(globalThis.location.href);
+  url.searchParams.delete('view'); // the saved setting decides after the reload
+  globalThis.location.href = url.href;
+}
 function start(state) {
   view?.dispose();
   $('marks').innerHTML = '';
@@ -273,6 +292,8 @@ function start(state) {
   R.migrate(S, town);
   if (S.local?.sea === false) town = upRiver(town);
   view = makeView($('stage'), town, {
+    fail: () => { fallbackToSimple(); },
+    reload: () => { if (S && R.goesOn(S)) store.set(R.save(S)); globalThis.location?.reload?.(); },
     meet: ({ family, patrol, rally }) => {
       if (patrol) return open({ tab: 'patrol', who: null });
       if (rally === 'rival') return open({ tab: 'rival', who: null });
@@ -936,7 +957,7 @@ const PANEL = {
       })
       .join(
         '',
-      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>Name of the town</h3><label class="name"><input id="townname" type="text" maxlength="20" autocomplete="off" aria-label="Name of the town" value="${R.townName(S)}"></label>${btn('rename', '', 'Change the name')}<h3>What this version is</h3><p class="soft">Stage 5 of 9 has begun. Every family has its own home, work, purse and vote, and goods lie in real buildings until a cart moves them. Still to come in this stage: a town that spreads, coal and more goods, culture and the press. Later: a country of several towns (6), a trading world (7), diplomacy and war (8), and 150 years (9).</p>${btn(
+      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>Name of the town</h3><label class="name"><input id="townname" type="text" maxlength="20" autocomplete="off" aria-label="Name of the town" value="${R.townName(S)}"></label>${btn('rename', '', 'Change the name')}${pictureSettingHtml()}<h3>What this version is</h3><p class="soft">Stage 5 of 9 has begun. Every family has its own home, work, purse and vote, and goods lie in real buildings until a cart moves them. Still to come in this stage: a town that spreads, coal and more goods, culture and the press. Later: a country of several towns (6), a trading world (7), diplomacy and war (8), and 150 years (9).</p>${btn(
       'new',
       '',
       ui.stop === 'new' ? 'Really start a new town?' : 'Start a new town',
@@ -2292,6 +2313,7 @@ function colour() {
 
 // ---------- Clicks ----------
 const GO = {
+  picture: v => switchPicture(v),
   today: () => open({ tab: ui.lens && ui.tab !== 'lens' && ui.tab === 'people' ? 'lens' : 'today', who: null, plan: null, partner: null, loan: null }),
   /** Shows the other town. A tap on the town that is shown opens the page about both. */
   town: v => {
@@ -3142,11 +3164,27 @@ function boot(data) {
   setTimeout(async () => {
     try {
       await Core.ready;
-      if (new URLSearchParams(globalThis.location?.search).get('view') === 'godot') ({ makeView } = await import('./godot.js'));
     } catch (e) {
       console.error(e);
-      $('wait').textContent = 'The rules of the game could not be loaded. Check your connection and open the page again.';
+      $('wait').textContent = 'The rules of the game could not be loaded. Reload the page to try again.';
       return;
+    }
+    const search = globalThis.location?.search || '', wantGodot = choosePicture({ search, stored: readSetting(), canGodot: true }) === 'godot';
+    let pictureNote = '';
+    if (wantGodot && canUseGodot()) {
+      try { ({ makeView } = await import('./godot.js')); } catch (e) {
+        console.error(e);
+        makeView = null;
+        pictureNote = 'The new town picture could not be loaded, so the simple picture is shown. Reload the page to try the new picture again.';
+      }
+    }
+    if (!makeView) {
+      try { ({ makeView } = await import('./view.js')); } catch (e) {
+        console.error(e);
+        $('wait').textContent = 'The town picture could not be loaded. Reload the page to try again.';
+        return;
+      }
+      if (!pictureNote && wantGodot) pictureNote = 'The 3D picture could not start, so the simple picture is shown.';
     }
     let good = fits;
     if (fits)
@@ -3166,6 +3204,7 @@ function boot(data) {
     S = good ? kept : R.newGame(t, seed);
     start(S);
     draw(true);
+    if (pictureNote) toast(pictureNote, 'bad');
     if (S.over) {
       ended = true;
       ending();
