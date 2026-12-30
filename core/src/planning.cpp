@@ -548,6 +548,7 @@ void stepPlan(State &s) {
     pay(s, "state", "abroad", grain * 10, "Grain from abroad");
     ships += grain;
   }
+  loadGrain(s);
   if (e.goods.at("food") > 2200) use(s, "food", e.goods.at("food") - 2200);
   localWeek(s);
   const double loose = clamp((groupsMoney(s) / n - 140) / 500, 0, 1);

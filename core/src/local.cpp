@@ -33,6 +33,22 @@ void localWeek(State &s) {
   if (s.plan()) pay(s, "abroad", "state", out * ABROAD, "Timber sold abroad");
   else pay(s, "abroad", seller(s), out * ABROAD);
 }
+std::optional<std::string> orderGrain(State &s, double n) {
+  if (!s.plan()) return "Merchants decide what they send. Tariffs and roads change what pays.";
+  if (!s.local || !(s.local->carts > 0)) return "No way leads to another town.";
+  if (!(n >= 0) || n != std::floor(n)) return "Unknown order.";
+  if (n > s.local->carts) return "The way to the other town carries " + whole(s.local->carts) + " a week at most.";
+  s.local->send = n;
+  return {};
+}
+void loadGrain(State &s) {
+  if (!s.local || !(s.local->send > 0)) return;
+  Local &l = *s.local;
+  const double want = std::min(l.send, l.carts), n = std::floor(std::min(want, s.eco.goods.at("food")));
+  if (n < want) tell(s, "nosend", "You ordered " + whole(want) + " of grain to the other town, and only " + whole(n) + " could leave. There was no more.", "bad", {}, 24);
+  if (n < 1) return;
+  use(s, "food", n), l.parcel += n;
+}
 const char *seller(const State &s) { return s.local && s.local->woods > 0 ? "farm" : "shop"; }
 bool timberFor(const State &s, double n, double yard) { return s.eco.goods.at("timber") >= yard || (s.local && s.local->pile >= n); }
 void takeTimber(State &s, double n, int lot, const char *payer) {
@@ -47,14 +63,14 @@ void takeTimber(State &s, double n, int lot, const char *payer) {
 Local Local::read(const Json &j) {
   Local l;
   const auto num = [&](const char *k, double &x) { if (const Json *v = j.find(k)) x = v->number(); };
-  num("grain", l.grain), num("timber", l.timber), num("pile", l.pile), num("woods", l.woods), num("fields", l.fields), num("rest", l.rest);
+  num("grain", l.grain), num("timber", l.timber), num("pile", l.pile), num("woods", l.woods), num("fields", l.fields), num("rest", l.rest), num("send", l.send), num("carts", l.carts), num("parcel", l.parcel);
   num("felled", l.felled), num("sold", l.sold), num("got", l.got), num("sent", l.sent);
   if (j.find("sea")) l.sea = j.truth("sea");
   return l;
 }
 Json Local::write() const {
   Json j = Json::object();
-  j["grain"] = grain, j["timber"] = timber, j["pile"] = pile, j["woods"] = woods, j["fields"] = fields, j["sea"] = sea, j["rest"] = rest;
+  j["grain"] = grain, j["timber"] = timber, j["pile"] = pile, j["woods"] = woods, j["fields"] = fields, j["sea"] = sea, j["rest"] = rest, j["send"] = send, j["carts"] = carts, j["parcel"] = parcel;
   j["felled"] = felled, j["sold"] = sold, j["got"] = got, j["sent"] = sent;
   return j;
 }

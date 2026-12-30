@@ -95,10 +95,27 @@ Looked up on 29 December. It has not been tried out.
 | What farmers get, against the usual | 1.01, 1.03, 0.88 | 0.61, 0.66, 0.74 |
 | Mood of farmers | 57, 54, 46 | 52, 52, 53 |
 
-- Communist side: timber 144 to 63 in the port and 20 to 42 inland. **Grain hardly moves there**, because everything is eaten within the week and nothing is left to send.
+- Communist side: timber 144 to 63 in the port and 20 to 42 inland.
 - Not included yet: furniture works still buy from the yard of the town, felling needs no workers of its own, and the page shows none of these prices. All numbers are Claude's guesses.
+
+## Built: the communist player orders the grain (30 December)
+
+Decided by Tommie on 30 December. The decision is `{ t: 'send', n: 60 }` in the town that gives: so much grain leaves every week before the shops open, and arrives for the next week.
+
+- A road carries 180 a week, the track 15. A larger order is refused with that reason. When there is less grain than ordered, everything goes, and the town is told.
+- On the capitalist side the order is refused: merchants decide there.
+- **Measured** (three pairs, averages of years 3 to 8, no player, 200 grain a week from abroad to the port only):
+
+| Grain the port sends each week | Bread queue in the port | Bread queue inland |
+| --- | --- | --- |
+| 60 the other way | 34% | 86% |
+| 0 | 47% | 72% |
+| 60 | 58% | 56% |
+| 120 | 70% | 40% |
+| 180 | 83% | 25% |
+
+- The mood hardly changed in this test. The cost of life was already at its worst in these towns without a player, so a longer queue could not lower it. In the same kind of town without a queue for cloth, the mood falls from 57.5 without a bread queue to 47.5 at 45%, and hardly further. The effect on votes has to be measured with a player.
 
 ## Still open
 
-- **Grain between communist towns.** Proposal: the player orders how much grain goes from one town to the other each week, like every order on that side.
 - **How renaming works.** Proposal: the name is part of the saved game and changes through `act()`, like every decision. Every text asks for the name. Names are short, and the page must show them as plain text, never as HTML.

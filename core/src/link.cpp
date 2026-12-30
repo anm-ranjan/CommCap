@@ -14,7 +14,7 @@ constexpr double TRACK = 0.15;    // the same on the old track, against the road
 constexpr double SETTLED = 6;     // so much better must life be elsewhere before anybody thinks of it
 constexpr double ROOF = 0.6;      // what a free home there adds for a family that has none here
 constexpr double BREAD = 8;       // the usual price of a unit of food
-constexpr double KEEP = 2, SHARE = 0.5; // weeks of bread that no merchant takes away, and that the state leaves in a town
+constexpr double KEEP = 2; // weeks of bread that no merchant takes away
 constexpr int FEW = 14;           // a trade with so few households loses no more, as in the rest of the rules
 
 bool free(const State &s, const Household &h) {
@@ -57,14 +57,21 @@ void move(State &a, State &b, size_t at) {
 
 double cartage(Passage p, bool timber) { return p == Passage::Road ? (timber ? 10 : 0.5) : (timber ? 70 : 4); }
 namespace {
+double grainCarts(Passage p) { return p == Passage::Road ? 180 : 15; }
 /** The larger the difference between the prices, the more is sent. The town that sends keeps two weeks of bread. */
 void trade(Link &l, State &a, State &b, size_t from, bool timber) {
   const Passage way = passage(l);
   if (!a.local || !b.local) return;
+  if (!timber) a.local->carts = grainCarts(way);
+  if (a.plan() && !timber) { // the state sends what you have ordered
+    const double n = a.local->parcel;
+    if (n >= 1) make(b, "food", n), a.local->parcel = 0, l.grain[from] += n;
+    return;
+  }
   const auto price = [&](const State &s) { return timber ? s.local->timber : BREAD * s.local->grain; };
-  const double each = cartage(way, timber), carts = way == Passage::Road ? (timber ? 14 : 180) : (timber ? 1 : 15), gain = price(b) - price(a) - each;
+  const double each = cartage(way, timber), carts = way == Passage::Road ? (timber ? 14 : grainCarts(way)) : (timber ? 1 : grainCarts(way)), gain = price(b) - price(a) - each;
   double n = std::floor(carts * clamp(gain / (timber ? 30 : 2), 0, 1));
-  n = std::min(n, timber ? a.local->pile : std::floor(a.eco.goods.at("food") - (a.plan() ? SHARE : KEEP) * mouths(a)));
+  n = std::min(n, timber ? a.local->pile : std::floor(a.eco.goods.at("food") - KEEP * mouths(a)));
   if (!a.plan()) n = std::min(n, std::floor(b.eco.money.at("shop") * 0.2 / (price(a) + each)));
   if (!(n >= 1)) return;
   if (!a.plan()) { // on the communist side both ends belong to the state
