@@ -370,6 +370,7 @@ function start(state) {
   $('wait').hidden = true;
   dirty = true;
   view.refresh(S);
+  switches(); // the camera keeps the town clear of them
   view.whole(true);
   faces();
 }
@@ -2343,15 +2344,12 @@ function draw(force) {
     left > 0 ? `<i class="wide">${planned() ? 'congress' : 'vote'} in </i>${left} ${left === 1 ? 'year' : 'years'}<i class="slim"> left</i>` : planned() ? 'congress' : 'vote'
   }</small></span><span class="more">Town hall</span>`;
   $('stats').setAttribute('aria-pressed', big);
-  const c = R.country();
-  $('towns').hidden = !c;
-  document.body.classList.toggle('two', !!c);
-  if (c) $('towns').innerHTML = c.towns.map((x, i) => btn('town', i, `<span>${R.townName(x)}</span> <b>${c.glance[i].here}%</b>`, on(x === S))).join('');
+  switches();
   $('speed').innerHTML = `${btn('run', '', speed ? 'Pause' : 'Play', `class="run" aria-label="${speed ? 'Pause' : 'Let time run'}"`)}${[1, 2, 6, 16]
     .map(k => btn('speed', k, k + '×', on((speed || fast) === k)))
     .join('')}`;
   faces();
-  drawLand(c);
+  drawLand(R.country());
   dirty = false;
   colour();
 }
@@ -2837,6 +2835,13 @@ function crisis(size, offer) {
   open({ tab: 'people', who: 'amara' });
 }
 /** The picture and the sheet turn to the other town. Time goes on in both. */
+/** The buttons of the two towns */
+function switches() {
+  const c = R.country();
+  $('towns').hidden = !c;
+  document.body.classList.toggle('two', !!c);
+  if (c) $('towns').innerHTML = c.towns.map((x, i) => btn('town', i, `<span>${R.townName(x)}</span> <b>${c.glance[i].here}%</b>`, on(x === S))).join('');
+}
 function turnTo(next) {
   const lens = ui.lens;
   ui = { ...ui, tab: lens ? 'lens' : 'today', matter: null, later: {}, who: null, fam: null, lot: null, plan: null, partner: null, tapped: false };

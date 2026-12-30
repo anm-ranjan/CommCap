@@ -74,10 +74,15 @@ export function makeCamera(host, surface, town, on) {
   const heard = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, contextmenu: menu, wheel };
   for (const k in heard) surface.addEventListener(k, heard[k], { passive: false });
 
+  /** Where the free picture begins: below the bar on a phone, and below the buttons of the two towns when there are any */
+  function top() {
+    const base = cam.w < cam.h ? 84 : 30, r = document.getElementById('towns')?.getBoundingClientRect();
+    return r?.height ? Math.max(base, r.bottom - host.getBoundingClientRect().top + 10) : base;
+  }
   /** Finds the place from which all these buildings are in view, between the bar at the top and the sheet at the bottom */
   function fit(all, now) {
     if (!all.length || !cam.w) return;
-    const was = { ...eye }, { w, h } = cam, box = [16, w < h ? 84 : 30, w - 16, h - cam.pad - 30];
+    const was = { ...eye }, { w, h } = cam, box = [16, top(), w - 16, h - cam.pad - 30];
     for (let i = 0; i < 12; i++) {
       aim();
       const p = all.map(b => screen(b.x, b.y + 1, b.z)).filter(Boolean);
