@@ -63,14 +63,16 @@ void takeTimber(State &s, double n, int lot, const char *payer) {
 Local Local::read(const Json &j) {
   Local l;
   const auto num = [&](const char *k, double &x) { if (const Json *v = j.find(k)) x = v->number(); };
-  num("grain", l.grain), num("timber", l.timber), num("pile", l.pile), num("woods", l.woods), num("fields", l.fields), num("rest", l.rest), num("send", l.send), num("carts", l.carts), num("parcel", l.parcel);
+  num("grain", l.grain), num("timber", l.timber), num("pile", l.pile), num("woods", l.woods), num("fields", l.fields), num("rest", l.rest), num("send", l.send), num("carts", l.carts), num("parcel", l.parcel), num("voters", l.voters.n), num("support", l.voters.support), num("nation", l.nation);
   num("felled", l.felled), num("sold", l.sold), num("got", l.got), num("sent", l.sent);
   if (j.find("sea")) l.sea = j.truth("sea");
+  if (j.find("seat")) l.seat = j.truth("seat");
   return l;
 }
 Json Local::write() const {
   Json j = Json::object();
-  j["grain"] = grain, j["timber"] = timber, j["pile"] = pile, j["woods"] = woods, j["fields"] = fields, j["sea"] = sea, j["rest"] = rest, j["send"] = send, j["carts"] = carts, j["parcel"] = parcel;
+  j["grain"] = grain, j["timber"] = timber, j["pile"] = pile, j["woods"] = woods, j["fields"] = fields, j["sea"] = sea, j["seat"] = seat, j["rest"] = rest, j["send"] = send, j["carts"] = carts, j["parcel"] = parcel;
+  if (voters.n > 0) j["voters"] = voters.n, j["support"] = voters.support, j["nation"] = nation;
   j["felled"] = felled, j["sold"] = sold, j["got"] = got, j["sent"] = sent;
   return j;
 }

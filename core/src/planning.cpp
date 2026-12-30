@@ -266,7 +266,7 @@ void townWorks(State &s, const Hands &h, double part) {
   accidents(s, real);
   e.buildPace = clamp(crew(h, "build") / 38, 0.1, 1.7) * effort(s, "build") * 1.15;
   works(s);
-  if (e.money.at("state") < 0) pay(s, "state", "abroad", -e.money.at("state") * 0.2 / YEAR, "Interest");
+  if (e.money.at("state") < 0 && (!s.local || s.local->seat)) pay(s, "state", "abroad", -e.money.at("state") * 0.2 / YEAR, "Interest");
   loans(s);
   for (const char *k : {"mill", "kiln", "farm", "shop", "port"}) if (e.money.at(k) != 0) pay(s, k, "state", e.money.at(k), "Exports");
   for (const auto &x : INDUSTRIES) if (e.money.at(x.id) != 0) pay(s, x.id, "state", e.money.at(x.id), "Exports");
@@ -574,7 +574,7 @@ void stepPlan(State &s) {
   if (f.broke) tell(s, "broke", "The treasury is empty. Wages are paid at " + whole(jsRound(part * 100)) + "%.", "bad", {}, 24);
   // If the streets have had enough, no congress can save you
   double &crowds = *s.over2;
-  crowds = approval(s) < 23 ? crowds + 1 : std::max(0.0, crowds - 1);
+  crowds = (s.local && s.local->nation >= 0 ? s.local->nation : approval(s)) < 23 ? crowds + 1 : std::max(0.0, crowds - 1);
   if (crowds == 4) say(s, "Crowds stand in front of the town hall every evening. If life does not improve soon, they will not go home.", "bad");
   finishWeek(s);
   if (s.over.isNull() && crowds > 26 && s.foe.power) {

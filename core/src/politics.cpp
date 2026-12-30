@@ -246,10 +246,15 @@ double approval(const State &s) {
   for (const auto &g : s.groups) t += g.trust * g.n;
   return t / population(s);
 }
-int streets(const State &s) {
+double support(const State &s) {
   double t = 0;
   for (const auto &g : s.groups) t += share(s, g) * g.n;
-  return roundInt((t / population(s)) * 100);
+  return t;
+}
+int streets(const State &s) {
+  double t = support(s), n = population(s);
+  if (s.local && s.local->voters.n > 0) t += s.local->voters.support, n += s.local->voters.n; // two towns vote together
+  return roundInt((t / n) * 100);
 }
 int backing(const State &s) { return s.plan() ? roundInt(0.6 * streets(s) + 0.4 * clamp((s.party - s.foe.inner - 25) * 2, 0, 100)) : streets(s); }
 int votes(const State &s) { return s.foe.power ? 100 - backing(s) : backing(s); }

@@ -365,7 +365,7 @@ void upkeep(State &s, double n) {
   if (s.hard && s.week % 80 == 0) s.hard--;
   f.roads = clamp(f.roads - 0.42 - carWear(s) + 0.44 * keep + RELIEF_ROADS * f.townJobs, 0, 100);
   accidents(s, keep);
-  if (e.money.at("state") < 0) pay(s, "state", "abroad", (-e.money.at("state") * 0.2) / YEAR, "Interest"); // the overdraft costs 20% a year
+  if (e.money.at("state") < 0 && (!s.local || s.local->seat)) pay(s, "state", "abroad", (-e.money.at("state") * 0.2) / YEAR, "Interest"); // the overdraft costs 20% a year
   // A tax on fortunes is shared out among everybody else
   if (const double rate = f.rule("wealth"); rate != 0) {
     const double x = pay(s, "yara", "state", (std::max(0.0, e.money.at("yara") - 8000) * rate) / 100 / 24, "Tax on fortunes", By::Savings);

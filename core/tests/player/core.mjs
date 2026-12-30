@@ -8,8 +8,8 @@ export function ask(S, calls) {
 }
 export function become(S, next) { for (const k in S) delete S[k]; Object.assign(S, next); }
 export const only = (S, call) => ask(S, [call]).results[0];
-/** Two towns and the way between them, some weeks further */
-export function country(towns, link, weeks) {
-  const input = JSON.stringify({ towns, link, weeks }), out = wasm ? wasm.ccall('commcap_run', 'string', ['string'], [input]) : spawnSync(fileURLToPath(here('../../build/commcap-native')), { input: input + '\n', maxBuffer: 2 ** 30, encoding: 'utf8' }).stdout;
+/** The same for a country with two towns: { towns, link }. Calls go to towns[c.town], and "week" to both. */
+export function askCountry(C, calls) {
+  const input = JSON.stringify({ country: C, calls }), out = wasm ? wasm.ccall('commcap_run', 'string', ['string'], [input]) : spawnSync(fileURLToPath(here('../../build/commcap-native')), { input: input + '\n', maxBuffer: 2 ** 30, encoding: 'utf8' }).stdout;
   const r = JSON.parse(out); if (r.error) throw new Error(r.error); return r;
 }

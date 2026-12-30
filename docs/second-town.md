@@ -116,6 +116,19 @@ Decided by Tommie on 30 December. The decision is `{ t: 'send', n: 60 }` in the 
 
 - The mood hardly changed in this test. The cost of life was already at its worst in these towns without a player, so a longer queue could not lower it. In the same kind of town without a queue for cloth, the mood falls from 57.5 without a bread queue to 47.5 at 45%, and hardly further. The effect on votes has to be measured with a player.
 
+## Built: one government for both towns (30 December)
+
+`core/src/country.*`. A request with `country` instead of `state` holds both towns, the way between them and one list of decisions.
+
+- **The purse travels.** Whichever town lives its week or decides something holds the whole treasury, the foreign money, the loans and the laws, and then hands them on. So no rule had to change how it reads them. In between they lie in the first town, the seat.
+- **Laws** are the same in both towns: taxes, tariffs, pay, prices, pensions, schools, reforms, the border. A decision about one is felt in both.
+- **Chosen for each town:** building works, buying, public works places, places in homes for the old, patrols, and on the communist side grain from abroad, coal, targets, managers and repairs.
+- **One vote.** Every citizen counts the same, wherever they live. One opponent, one party mood, and a change of government concerns both towns. On the communist side an uprising follows the trust of the whole country.
+- The opponent changes laws only from the seat. It does not yet see what the second town would need from them.
+- A trade deal can only be signed in the town with the harbour. Goods from the open market can be ordered in both. The way inland costs nothing extra yet.
+- Still separate in each town: the bank, the big firms and court cases, and how much lenders trust you.
+- **Not measured:** whether a player who governs both towns well can win. All test players so far decide at random or very simply.
+
 ## Still open
 
 - **How renaming works.** Proposal: the name is part of the saved game and changes through `act()`, like every decision. Every text asks for the name. Names are short, and the page must show them as plain text, never as HTML.

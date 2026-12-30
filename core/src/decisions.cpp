@@ -1,5 +1,6 @@
 #include "decisions.hpp"
 #include "bank.hpp"
+#include "country.hpp"
 #include "deals.hpp"
 #include "firms.hpp"
 #include "goods.hpp"
@@ -239,6 +240,7 @@ No deal(State &s, const Json &a) {
   Economy &e = s.eco;
   const std::string who = word(a, "who"), offer = word(a, "offer");
   if (!isPartner(who) || !isOffer(offer)) return "Unknown offer.";
+  if (s.local && !s.local->sea) return "No ship comes here. Sign it in the town with the harbour.";
   const double size = number(a, "size").value_or(-1);
   const std::string good = word(a, "good").empty() ? goodFor(s, who, size) : word(a, "good");
   if (!isLoad(good, size)) return "Unknown offer.";
@@ -313,6 +315,7 @@ No decide(State &s, const Json &a, bool byFoe) {
   if (t == "continue") return goOn(s);
   if (!s.over.isNull()) return "The vote is over.";
   if (t != "pace" && !byFoe) if (const Answer x = actFoe(s, {t, word(a, "id"), word(a, "k")}); x.mine) return x.no;
+  if (byFoe && s.local && !s.local->seat && (isLaw(a) || t == "borrow" || t == "repay")) return "The government decides this in the other town.";
   if (t == "doctors") return doctors(s);
   if (s.plan()) { if (const auto x = actPlan(s, a)) return *x; }
   else if (const Answer x = actCapital(s, t); x.mine) return x.no;
@@ -350,7 +353,7 @@ std::optional<std::string> noDoctors(const State &s) {
 }
 std::optional<std::string> act(State &s, const Json &a, bool byFoe) {
   auto no = decide(s, a, byFoe);
-  if (!byFoe) follow(s); // the opponent decides within a week, and the week ends with this
+  if (!no && !byFoe) follow(s); // a refused decision changes nothing, or a replay would differ. The opponent decides within a week, and the week ends with this
   if (!no && !byFoe) {
     Json entry = Json::array();
     entry.items = {Json(s.week), a};

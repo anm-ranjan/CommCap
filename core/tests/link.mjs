@@ -4,7 +4,7 @@
 // inland: both towns have prices of their own. The first one has a harbour, the second one woods and wide fields instead.
 const [how = 'native', side = 'market', one = '0', two = '1', way = 'road', weeks = '480', kind = 'plain', send = '0'] = process.argv.slice(2);
 process.env.COMMCAP_CORE = how;
-const { ask, only, country } = await import('./player/core.mjs'), js = f => import(new URL('../../commcap-town/js/' + f, import.meta.url).href);
+const { ask, only, askCountry } = await import('./player/core.mjs'), js = f => import(new URL('../../commcap-town/js/' + f, import.meta.url).href);
 const R = await js('rules.js'), { makeTown, roadMap } = await js('town.js'), { SEEDS } = await js('seeds.js');
 const make = i => { const seed = SEEDS[+i], T = makeTown(seed), { town, ...open } = R.newGame(T, seed, 'calm', side); return ask({ ...open, map: roadMap(T) }, [{ fn: 'split' }]).state; };
 let towns = [make(one), make(two)], link = { rng: 7, road: 0, apart: way === 'apart' };
@@ -30,7 +30,7 @@ for (let w = 0; w < +weeks; w++) {
   if (w >= 216 && w < 312) { const S = towns[0]; if (side === 'plan') { if (w % 10 < 7) S.jam.mill = 2; } else S.mill.jobs = Math.min(S.mill.jobs, 30); }
   // the player sends grain once the road is there, and the core has to refuse more than the way carries
   if (+send && w === 50) { const i = +send > 0 ? 0 : 1, r = ask(towns[i], [{ fn: 'do', a: { t: 'send', n: Math.abs(+send) }, foe: false }, { fn: 'do', a: { t: 'send', n: 5000 }, foe: false }]); if (r.results[0]) faults.push('refused: ' + r.results[0]); if (!r.results[1]) faults.push('took an impossible order'); towns[i] = r.state; }
-  ({ towns, link } = country(towns, link, 1));
+  ({ towns, link } = askCountry({ towns, link, own: true }, [{ fn: 'week' }]).country);
   if (abroad() !== sum) faults.push(`week ${w}: ${abroad() - sum} crowns too many`);
   if (w % 8 === 7) towns.forEach((S, i) => { for (const x of [...R.audit(S), ...only(S, { fn: 'mismatches' })]) faults.push(`week ${w}, town ${i}: ${x}`); });
   if (kind === 'inland') for (const S of towns) { const l = S.local; if (l.pile !== l.felled + l.got - l.sold - l.sent || l.pile < 0 || !Number.isInteger(l.pile) || !Number.isInteger(l.parcel) || l.parcel < 0) faults.push(`week ${w}: the pile of timber does not add up`); }

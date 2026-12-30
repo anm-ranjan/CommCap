@@ -60,6 +60,7 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `tests/tools.mjs` | Runs `ways`, `foe` and `schools` from `commcap-town/tools` on the core |
 | `tests/campaign.mjs` | Lets the careful players from `commcap-town/tools` play on the core, with households or with groups. `tests/player/` puts the core in the place of `rules.js` |
 | `tests/link.mjs` | Two towns apart, with a track and with a road, without a player: who moves, and whether money, goods and people add up over both |
+| `tests/country.mjs` | Two towns under one government, with a player who decides at random: one treasury, one set of laws, one vote, no trace of refused decisions, and the same game in a replay |
 | `tests/speed.mjs` | How long the needs take in C++ and in JavaScript |
 
 ## Commands
@@ -82,6 +83,7 @@ node core/tests/tram.mjs native market 0 1 432    # the same
 node core/tests/land.mjs native market 0 1 480    # side, first town, number of towns, weeks
 node core/tests/spirits.mjs native 0 1    # the same
 node core/tests/link.mjs wasm market 0 1 road 480   # side, two towns, apart|track|road, weeks, plain|inland
+node core/tests/country.mjs wasm market 0 1 1540     # side, two towns, weeks
 node core/tests/answers.mjs native market 0 1  # market or plan, first town, number of towns
 node core/tests/campaign.mjs wasm market 0 houses 4 # market or plan, town, houses or groups, terms. Takes minutes, so run it on Jarvis
 node core/tests/branch.mjs wasm open 0 /tmp/town.json # then: COMMCAP_PIN=jobs=20 COMMCAP_SLUMP=456:528 node core/tests/branch.mjs wasm go 0 /tmp/town.json

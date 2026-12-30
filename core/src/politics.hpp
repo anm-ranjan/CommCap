@@ -7,7 +7,9 @@ namespace commcap {
 /** The share of a group that would keep the present government */
 double share(const State &, const Group &);
 double approval(const State &);
-/** Support in the streets, in percent, and with the party on the communist side */
+/** How many people of this town would keep the present government */
+double support(const State &);
+/** Support in the streets of the whole country, in percent, and with the party on the communist side */
 int streets(const State &);
 int backing(const State &);
 int votes(const State &);

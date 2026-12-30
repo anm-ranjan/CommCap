@@ -183,6 +183,7 @@ std::optional<std::string> repay(State &s, const std::string &who) {
 }
 void loans(State &s) {
   Economy &e = s.eco;
+  if (s.local && !s.local->seat) return; // they are only visible here, and paid in the seat
   if (e.frozen) e.frozen--;
   for (auto &l : e.loans) {
     receive(s, l);

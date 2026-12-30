@@ -7,6 +7,8 @@
 
 namespace commcap {
 struct State;
+/** What a vote needs to know about the other town under the same government. n is 0 when there is none. */
+struct Voters { double n = 0, support = 0; };
 struct Local {
   double grain = 1;    // against the usual price
   double timber = 126; // crowns for one load
@@ -14,6 +16,9 @@ struct Local {
   double woods = 0;    // how much can be felled in a week at the most
   double fields = 1;   // the harvest against that of an ordinary town
   bool sea = true;     // whether ships come here
+  bool seat = true;    // the treasury of the country lies here, and interest is paid here
+  Voters voters;       // in the other town
+  double nation = -1;  // trust in the whole country as the week began. Below 0: this town is all there is.
   double rest = 0;     // a part of a load that is not felled yet
   double send = 0;     // communist side: grain you have ordered to the other town each week
   double carts = 0;    // how much grain the way can carry in a week, as link() found it last. 0: there is no way.
