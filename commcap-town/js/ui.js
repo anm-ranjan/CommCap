@@ -1,7 +1,7 @@
 // Screens and controls. Every decision goes through act() in the rules.
 import { makeTown } from './town.js';
 import { SEEDS } from './seeds.js';
-import { makeView } from './view.js';
+import * as Picture from './view.js';
 import * as Core from './core.js';
 import * as Rules from './rules.js';
 import * as Grid from './electric.js';
@@ -258,6 +258,7 @@ function townsfolk() {
   }</p>`;
 }
 
+let { makeView } = Picture; // open the page with ?view=godot for the new picture
 function start(state) {
   view?.dispose();
   $('marks').innerHTML = '';
@@ -2920,6 +2921,7 @@ function boot(data) {
   setTimeout(async () => {
     try {
       await Core.ready;
+      if (new URLSearchParams(globalThis.location?.search).get('view') === 'godot') ({ makeView } = await import('./godot.js'));
     } catch (e) {
       console.error(e);
       $('wait').textContent = 'The rules of the game could not be loaded. Check your connection and open the page again.';

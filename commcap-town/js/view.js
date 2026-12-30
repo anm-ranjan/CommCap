@@ -1,9 +1,11 @@
 // Graphics only. Reads the town and the game state, never changes them.
 import * as T from '../vendor/three.module.min.js';
-import { SIZE, ROAD, heightAt, track } from './town.js';
-import { linked, siteOf } from './rules.js';
+import { SIZE, ROAD, heightAt } from './town.js';
+import { siteOf } from './rules.js';
 import { coalNeed, output } from './electric.js';
 import { makeLife, neglect, shutters, rooms, idling } from './life.js';
+import { makeTraffic, PAINT } from './traffic.js';
+import { makeCamera, makeLooks } from './camera.js';
 
 const C = { grass: '#8fae5b', dry: '#b5b468', rock: '#a59b8b', sand: '#e6d3a0', bed: '#4f8f96', earth: '#8d6b4f', road: '#cdbfa6', kerb: '#a8987e', stone: '#b9b2a6', brick: '#b4523a', brick2: '#c96f4a', wall: '#f3e8d2', wall2: '#e9cfa6', wall3: '#d9e2dc', roof: '#a63f2c', roof2: '#7d4a3a', slate: '#4e5f6b', wood: '#8a5f3c', dark: '#35302e', glass: '#ffe6a1', white: '#fbf7ee', green: '#5f9145', sea: '#2f8c99', red: '#d2452f', blue: '#2d6f8a', yellow: '#edb33c' };
 const col = {}; const rgb = c => (col[c] ??= new T.Color(c));
@@ -150,7 +152,7 @@ export function makeView(host, town, on) {
 
   // Things that move: people, carts, the ferry, ships, smoke
   // Where everybody is comes from life.js, which reads the real numbers. Here they only get a shape and a colour.
-  const life = makeLife(town), CROWD = 364, SEATS = 40; // the last figures ride: 16 on the main road, 8 on each line to new land
+  const life = makeLife(town), traffic = makeTraffic(town, life), { trunk, shuttles, LINES, spot } = traffic, CROWD = 364, SEATS = 40; // the last figures ride: 16 on the main road, 8 on each line to new land
   const TRADE = { kiln: '#b4523a', farm: '#e0b83e', mill: '#2d6f8a', shop: '#8a5aa0', service: '#8a5aa0', port: '#3fa7a0', build: '#ee8a2a', clinic: '#ffffff', school: '#4d8a4a', pension: '#a9a39a', owner: '#35302e', out: '#5f5a57', strike: '#e0a02f', patrol: '#1f2f52', cannery: '#7fb6d8', furniture: '#8a5f3c', engines: '#7a2f2a', appliances: '#d86a8a', pupil: '#e8564a', street: '#e8564a' };
   const LOAD = { bricks: '#c2583c', food: '#e6c04a', cloth: '#6f9fc4', tea: '#6d8a4a', coal: '#2b2a2e', machines: '#8b9298', timber: '#a9784a', fish: '#9cc3d6', furniture: '#7d4a3a', engines: '#4b4a50', appliances: '#f0ece2' };
   const figure = inst(one(k => k.cyl(0, 0, 0, .13, .09, .34, C.white, 6).cyl(0, .34, 0, .09, .07, .16, '#a06a48', 6)), new T.MeshLambertMaterial({ vertexColors: true }), CROWD);
@@ -173,70 +175,36 @@ export function makeView(host, town, on) {
     let n = 0; for (const [id, goods] of list) { const b = town.lots[id], fx = b.uz * b.side, fz = -b.ux * b.side, row = yard(b), m = row.length; goods.forEach((g, i) => { if (n >= PILES || i >= m * 2) return; const [x, z] = row[i % m]; D.position.set(x, H(x, z) - .03 + (i >= m ? .24 : 0), z); D.rotation.set(0, Math.atan2(fx, fz) + (i * 7 % 5 - 2) * .06, 0); D.scale.setScalar(1); D.updateMatrix(); piles.setMatrixAt(n, D.matrix); piles.setColorAt(n++, rgb(LOAD[g])); }); }
     piles.count = n; piles.instanceMatrix.needsUpdate = true; if (piles.instanceColor) piles.instanceColor.needsUpdate = true; gl.shadowMap.needsUpdate = true;
   }
-  const tint = ['#c8452f', '#2d6f8a', '#edb33c', '#4d7a4a', '#f3e8d2', '#7b5a8c'].map(c => new T.Color(c));
+  const tint = PAINT.map(c => new T.Color(c));
   // Politics in the street: a rally where the opponent campaigns, pickets at the gate, a crowd at the town hall, posters
   const crowd = inst(one(k => k.cyl(0, 0, 0, .13, .09, .34, C.white, 6).cyl(0, .34, 0, .09, .07, .16, '#a06a48', 6)), new T.MeshLambertMaterial({ vertexColors: true }), 72), boards = inst(one(k => k.cyl(0, 0, 0, .03, .03, 1, C.wood, 4).box(0, .75, 0, .62, .4, .05, C.white)), new T.MeshLambertMaterial({ vertexColors: true }), 24); crowd.count = boards.count = 0;
-  const SIDE = { cutter: '#2f5f9a', spender: '#8a4a9a', hard: '#a82a24', reform: '#2f8a5a' }, PROTEST = '#e0a02f'; let gather = '';
-  const street = (x, z) => { let r = null, j = 0, d = 1e9; for (const q of town.roads) q.pts.forEach((p, i) => { const e = Math.hypot(p[0] - x, p[1] - z); if (e < d) { d = e; r = q; j = i; } }); return [r, j]; };
+  let gather = null;
   function meet(S) {
-    const F = S.foe, at = [], hall = town.lots.find(b => b.kind === 'hall'), mill = town.lots.find(b => b.kind === 'mill'), sum = Object.values(F.pull).reduce((a, b) => a + b, 0) / 12;
-    if (F.focus && !F.power) { const b = spot[F.focus.id]; at.push([b.x, b.z, 8 + Math.min(20, Math.round(F.pull[F.focus.id])), SIDE[F.k], 3]); }
-    if (S.strike) { const b = S.strike.at === 'mill' ? mill : town.lots.find(l => l.kind === S.strike.at) || mill; at.push([b.x, b.z, 18, PROTEST, 4]); }
-    if (S.over2 > 4 && hall) at.push([hall.x, hall.z, 24, PROTEST, 5]);
-    if (F.power && S.week < F.busy) { const g = S.groups.find(g => F.pull[g.id] === Math.max(...Object.values(F.pull))); if (g) at.push([spot[g.id].x, spot[g.id].z, 12, '#edb33c', 2]); }
-    const posters = F.power ? 3 : Math.min(6, Math.round(sum * .6)), key = JSON.stringify([at, posters, F.k]); if (key === gather) return; gather = key;
-    let n = 0, m = 0; const put = (mesh, i, r, j, o, s, turn) => { const a = r.pts[Math.max(0, Math.min(r.pts.length - 2, j))], q = Math.max(0, Math.min(r.pts.length - 2, j)), b = r.pts[q + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; D.position.set(a[0] - dz / l * o, r.y[q] + .05, a[1] + dx / l * o); D.rotation.set(0, Math.atan2(dx, dz) + turn, 0); D.scale.setScalar(s); D.updateMatrix(); mesh.setMatrixAt(i, D.matrix); };
-    for (const [x, z, size, color, signs] of at) { const [r, j] = street(x, z), w = Math.ceil(size / 4); for (let i = 0; i < size && n < 72; i++) { put(crowd, n, r, j + Math.floor(i / 4) - (w >> 1), (i % 4 - 1.5) * .26 + (i * 7 % 5 - 2) * .03, 1.15, i); crowd.setColorAt(n++, i % 3 ? tint[i % 6] : new T.Color(color)); } for (let i = 0; i < signs && m < 24; i++) { put(boards, m, r, j + Math.round((i + .5) * w / signs) - (w >> 1), i % 2 ? .3 : -.3, 1.3, 1.57); boards.setColorAt(m++, new T.Color(color)); } }
-    ['harbour', 'old', 'quarry'].forEach((d, q) => { const [r, j] = street(...town.heart[d]); for (let i = 0; i < Math.ceil((posters - q) / 3) && m < 24; i++) { put(boards, m, r, j + 4 + i * 5 - (j > r.pts.length / 2 ? 14 : 0), .85, 1.1, 0); boards.setColorAt(m++, new T.Color(SIDE[F.k])); } });
-    for (const q of [crowd, boards]) { q.count = q === crowd ? n : m; q.instanceMatrix.needsUpdate = true; if (q.instanceColor) q.instanceColor.needsUpdate = true; }
+    const now = traffic.rally(S); if (now === gather) return; gather = now;
+    const put = (mesh, i, a, s) => { D.position.set(a.x, a.y, a.z); D.rotation.set(0, a.ry, 0); D.scale.setScalar(s); D.updateMatrix(); mesh.setMatrixAt(i, D.matrix); mesh.setColorAt(i, rgb(a.color)); };
+    now.people.forEach((a, i) => put(crowd, i, a, 1.15)); now.boards.forEach((a, i) => put(boards, i, a, a.held ? 1.3 : 1.1));
+    for (const q of [crowd, boards]) { q.count = q === crowd ? now.people.length : now.boards.length; q.instanceMatrix.needsUpdate = true; if (q.instanceColor) q.instanceColor.needsUpdate = true; }
   }
-  const m1 = town.roads[0], trunk = [...m1.pts.map((p, i) => [p[0], m1.y[i], p[1]]), ...m2.pts.slice(1).map((p, i) => [p[0], m2.y[i + 1], p[1]])], cut0 = m1.pts.length + link.from - 4, cut1 = m1.pts.length + link.to + 3;
   // Cars appear one by one as families buy them
   const autos = inst(one(k => k.box(0, .1, 0, .4, .2, .95, C.white).box(0, .3, -.05, .34, .2, .48, C.white).box(0, .32, -.05, .36, .13, .4, C.glass)), new T.MeshLambertMaterial({ vertexColors: true }), 16); autos.count = 0; for (let i = 0; i < 16; i++) autos.setColorAt(i, tint[(i * 5) % 6]);
-  const drives = Array.from({ length: 16 }, (_, i) => ({ s: (i * 1.7 + .5) * trunk.length / 28, v: (2.6 + (i % 4) * .3) * (i % 2 ? 1 : -1) }));
   const hull = (k, c, l) => { k.box(0, -.25, 0, 1.5, .8, l, c).box(0, -.25, l / 2 + .35, .9, .8, .75, c).box(0, .5, 0, 1.6, .1, l + .1, C.white); };
   const ship = one(k => { hull(k, C.dark, 5.4); k.box(0, .6, -1.2, 1.1, .9, 1.7, C.white).windows(-.3, .3, .95, -.35, 3, 1, C.slate, .2, .25).cyl(0, 1.5, -1.3, .3, .26, 1.1, C.red, 8).box(0, .6, 1.4, 1.1, .5, 1.6, C.wood).cyl(0, .6, .3, .06, .04, 2.4, C.wood, 4); }), boat = new T.Mesh(one(k => { k.box(0, -.15, 0, 1.3, .4, 2.2, C.wood).box(0, .25, .2, .7, .3, .8, C.brick).cyl(.45, .2, -.8, .05, .05, 1, C.dark, 4); }), mat); scene.add(boat); const boat2 = new T.Mesh(boat.geometry, mat); boat2.visible = false; scene.add(boat2);
   // Tram: rails in the middle of the main road, carts keep to the edges once it runs
   const trams = inst(one(k => k.box(0, .1, 0, .34, .14, 1.5, C.dark).box(0, .24, 0, .36, .42, 1.6, C.red).box(0, .66, 0, .32, .07, 1.5, C.white).windows(-.09, .09, .36, .8, 2, 1, C.glass, .12, .2)), mat, 5); trams.count = 0; let tracks = null, laid = '';
-  const LINES = Object.keys(town.land || {}), shuttles = Object.fromEntries(LINES.map((d, i) => [d, { pts: track(town, d), s: 5, v: 3, i }])); // one tram goes to and fro on each line to new land
   /** The tracks lie as soon as a line runs. Trams that do not run wait below the ground. */
   function rails(S) {
     const list = [...(S.tram ? [trunk] : []), ...LINES.filter(d => S.lines?.[d]).map(d => shuttles[d].pts)], key = `${!!S.tram} ${LINES.filter(d => S.lines?.[d])}`; if (key === laid || (!laid && !list.length)) return; laid = list.length ? key : '';
     if (tracks) { scene.remove(tracks); tracks.geometry.dispose(); tracks = null; } trams.count = list.length ? 5 : 0; D.position.set(0, -20, 0); D.rotation.set(0, 0, 0); D.scale.setScalar(1); D.updateMatrix(); for (let i = 0; i < 5; i++) trams.setMatrixAt(i, D.matrix); trams.instanceMatrix.needsUpdate = true; if (!list.length) return;
     const k = new Kit(); for (const pts of list) for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz); if (!l) continue; const f = (p, o) => [p[0] - dz / l * o, p[1] + .075, p[2] + dx / l * o]; for (const o of [-.14, .1]) k.quad(f(a, o + .04), f(b, o + .04), f(b, o), f(a, o), C.dark); } scene.add(tracks = k.mesh(mat)); tracks.castShadow = false;
   }
-  const rides = [{ s: 4, v: 3 }, { s: trunk.length * .6, v: -3 }];
-  const fleet = Array.from({ length: 3 }, (_, i) => { const m = new T.Mesh(ship, mat); m.castShadow = false; m.visible = false; scene.add(m); return { m, t: -1, i }; });
+  const fleet = Array.from({ length: 3 }, (_, i) => { const m = new T.Mesh(ship, mat); m.castShadow = false; m.visible = false; scene.add(m); return m; });
   const puff = new T.InstancedMesh(new T.IcosahedronGeometry(.42, 1), new T.MeshLambertMaterial({ color: '#efece6', transparent: true, opacity: .42, depthWrite: false }), 40); puff.frustumCulled = false; scene.add(puff);
-  function sail(kind) { const f = fleet.find(f => f.t < 0); if (f) { f.t = 0; f.kind = kind; } }
-  const P = town.pier, sea = [[P.x + 34 > SIZE - 6 ? P.x - 30 : P.x + 34, SIZE - 3], [P.x + 14, SIZE - 5], [P.x + 2.6, P.z1 - 3]];
-  const pathAt = t => { const [a, b, c] = sea, u = 1 - t; return [u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]; };
 
-  // Camera: one finger or left button moves, two fingers or right button turn, wheel or pinch zooms
-  const hs = Object.values(town.heart), eye = { x: (Math.min(...hs.map(p => p[0])) + Math.max(...hs.map(p => p[0]))) / 2, z: 74, d: host.clientWidth < host.clientHeight * 1.05 ? 128 : 112, a: -.3 }; let wantEye = null;
-  const tilt = () => .5 + .42 * Math.min(1, eye.d / 130);
-  function aim() { eye.d = Math.max(13, Math.min(215, eye.d)); eye.x = Math.max(4, Math.min(SIZE - 4, eye.x)); eye.z = Math.max(4, Math.min(SIZE - 4, eye.z)); const p = tilt(), y = Math.max(0, H(eye.x, eye.z)), c = Math.cos(p) * eye.d; cam.position.set(eye.x + Math.sin(eye.a) * c, y + Math.sin(p) * eye.d, eye.z + Math.cos(eye.a) * c); cam.lookAt(eye.x, y + .5, eye.z); }
-  const ptr = new Map(); let moved = 0, pinch = null; const cv = gl.domElement;
-  const drag = (dx, dy) => { const k = eye.d * .00155 * 780 / Math.max(420, cv.clientHeight), c = Math.cos(eye.a), s = Math.sin(eye.a); eye.x -= (dx * c + dy * s * 1.25) * k; eye.z -= (-dx * s + dy * c * 1.25) * k; };
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (ptr.size === 1) moved = 0; pinch = null; wantEye = null; });
-  cv.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; moved += Math.abs(dx) + Math.abs(dy); if (ptr.size === 1) { if (e.buttons & 2 || e.shiftKey) eye.a -= dx * .006; else drag(dx, dy); } else if (ptr.size === 2) { const [a, b] = [...ptr.values()], l = Math.hypot(a[0] - b[0], a[1] - b[1]), g = Math.atan2(a[1] - b[1], a[0] - b[0]); if (pinch) { eye.d *= pinch[0] / Math.max(20, l); let t = g - pinch[1]; if (t > 3.14) t -= 6.283; if (t < -3.14) t += 6.283; eye.a += t; drag(dx / 2, dy / 2); } pinch = [l, g]; } });
-  const up = e => { ptr.delete(e.pointerId); pinch = null; if (moved < 7 && e.type === 'pointerup') pick(e); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', e => e.preventDefault());
-  cv.addEventListener('wheel', e => { e.preventDefault(); wantEye = null; eye.d *= Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .0016); }, { passive: false });
+  const cv = gl.domElement, camera = makeCamera(host, cv, town, { tap: (x, y) => pick(x, y) }), { eye, screen } = camera;
+  function aim() { cam.position.set(...camera.from); cam.lookAt(...camera.to); }
   const ray = new T.Raycaster();
-  function pick(e) { const r = cv.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const hit = built && ray.intersectObject(built)[0]; if (!hit) return on.pick(null); let best = null, bd = 9; for (const b of town.lots) { const d = Math.hypot(b.x - hit.point.x, b.z - hit.point.z); if (d < bd && d < (b.w + b.d) / 2) { bd = d; best = b; } } on.pick(best); }
-  const V = new T.Vector3();
-  /** Finds the place from which everything that stands is in view, between the bar at the top and the sheet at the bottom */
-  function fit(now) {
-    const was = { ...eye }, w = cv.clientWidth, h = cv.clientHeight, box = [16, w < h ? 84 : 30, w - 16, h - pad - 30], all = [...live.values()]; if (!all.length || !w) return;
-    for (let i = 0; i < 12; i++) {
-      aim(); cam.updateMatrixWorld(); const p = all.map(b => screen(b.x, b.y + 1, b.z)).filter(Boolean); if (!p.length) break; const xs = p.map(q => q[0]), ys = p.map(q => q[1]), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys);
-      eye.d *= Math.max(.7, Math.min(1.4, Math.max((b - a) / (box[2] - box[0]), (d - c) / (box[3] - box[1])))); drag((box[0] + box[2] - a - b) / 2, (box[1] + box[3] - c - d) / 2);
-    }
-    aim(); const to = { x: eye.x, z: eye.z, d: eye.d }; if (now) wantEye = null; else { Object.assign(eye, was); wantEye = to; }
-  }
-  const screen = (x, y, z) => { V.set(x, y, z).project(cam); return V.z < 1 ? [(V.x + 1) / 2 * cv.clientWidth, (1 - V.y) / 2 * cv.clientHeight] : null; };
-  let pad = 0; // how much of the picture the sheet covers at the bottom. The town moves up by half of it.
-  function size() { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return; gl.setSize(w, h, false); cv.style.width = w + 'px'; cv.style.height = h + 'px'; cam.aspect = w / h; cam.fov = w < h ? 48 : 36; cam.setViewOffset(w, h, 0, pad / 2, w, h); } const ro = new ResizeObserver(size); ro.observe(host); size();
+  function pick(x, y) { ray.setFromCamera(new T.Vector2(x / camera.w * 2 - 1, 1 - y / camera.h * 2), cam); const hit = built && ray.intersectObject(built)[0]; if (!hit) return on.pick(null); let best = null, bd = 9; for (const b of town.lots) { const d = Math.hypot(b.x - hit.point.x, b.z - hit.point.z); if (d < bd && d < (b.w + b.d) / 2) { bd = d; best = b; } } on.pick(best); }
+  function size() { if (!camera.size()) return; const { w, h, fov, pad } = camera; gl.setSize(w, h, false); cv.style.width = w + 'px'; cv.style.height = h + 'px'; cam.aspect = w / h; cam.fov = fov; cam.setViewOffset(w, h, 0, pad / 2, w, h); } const ro = new ResizeObserver(size); ro.observe(host); size();
 
   let clock = 0;
   const put = (mesh, i, x, y, z, ry, sx, sy = sx) => { D.position.set(x, y, z); D.rotation.set(0, ry, 0); D.scale.set(sx, sy, sx); D.updateMatrix(); mesh.setMatrixAt(i, D.matrix); };
@@ -266,37 +234,25 @@ export function makeView(host, town, on) {
     [boat, boat2].forEach((q, i) => { const b = life.boats[i]; q.visible = b.on; q.position.set(b.x, level + .1 + Math.sin(clock * 2 + i) * .03, b.z); q.rotation.y = b.ry; });
   }
   /** Riders stand on the steps of the trams: as many as are really on their way */
-  function board(at) {
-    const all = life.riders();
-    for (let i = 0; i < 16; i++) { const r = rides[i % 2], j = i >> 1; if (i >= all) continue; const s = r.s + (Math.floor(j / 2) - 1.5) * .7, p = at(s), a = at(s - .7), b = at(s + .7), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, o = j % 2 ? .25 : -.25; put(figure, CROWD - SEATS + i, p[0] - (b[2] - a[2]) / l * o, p[1] + .2, p[2] + (b[0] - a[0]) / l * o, 0, .9); }
-    figure.instanceMatrix.needsUpdate = true;
+  function board(list) {
+    const all = traffic.riders(list); let n = CROWD - SEATS;
+    list.forEach((t, i) => all[i].forEach((f, j) => { if (n < CROWD) put(figure, n++, ...traffic.step(t, j), 0, .9); }));
   }
   /** dt in seconds of picture time, run is 0 when paused */
   function frame(S, dt, run) {
-    clock += dt * run; const k = dt * run, open = linked(S);
-    if (wantEye) { const f = 1 - Math.exp(-dt * 4.5); for (const q of ['x', 'z', 'd']) eye[q] += (wantEye[q] - eye[q]) * f; if (Math.abs(wantEye.x - eye.x) + Math.abs(wantEye.z - eye.z) + Math.abs(wantEye.d - eye.d) < .1) wantEye = null; }
-    aim();
+    clock += dt * run; const k = dt * run;
+    camera.follow(dt); aim(); traffic.tick(S, k);
     crowds(k);
-    const lane = S.tram ? .5 : .33;
-    autos.count = Math.min(16, Math.ceil((S.life?.drive || 0) * 40)); for (let i = 0; i < autos.count; i++) { const c = drives[i], L = trunk.length - 2; c.s += c.v * k * 2; if (c.s < 1 || c.s > L) { c.v = -c.v; c.s = c.s < 1 ? 1 : L; } if (!open && c.s > cut0 && c.s < cut1) { c.s = c.s < (cut0 + cut1) / 2 ? cut0 : cut1; c.v = -c.v; } const j = Math.floor(c.s), f = c.s - j, a = trunk[j], b = trunk[j + 1], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, g = c.v > 0 ? 1 : -1; D.position.set(a[0] + dx * f - dz / l * lane * g, a[1] + (b[1] - a[1]) * f + .05, a[2] + dz * f + dx / l * lane * g); D.rotation.set(0, Math.atan2(dx * g, dz * g), 0); D.scale.setScalar(.85); D.updateMatrix(); autos.setMatrixAt(i, D.matrix); } if (autos.count) autos.instanceMatrix.needsUpdate = true;
-    if (S.tram) { const L = trunk.length - 3, at = s => { const j = Math.floor(s), f = s - j, a = trunk[j], b = trunk[j + 1]; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }; if (Math.abs(rides[0].s - rides[1].s) < 5 && (rides[1].s - rides[0].s) * (rides[0].v - rides[1].v) > 0) for (const r of rides) r.v = -r.v; rides.forEach((r, i) => { r.s += r.v * k * (S.bridge.shut ? 0 : 2); if (r.s < 2) { r.s = 2; r.v = Math.abs(r.v); } if (r.s > L) { r.s = L; r.v = -Math.abs(r.v); } const p = at(r.s), a = at(Math.max(0, r.s - .7)), b = at(Math.min(L + 1, r.s + .7)); D.position.set(p[0], p[1] + .05, p[2]); D.rotation.set(0, Math.atan2(b[0] - a[0], b[2] - a[2]), 0); D.scale.setScalar(1); D.updateMatrix(); trams.setMatrixAt(i, D.matrix); }); trams.instanceMatrix.needsUpdate = true; board(p => at(Math.max(0, Math.min(L + 1, p)))); }
-    for (const d of LINES) {
-      const r = shuttles[d], L = r.pts.length - 2; if (!S.lines?.[d]) continue;
-      const at = s => { s = Math.max(0, Math.min(L, s)); const j = Math.floor(s), f = s - j, a = r.pts[j], b = r.pts[j + 1]; return [0, 1, 2].map(q => a[q] + (b[q] - a[q]) * f); };
-      r.s += r.v * k * 2; if (r.s < 5) { r.s = 5; r.v = Math.abs(r.v); } if (r.s > L - 1) { r.s = L - 1; r.v = -Math.abs(r.v); } // it stops short of the main road, where the other trams pass
-      const p = at(r.s), a = at(r.s - .7), b = at(r.s + .7), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, all = life.riders(d);
-      D.position.set(p[0], p[1] + .05, p[2]); D.rotation.set(0, Math.atan2(b[0] - a[0], b[2] - a[2]), 0); D.scale.setScalar(1); D.updateMatrix(); trams.setMatrixAt(2 + r.i, D.matrix);
-      for (let i = 0; i < Math.min(8, all); i++) { const o = i % 2 ? .25 : -.25, q = at(r.s + ((i >> 1) - 1.5) * .7); put(figure, CROWD - SEATS + 16 + r.i * 8 + i, q[0] - (b[2] - a[2]) / l * o, q[1] + .2, q[2] + (b[0] - a[0]) / l * o, 0, .9); }
+    const cars = traffic.cars(S); autos.count = cars.length; cars.forEach((c, i) => put(autos, i, c.x, c.y, c.z, c.ry, .85)); if (cars.length) autos.instanceMatrix.needsUpdate = true;
+    if (laid) {
+      const list = traffic.trams(S); for (const t of list) put(trams, t.id, t.x, t.y + .05, t.z, t.ry, 1);
+      board(list); trams.instanceMatrix.needsUpdate = figure.instanceMatrix.needsUpdate = true;
     }
-    if (laid) trams.instanceMatrix.needsUpdate = figure.instanceMatrix.needsUpdate = true;
     { const up = S.water ? .95 : 0; water.position.y += (-2.45 + up - water.position.y) * Math.min(1, dt * .8); }
-    for (const f of fleet) { f.m.visible = f.t >= 0; if (f.t < 0) continue; f.t += k * .085; const t = f.t < 1 ? f.t : f.t < 1.6 ? 1 : 2.6 - f.t, q = 1 - (1 - t) * (1 - t); if (f.t > 2.6) { f.t = -1; continue; } const a = pathAt(q), b = pathAt(Math.min(1, q + .01)), c = pathAt(Math.max(0, q - .01)); f.m.position.set(a[0], water.position.y + 2.5 + Math.sin(clock * 1.4 + f.i) * .04, a[1]); f.m.rotation.y = Math.atan2(b[0] - c[0], b[1] - c[1]) + (f.t > 1.6 ? 0 : 0); }
+    { const out = traffic.ships(); fleet.forEach((m, i) => { const s = out.find(s => s.i === i); m.visible = !!s; if (!s) return; m.position.set(s.x, water.position.y + 2.5 + Math.sin(clock * 1.4 + i) * .04, s.z); m.rotation.y = s.ry; }); }
     let n = 0; for (const b of town.lots) { const c = CHIMNEY[b.kind]; if (!c || !live.has(b.id)) continue; const power = b.kind === 'station' ? Math.min(1, coalNeed(S) / 60) * (output(S) > 0 ? 1 : 0) : b.kind === 'mill' ? S.mill.jobs / 82 * (1 - idling(S, 'mill')) : S.kiln.jobs / 86 * (1 - idling(S, 'kiln')), fx = b.uz * b.side, fz = -b.ux * b.side; for (let i = 0; i < 10; i++) { const t = (clock * .09 + i / 10) % 1; D.position.set(b.x + fz * c[0] + fx * c[2] + t * 5, b.y + c[1] + t * 5.5, b.z - fx * c[0] + fz * c[2] - t * 1.6); D.rotation.set(0, 0, 0); D.scale.setScalar(i / 10 < power ? (.45 + t * 2.1) * (t > .8 ? (1 - t) * 5 : 1) : 0); D.updateMatrix(); if (n < 40) puff.setMatrixAt(n++, D.matrix); } } puff.count = n; puff.instanceMatrix.needsUpdate = true;
     const se = Math.floor(S.week % 48 / 12); leaf[1].color.lerp(rgb(paint ? '#8b9499' : SEASON[se]), Math.min(1, dt * (paint ? 6 : 1.5))); leaf[0].color.copy(mat.color);
     gl.render(scene, cam);
   }
-  // Where each person stands: at their work or home, each at a different building
-  const spot = {}; { const used = new Set(), find = (kind, d, n = 0) => { const l = town.lots.filter(b => b.kind === kind && (!d || b.district === d) && !used.has(b.id)); const b = l[n % l.length]; used.add(b.id); return b; }; const W = { themba: ['kiln'], palesa: ['cottage', 'quarry', 6], baraka: ['farm', 'quarry'], ines: ['shop', 'old'], tomas: ['cottage', 'old', 9], nandi: ['clinic', 'old'], rosa: ['school', 'old'], karel: ['cottage', 'old', 24], amara: ['mill'], davi: ['cottage', 'harbour', 15], jonah: ['harbour'], yara: ['cottage', 'harbour', 3] }; for (const id in W) spot[id] = find(...W[id]); }
-  const go = (x, z, d) => { wantEye = { x, z, d: d || eye.d }; };
-  return { tint: wash, whole: (now) => fit(now), cover: px => { if (px !== pad) { pad = px; size(); } }, frame, refresh, sail, screen, spot, gl, eye, size, zoom: f => { wantEye = null; eye.d *= f; }, turn: a => (eye.a += a), look: id => { const b = spot[id]; go(b.x, b.z, Math.min(eye.d, 46)); }, lookLot: id => { const b = town.lots[id]; if (b) go(b.x, b.z, Math.min(eye.d, 44)); }, lookBridge: () => { const p = m2.pts[(link.b0 + link.b1) >> 1]; go(p[0], p[1], Math.min(eye.d, 55)); }, bridgeSpot: () => { const i = (link.b0 + link.b1) >> 1; return [m2.pts[i][0], m2.y[i] + 2, m2.pts[i][1]]; }, dispose: () => { ro.disconnect(); gl.dispose(); cv.remove(); } };
+  return { tint: wash, whole: now => camera.fit([...live.values()], now), cover: px => { if (px !== camera.pad) { camera.pad = px; size(); } }, frame, refresh, sail: traffic.sail, screen, spot, gl, eye, size, zoom: camera.zoom, turn: camera.turn, ...makeLooks(town, spot, camera), dispose: () => { ro.disconnect(); camera.dispose(); gl.dispose(); cv.remove(); } };
 }
