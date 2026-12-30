@@ -1976,6 +1976,8 @@ function planPanel() {
         b = S.bosses[k],
         fresh = S.seen[k] && S.week - S.seen[k] < 12;
       return `<div class="job" id="firm-${k}"><div class="row"><h3>${F.name}</h3><span class="soft">${h[k]} of ${C.room(S, k)} households</span></div>${
+        k === 'shop' && C.shopsLack(S) ? `<p class="hold">The shops need about ${num(C.shopsLack(S))} more households to serve everybody.</p>` : ''
+      }${
         h[k] > C.room(S, k) + 3
           ? `<p class="hold">${num(h[k] - C.room(S, k))} households are paid here and have nothing to do. A factory, the farm or a new hall could use them.</p>`
           : ''

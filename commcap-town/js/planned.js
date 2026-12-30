@@ -65,6 +65,8 @@ export const room = (S, k) => (['shop', 'service'].includes(k) ? round({ shop: 6
 export const loomLevel = S => (1 + 0.45 * S.mill.level * E.loomFit(S) * powered(S)) * S.mill.skill;
 /** Shops need one household for about 18 that they serve */
 export const clerks = S => Math.ceil(all(S) / 18);
+/** How many more people the state shops need to hand out everything that people want to buy */
+export const shopsLack = S => Math.max(0, Math.ceil(clerks(S) / (S.reforms.shops ? 1.3 : 1)) - hands({ groups: S.groups, shift: { ...S.shift } }).shop);
 export const exists = (S, k) => !R.FIRMS[k] || open(S, k);
 
 export function stepPlan(S) {
@@ -182,11 +184,11 @@ export function planNeeds(S, g, L, net) {
 }
 export function planRemedies(S, g, add, only, { plus }) {
   const p = R.person(g.id), d = p.home, P = S.policy, set = (id, text, k, v, f) => { if (S.policy[k] !== v) add(id, text, ['budget', k], f || (T => { T.policy[k] = v; wagesOf(T); })); };
-  const less = (k, x) => T => { T.queue[k] *= x; };
+  const less = (k, x) => T => { T.queue[k] *= x; }, clerk = () => add('clerks', 'Move people to the shops, because the goods are there', ['budget', 'shop'], T => { less('food', 0.2)(T); less('cloth', 0.2)(T); });
   for (const n of R.worst(S, g).filter(n => !only || n.k === only).slice(0, only ? 9 : 4)) for (const x of n.parts) switch (x.why) {
     case 'list': add('flats', `Order flats in ${R.DISTRICTS[d]}`, ['build', 'flats', d], plus('flats', d)); add('crews', 'Move more people to the building firm', ['budget', 'build'], null, true); break;
-    case 'queuefood': add('grain', 'Order more grain from abroad', ['budget', 'grain'], less('food', 0.5), true); add('farmhands', 'Move people to the farm', ['budget', 'farm'], less('food', 0.6)); if (!S.reforms.plots) add('plots', 'Allow private plots', ['budget', 'reforms'], less('food', 0.35)); break;
-    case 'queuecloth': add('millhands', 'Move people to the mill', ['budget', 'mill'], less('cloth', 0.6), true); if (S.mill.level < 6) add('looms', 'Order new looms for the mill', ['build', 'looms'], less('cloth', 0.4)); if (P.clothPrice < 16) add('clothup', 'Raise the price of cloth, so fewer people queue', ['budget', 'clothPrice'], less('cloth', 0.7)); if (!S.reforms.shops) add('shops', 'Allow small private shops', ['budget', 'reforms'], less('cloth', 0.5)); break;
+    case 'queuefood': if (S.goods.food > 20 && shopsLack(S) > 0) clerk(); add('grain', 'Order more grain from abroad', ['budget', 'grain'], less('food', 0.5), true); add('farmhands', 'Move people to the farm', ['budget', 'farm'], less('food', 0.6)); if (!S.reforms.plots) add('plots', 'Allow private plots', ['budget', 'reforms'], less('food', 0.35)); break;
+    case 'queuecloth': if (S.goods.cloth > 20 && shopsLack(S) > 0) clerk(); add('millhands', 'Move people to the mill', ['budget', 'mill'], less('cloth', 0.6), true); if (S.mill.level < 6) add('looms', 'Order new looms for the mill', ['build', 'looms'], less('cloth', 0.4)); if (P.clothPrice < 16) add('clothup', 'Raise the price of cloth, so fewer people queue', ['budget', 'clothPrice'], less('cloth', 0.7)); if (!S.reforms.shops) add('shops', 'Allow small private shops', ['budget', 'reforms'], less('cloth', 0.5)); break;
     case 'food': set('fooddown', 'Lower the price of food', 'foodPrice', Math.max(3, P.foodPrice - 2)); if (p.work === 'pension') set('pension', 'Raise the pensions', 'pension', Math.min(150, P.pension + 30)); else set('wage', 'Raise wages', 'wage', Math.min(50, P.wage + 4)); break; case 'cloth': set('clothdown', 'Lower the price of cloth', 'clothPrice', Math.max(3, P.clothPrice - 2)); break;
     case 'rent': case 'rentup': set('rentdown', 'Lower the rent', 'rentPrice', Math.max(1, P.rentPrice - 2), T => { T.policy.rentPrice = Math.max(1, P.rentPrice - 2); for (const k in T.rent) T.rent[k] = T.policy.rentPrice; }); break;
     case 'lowwage': set('wage', 'Raise wages', 'wage', Math.min(50, P.wage + 4)); break; case 'flatpay': set('spread', 'Pay skilled work better', 'spread', 30); break; case 'pension': set('pension', 'Raise the pensions', 'pension', Math.min(150, P.pension + 30)); break;

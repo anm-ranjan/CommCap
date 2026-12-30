@@ -1,7 +1,7 @@
 // Words for a town up the river. The rules and the screens speak of the port: this turns looms into saws and the harbour into the carters' yard.
 // Only what the player reads changes. The keys, such as 'harbour' for the district and the building, stay the same everywhere.
 const yard = 'carters’ yard',
-  cap = 'Carters’ yard'; // in the accounts "Harbour" is the firm, not the district
+  cap = 'Carters’ yard'; // in the accounts and among the firms "Harbour" is the yard, not the district
 /** The first ones are whole sentences, so they come before the single words */
 const WORDS = [
   [/New ones let each weaver make far more, so cloth gets cheaper, and the mill may need fewer weavers\./g, 'New ones let each worker cut far more timber, and the mill may need fewer people.'],
@@ -38,6 +38,8 @@ const WORDS = [
   [/New looms for the mill/g, 'New saws for the mill'],
   [/State weaving mill/g, 'State sawmill'],
   [/Cloth mill/g, 'Sawmill'],
+  [/\bWeaving mill/g, 'Sawmill'],
+  [/\bweaving mill/g, 'sawmill'],
   [/Weaving families/g, 'Sawmill families'],
   [/weaving families/g, 'sawmill families'],
   [/Dock workers/g, 'Carters'],
@@ -56,6 +58,6 @@ const WORDS = [
 /** names: what the players call the towns. A town called New Harbour keeps its name. */
 export function inlandWords(text, names = []) {
   const own = names.filter(Boolean).sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const parts = String(text).replace(/<span>Harbour<\/span>/g, `<span>${cap}</span>`).split(new RegExp(`(<[^>]*>${own.map(n => '|' + n).join('')})`)); // the odd ones are tags and names
+  const parts = String(text).replace(/(<span>|<h3>|>)Harbour(<\/span>|<\/h3>|<br>)/g, `$1${cap}$2`).split(new RegExp(`(<[^>]*>${own.map(n => '|' + n).join('')})`)); // the odd ones are tags and names
   return parts.map((p, i) => (i % 2 ? p : WORDS.reduce((t, [a, b]) => t.replace(a, b), p))).join('');
 }

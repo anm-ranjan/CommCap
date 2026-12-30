@@ -1,6 +1,6 @@
 // Players for the communist side: fixed recipes, and one who looks ahead and adapts.
 // Usage: node tools/planner.mjs [part] [parts] [calm|normal|stormy] [towns]
-import { campaign } from './campaign.mjs'; import { makeTown } from '../js/town.js'; import { SEEDS } from '../js/seeds.js'; import * as R from '../js/rules.js'; import { hands, exists, room, idleCash, TARGETED } from '../js/planned.js'; import { wanting } from '../js/wants.js'; import { trained, wanted } from '../js/learning.js';
+import { campaign } from './campaign.mjs'; import { makeTown } from '../js/town.js'; import { SEEDS } from '../js/seeds.js'; import * as R from '../js/rules.js'; import { hands, exists, room, idleCash, shopsLack, TARGETED } from '../js/planned.js'; import { wanting } from '../js/wants.js'; import { trained, wanted } from '../js/learning.js';
 const B = (plan, d) => ({ t: 'build', plan, bid: 'state', d }), P = (k, v) => ({ t: 'policy', k, v });
 const base = [B('bridge'), B('flats', 'quarry'), B('looms'), B('clinic', 'quarry'), B('school', 'quarry'), B('flats', 'old'), B('park', 'quarry'), B('hall'), B('park', 'harbour'), B('park', 'old'), B('looms'), B('flats', 'harbour'), B('flats', 'quarry'), B('vocational'), B('looms'), B('flats', 'quarry'), B('clinic', 'harbour'), B('school', 'harbour')];
 const RF = k => ({ t: 'reform', k }), MV = (from, to, n) => ({ t: 'move', from, to, n });
@@ -46,6 +46,8 @@ export function adaptPlan(seed, town, pace = 'normal', watch, terms = 1) {
     if (S.week % 24 === 9) { const h = S.policy.home, v = S.fx < 5000 ? h - 25 : idleCash(S) > 0.05 && S.fx > 8000 ? h + 25 : h; if (v !== h) R.act(S, P('home', Math.max(0, Math.min(100, v)))); if (S.stale > 0.1 && S.policy.spread < 40) R.act(S, P('spread', 40));
       const w = hands(S), want = Math.round(R.population(S) * 0.055); if (w.service < want) for (const from of ['port', 'kiln', 'farm', 'mill']) if (w[from] > 34 && !R.act(S, MV(from, 'service', Math.min(10, want - w.service)))) break; }
     if (S.week % 12 === 5 && S.week > 90 && S.money.state > (idleCash(S) > 0.12 && !S.firms.length ? 13500 : 26000) && S.goods.machines >= 2) for (const k of ['engines', 'appliances', 'furniture', 'cannery']) if (!S.firms.some(f => f.k === k) && !R.act(S, { t: 'found', k })) break;
+    // Too few people hand out the goods: the card in Today says so, and names the number
+    if (S.week % 8 === 3 && shopsLack(S) > 0) { const w = hands(S), n = shopsLack(S), from = ['port', 'kiln', 'farm', 'mill', 'build', 'service'].filter(k => w[k] - n > 14).sort((a, b) => w[b] - w[a])[0]; if (from) R.act(S, MV(from, 'shop', n)); }
     R.step(S); const e = R.audit(S); if (e.length) throw new Error(S.week + ' ' + e); watch?.(S);
   }
   return S;

@@ -303,6 +303,7 @@ void Search::planned(const std::string &why) {
   const auto food = [](double x) { return [x](State &t) { t.facts.queueFood *= x; calm(t, "food", x); }; };
   const auto cloth = [](double x) { return [x](State &t) { t.facts.queueCloth *= x; calm(t, "cloth", x); }; };
   const auto cold = [](double x) { return [x](State &t) { t.facts.cold *= x; }; };
+  const auto clerks = [&] { add("clerks", "Move people to the shops, because the goods are there", {"budget", "shop"}, [=](State &t) { food(0.2)(t), cloth(0.2)(t); }); };
   const auto wage = [&] { set("wage", "Raise wages", "wage", std::min(50.0, rule("wage") + 4)); };
   const auto pension = [&] { set("pension", "Raise the pensions", "pension", std::min(150.0, rule("pension") + 30)); };
   const std::string work = p.work;
@@ -315,11 +316,13 @@ void Search::planned(const std::string &why) {
     land();
     add("crews", "Move more people to the building firm", {"budget", "build"}, {}, true);
   } else if (why == "queuefood") {
+    if (s.eco.goods.at("food") > 20 && shopsLack(s) > 0) clerks();
     if (s.local && s.local->carts > 0) add("sendfood", "Have the other town send more grain", {"act", "send"}, food(0.5), true);
     if (!inland(s)) add("grain", "Order more grain from abroad", {"budget", "grain"}, food(0.5), true);
     add("farmhands", "Move people to the farm", {"budget", "farm"}, food(0.6));
     if (!f.reformed("plots")) add("plots", "Allow private plots", {"budget", "reforms"}, food(0.35));
   } else if (why == "queuecloth") {
+    if (s.eco.goods.at("cloth") > 20 && shopsLack(s) > 0) clerks();
     if (inland(s)) add("sendcloth", "Have the other town send more cloth", {"act", "send"}, cloth(0.5), true);
     else add("millhands", "Move people to the mill", {"budget", "mill"}, cloth(0.6), true);
     if (s.mill.level < 6 && !inland(s)) add("looms", "Order new looms for the mill", {"build", "looms"}, cloth(0.4));

@@ -177,7 +177,7 @@ The player chooses one town or two on the first card. Two towns are marked there
 
 ## Still open
 
-- **Under communism the road can empty Kestrel Ford:** in 2 of 3 finished games it ended with 168 and 186 families, against 422 at the start. Without the road it kept 403 to 557. Not explained yet.
+- **Under communism the road can empty Kestrel Ford:** in 2 of 4 games it ended with 168 and 186 families, against 422 at the start. Without the road it kept 403 to 557. Cause: the shops there lose their staff, and no remedy says "Move people to the shops". Built on 30 December: the remedy, a card in Today with the numbers, a hint on the plan page, and a test player who staffs the shops. The four games are being repeated (`~/commcap-runs/two2-out`).
 - The sawmill and the carters' yard still look like the mill and the harbour building. The 3D session plans new models as its step 5.
 - The zoomed-out country from the approved picture, and the page "One year of the road".
 - A long message can touch the two buttons while a page is open on a phone.

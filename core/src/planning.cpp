@@ -462,6 +462,11 @@ double effort(State &s, const std::string &k) {
   return clamp((0.93 + (approval(s) - 45) * 0.0015 + (f.rule("wage") - 30) * 0.008 + (f.reformed("councils") ? 0.08 : 0) - q * 0.12 - f.tired * (s.houses ? TIRED : 0.35) - p.stale - idleCash(s) * (s.houses ? USELESS : 0.22) - hangover(s, k) + (t - 1) * 0.55) * lead, 0.35, 1.5);
 }
 double fit(const State &s, const std::string &k) { return jammed(s, k) ? 0.25 : clamp(0.45 + wear(s, k) / 100 * 0.65, 0.45, 1); }
+double shopsLack(const State &s) {
+  auto shift = s.facts.shift; // counting may tidy up the shifts, and that must not change the game
+  const double need = std::ceil(std::ceil(population(s) / 18.0) / (s.facts.reformed("shops") ? 1.3 : 1));
+  return std::max(0.0, need - crew(hands(s, shift), "shop"));
+}
 double places(const State &s, const std::string &k) {
   const StateFirm &f = *find(k);
   if (k == "shop" || k == "service") return jsRound(f.room * std::max(1.0, static_cast<double>(population(s)) / s.folk.start));

@@ -10,6 +10,7 @@ import { gridShare, factoryWatts, coalShort, coalNeed } from './electric.js';
 import { idling, longOut } from './life.js';
 import { where } from './lenses.js';
 import { reason, voice } from './stories.js';
+import { clerks, shopsLack, hands } from './planned.js';
 const R = { ...Rules, ...Core },
   num = v => Math.round(v).toLocaleString('en'),
   many = (n, one, more = one + 's') => `${num(n)} ${n === 1 ? one : more}`,
@@ -136,8 +137,12 @@ export function matters(S) {
   }
   if (plan)
     for (const [g, name] of [['food', 'food'], ['cloth', 'cloth']])
-      if ((S.queue?.[g] || 0) > 0.1)
-        add('queue-' + g, 35 + S.queue[g] * 70, 'ines', `Queues for ${name}`, `About ${Math.round(S.queue[g] * 100)}% of what people want to buy is not there.`, [opt('page', 'budget#shelf-' + g, 'See what stands in the way', 'Reasons, largest first'), opt('lens', 'goods', 'Follow it through the town', 'Stores, carts and shops')]);
+      if ((S.queue?.[g] || 0) > 0.1) {
+        const thin = S.goods[g] > 20 && shopsLack(S); // then the goods are there, and nobody hands them out
+        add('queue-' + g, 35 + S.queue[g] * 70, 'ines', `Queues for ${name}`, thin ? `${num(S.goods[g])} lie in store, but the shops have too few people to hand them out: ${many(hands({ groups: S.groups, shift: { ...S.shift } }).shop, 'household')}, and they need about ${num(thin + hands({ groups: S.groups, shift: { ...S.shift } }).shop)}.` : `About ${Math.round(S.queue[g] * 100)}% of what people want to buy is not there.`, [
+          ...(thin ? [opt('gofirm', 'shop', 'Send people to the shops', `${num(thin)} more are needed`)] : []),
+          opt('page', 'budget#shelf-' + g, 'See what stands in the way', 'Reasons, largest first'), opt('lens', 'goods', 'Follow it through the town', 'Stores, carts and shops')]);
+      }
   if (plan && S.fx < 2000) add('fx', 50, 'jonah', 'Foreign money runs out', `Only ${num(S.fx)} are left to pay for grain, coal and machines from abroad.`, [opt('tosell', '', 'Sell goods abroad'), opt('loan', '1', 'Borrow abroad', 'With conditions')]);
   if (plan)
     for (const k in S.wear || {})

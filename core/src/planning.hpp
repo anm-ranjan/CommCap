@@ -6,6 +6,8 @@
 namespace commcap {
 /** People in one state firm, from the list hands() gives */
 double crew(const std::vector<std::pair<std::string, double>> &hands, const std::string &firm);
+/** How many more people the state shops need to hand out everything that people want to buy */
+double shopsLack(const State &);
 /** How hard people work, and what the machines still give. About 1. */
 double effort(State &, const std::string &firm);
 double fit(const State &, const std::string &firm);
