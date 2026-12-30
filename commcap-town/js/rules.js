@@ -563,6 +563,8 @@ export function newGame(town, seed, pace = 'normal', side = 'market') {
   );
   return S;
 }
+/** What the player calls the town. The core checks a new name, and a changed file cannot bring in HTML. */
+export const townName = S => String(S.name || 'Port Selwa').replace(/[<>&"`]/g, '').slice(0, 40);
 const markets = () => ({
   px: Object.fromEntries(Object.keys(PRODUCTS).map(g => [g, { d: 1, bust: 0, boom: 0, h: [1] }])),
   sell: { cloth: false, fish: true, furniture: true, engines: true, appliances: true },

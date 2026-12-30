@@ -310,8 +310,24 @@ No reply(State &s, const Json &a) {
   answer(s, static_cast<int>(*v));
   return {};
 }
+/** The player may call the town what they like. The page shows the name inside its own text, so signs that mean something there are refused. */
+No rename(State &s, std::string v) {
+  while (!v.empty() && v.back() == ' ') v.pop_back();
+  while (!v.empty() && v.front() == ' ') v.erase(v.begin());
+  if (v.empty()) return "A town needs a name.";
+  int signs = 0;
+  for (const char x : v) {
+    const auto c = static_cast<unsigned char>(x);
+    if (c < 32 || c == 127 || x == '<' || x == '>' || x == '&' || x == '"' || x == '`') return "Please use letters, numbers, spaces and simple signs only.";
+    signs += (c & 0xC0) != 0x80; // letters such as an umlaut take several bytes
+  }
+  if (signs > 20) return "The name can have 20 letters at most.";
+  s.rest["name"] = v;
+  return {};
+}
 No decide(State &s, const Json &a, bool byFoe) {
   const std::string t = word(a, "t");
+  if (t == "name") return rename(s, word(a, "v")); // at any time, also in opposition and after a vote
   if (t == "continue") return goOn(s);
   if (!s.over.isNull()) return "The vote is over.";
   if (t != "pace" && !byFoe) if (const Answer x = actFoe(s, {t, word(a, "id"), word(a, "k")}); x.mine) return x.no;

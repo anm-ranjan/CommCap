@@ -725,7 +725,7 @@ const PANEL = {
         );
       })
       .join('')}</div>
-    ${market()}<h3>Your rival, ${R.RIVAL}</h3><div class="bars"><span>Life in Port Selwa</span><div><i style="width:${R.approval(S)}%;--c:#b8432f"></i></div><b>${Math.round(R.approval(S))}</b><span>Life in ${R.RIVAL}</span><div><i style="width:${S.rival.life}%;--c:#1d6e7c"></i></div><b>${Math.round(S.rival.life)}</b></div><p class="soft">When life is clearly better there, families move. It also signs the partners you leave alone.</p>
+    ${market()}<h3>Your rival, ${R.RIVAL}</h3><div class="bars"><span>Life in ${R.townName(S)}</span><div><i style="width:${R.approval(S)}%;--c:#b8432f"></i></div><b>${Math.round(R.approval(S))}</b><span>Life in ${R.RIVAL}</span><div><i style="width:${S.rival.life}%;--c:#1d6e7c"></i></div><b>${Math.round(S.rival.life)}</b></div><p class="soft">When life is clearly better there, families move. It also signs the partners you leave alone.</p>
     ${
       planned()
         ? ''
@@ -928,7 +928,7 @@ const PANEL = {
       })
       .join(
         '',
-      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>What this version is</h3><p class="soft">Stage 5 of 9 has begun. Every family has its own home, work, purse and vote, and goods lie in real buildings until a cart moves them. Still to come in this stage: a town that spreads, coal and more goods, culture and the press. Later: a country of several towns (6), a trading world (7), diplomacy and war (8), and 150 years (9).</p>${btn(
+      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>Name of the town</h3><label class="name"><input id="townname" type="text" maxlength="20" autocomplete="off" aria-label="Name of the town" value="${R.townName(S)}"></label>${btn('rename', '', 'Change the name')}<h3>What this version is</h3><p class="soft">Stage 5 of 9 has begun. Every family has its own home, work, purse and vote, and goods lie in real buildings until a cart moves them. Still to come in this stage: a town that spreads, coal and more goods, culture and the press. Later: a country of several towns (6), a trading world (7), diplomacy and war (8), and 150 years (9).</p>${btn(
       'new',
       '',
       ui.stop === 'new' ? 'Really start a new town?' : 'Start a new town',
@@ -2109,7 +2109,7 @@ function found() {
     .join('')}`;
 }
 function draw(force) {
-  if (held && !force) return;
+  if ((held || document.activeElement?.id === 'townname') && !force) return; // nobody wants to lose what they are typing
   if (ui.tab === 'people' && ui.fam != null && !kin()) Object.assign(ui, { tab: 'today', fam: null, tapped: false });
   const f = document.activeElement,
     mine = $('panel').contains(f) && f.dataset ? [f.dataset.go, f.dataset.v, f.id] : null;
@@ -2142,7 +2142,7 @@ function draw(force) {
     v = R.votes(S),
     left = Math.ceil((R.TERM * S.term - S.week) / 48);
   $('when').innerHTML =
-    `Port Selwa<small>Year ${Math.min(8 * S.term, d.year)} of ${8 * R.TERMS}\n${d.season.toLowerCase()}</small>`;
+    `${R.townName(S)}<small>Year ${Math.min(8 * S.term, d.year)} of ${8 * R.TERMS}\n${d.season.toLowerCase()}</small>`;
   $('stats').innerHTML = `<span><b class="${S.money.state < 0 ? 'bad' : ''}">${num(S.money.state)}</b><small>${
     R.debt(S) > 0 ? 'owes ' + num(R.debt(S)) : 'crowns'
   }</small></span><span><b class="${v >= 50 ? 'good' : 'bad'}">${v}%</b><small>${
@@ -2434,6 +2434,11 @@ const GO = {
     R.act(S, { t: 'policy', k: 'dept', v: !S.policy.dept });
     draw(true);
   },
+  rename: () => {
+    const no = R.act(S, { t: 'name', v: $('townname').value });
+    toast(no || `The town is called ${R.townName(S)} now.`, no ? 'bad' : 'good');
+    if (!no) draw(true);
+  },
   new: () => {
     if (ui.stop !== 'new') {
       ui.stop = 'new';
@@ -2658,8 +2663,8 @@ const P = id => face(id, S.groups.find(g => g.id === id).trust);
 function intro(old) {
   card(
     old
-      ? `<h2>Welcome back</h2><p>Port Selwa waited for you in year ${R.date(S.week).year}.</p>${btn('resume', '', 'Continue', 'class="main"')}${btn('fresh', '', 'Start a new town')}`
-      : `<h2>Port Selwa needs a leader</h2><p>You decide what gets paid for. The town builds itself. A campaign lasts 32 years. Every eight years you are judged, and you need half of the votes. An opponent waits for your mistakes. If you lose, the opponent governs, and you can win the town back.</p><h3>Which system?</h3><div class="acts">${[
+      ? `<h2>Welcome back</h2><p>${R.townName(S)} waited for you in year ${R.date(S.week).year}.</p>${btn('resume', '', 'Continue', 'class="main"')}${btn('fresh', '', 'Start a new town')}`
+      : `<h2>${R.townName(S)} needs a leader</h2><p>You decide what gets paid for. The town builds itself. A campaign lasts 32 years. Every eight years you are judged, and you need half of the votes. An opponent waits for your mistakes. If you lose, the opponent governs, and you can win the town back.</p><h3>Which system?</h3><div class="acts">${[
           ['market', 'Capitalism', 'Firms are private. You tax, trade and build, and voters judge you.'],
           [
             'plan',

@@ -1,5 +1,5 @@
 // Text only. WHY turns the largest loss from the rules into a sentence; QUOTE says it in the person's voice.
-import { DISTRICTS, FIRMS, person } from './rules.js';
+import { DISTRICTS, FIRMS, person, townName } from './rules.js';
 import { rescue, shield, heat } from './capital.js';
 import { forecast, free } from './arrivals.js';
 const n1 = v => (Math.round(v * 10) / 10).toString(), PLACE = { kiln: 'the brickworks', mill: 'the mill', port: 'the harbour', build: 'the building sites', farm: 'the farms', shop: 'the shops' };
@@ -117,7 +117,7 @@ export const ASK = {
     const w = s.wave, f = forecast(s, w.n, power).filter(r => r.short > 0), months = Math.max(1, Math.round((w.at - s.week) / 4)), can = Math.min(w.n, free(s));
     const [title, text, folk] = {
       war: ['Families are fleeing a war', `There is war on Umbeya's coast. About ${w.n} families are on their way here.`, [['nandi', 'They need a doctor and a dry room. After that, they need work.'], ['tomas', 'And where do we put them? My street is full.']]],
-      village: ['The villages are emptying', `Word is out that life is better in Port Selwa. About ${w.n} families are packing.`, [['baraka', 'My cousins are coming, all of them. There is nothing left up there.'], ['karel', 'I can use the hands. But they will want walls, too.']]],
+      village: ['The villages are emptying', `Word is out that life is better in ${townName(s)}. About ${w.n} families are packing.`, [['baraka', 'My cousins are coming, all of them. There is nothing left up there.'], ['karel', 'I can use the hands. But they will want walls, too.']]],
       rival: ['Port Varra is losing people', `Life is better here than in Port Varra, and about ${w.n} families want to change sides.`, [['jonah', 'I know half of them from the docks. Good people.'], ['palesa', 'I waited two years for my room.']]],
     }[w.k];
     return [title, `${text} The first arrive in ${months} month${months > 1 ? 's' : ''}. ${f.length ? `If all of them stay, the town will be short of ${f.map(r => `${r.short} ${r.name}`).join(', ').replace(/, ([^,]*)$/, ' and $1')}. Building sites are already counted.` : 'There is room for all of them.'}`, folk,

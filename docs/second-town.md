@@ -153,6 +153,10 @@ A new country gives its first town a harbour and makes the second one inland. Ho
 - On the communist side the same runs say little: without a player both towns decay, with or without a road.
 - Not included yet: texts in which people speak of weaving and the quay, sending factory goods from an inland town, and strikes and the mill owner's question inland.
 
+## Built: renaming a town (30 December)
+
+`{ t: 'name', v: 'New Harbour' }`, at any time, also in opposition. Up to 20 letters. Signs that mean something in HTML are refused, and the page strips them again when it shows a name. The name is part of the saved game, and a town without one is called Port Selwa. The field is in the town hall under "What happened". The same decision works for either town of a country.
+
 ## Still open
 
-- **How renaming works.** Proposal: the name is part of the saved game and changes through `act()`, like every decision. Every text asks for the name. Names are short, and the page must show them as plain text, never as HTML.
+- The new country has to give its second town the name Kestrel Ford at the start. The core does not do that yet.
