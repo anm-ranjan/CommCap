@@ -1,5 +1,6 @@
 #include "link.hpp"
 #include "households.hpp"
+#include "ledger.hpp"
 #include "people.hpp"
 #include "profile.hpp"
 #include "who.hpp"
@@ -12,6 +13,8 @@ constexpr double WEEKLY = 0.006;  // of the families who are drawn as strongly a
 constexpr double TRACK = 0.15;    // the same on the old track, against the road
 constexpr double SETTLED = 6;     // so much better must life be elsewhere before anybody thinks of it
 constexpr double ROOF = 0.6;      // what a free home there adds for a family that has none here
+constexpr double BREAD = 8;       // the usual price of a unit of food
+constexpr double KEEP = 2, SHARE = 0.5; // weeks of bread that no merchant takes away, and that the state leaves in a town
 constexpr int FEW = 14;           // a trade with so few households loses no more, as in the rest of the rules
 
 bool free(const State &s, const Household &h) {
@@ -52,6 +55,28 @@ void move(State &a, State &b, size_t at) {
 }
 } // namespace
 
+double cartage(Passage p, bool timber) { return p == Passage::Road ? (timber ? 10 : 0.5) : (timber ? 70 : 4); }
+namespace {
+/** The larger the difference between the prices, the more is sent. The town that sends keeps two weeks of bread. */
+void trade(Link &l, State &a, State &b, size_t from, bool timber) {
+  const Passage way = passage(l);
+  if (!a.local || !b.local) return;
+  const auto price = [&](const State &s) { return timber ? s.local->timber : BREAD * s.local->grain; };
+  const double each = cartage(way, timber), carts = way == Passage::Road ? (timber ? 14 : 180) : (timber ? 1 : 15), gain = price(b) - price(a) - each;
+  double n = std::floor(carts * clamp(gain / (timber ? 30 : 2), 0, 1));
+  n = std::min(n, timber ? a.local->pile : std::floor(a.eco.goods.at("food") - (a.plan() ? SHARE : KEEP) * mouths(a)));
+  if (!a.plan()) n = std::min(n, std::floor(b.eco.money.at("shop") * 0.2 / (price(a) + each)));
+  if (!(n >= 1)) return;
+  if (!a.plan()) { // on the communist side both ends belong to the state
+    const double paid = jsRound(n * price(a));
+    b.eco.money.at("shop") -= paid, b.eco.money.at("abroad") += paid;
+    a.eco.money.at("abroad") -= paid, a.eco.money.at(timber ? seller(a) : "shop") += paid;
+    pay(b, "shop", "port", n * each);
+  }
+  if (timber) a.local->pile -= n, a.local->sent += n, b.local->pile += n, b.local->got += n, l.timber[from] += n;
+  else use(a, "food", n), make(b, "food", n), l.grain[from] += n;
+}
+} // namespace
 Passage passage(const Link &l) { return l.apart ? Passage::Apart : l.road ? Passage::Road : Passage::Track; }
 double pull(const State &from, const Household &h, const State &to) {
   if (!free(from, h)) return 0;
@@ -63,6 +88,7 @@ double pull(const State &from, const Household &h, const State &to) {
 void link(Link &l, State &a, State &b) {
   const Passage way = passage(l);
   if (way == Passage::Apart || !a.houses || !b.houses || !a.over.isNull() || !b.over.isNull() || a.facts.closed || b.facts.closed || a.facts.quarantine != 0 || b.facts.quarantine != 0) return;
+  for (const bool timber : {false, true}) trade(l, a, b, 0, timber), trade(l, b, a, 1, timber);
   State *town[] = {&a, &b};
   std::array<std::vector<double>, 2> draw; // both sides look at each other before anybody leaves
   std::array<double, 2> sum{};
@@ -97,7 +123,7 @@ Link Link::read(const Json &j) {
   if (const Json *x = j.find("rng")) l.rng = static_cast<int32_t>(x->number());
   if (const Json *x = j.find("road")) l.road = x->integer();
   l.apart = j.truth("apart");
-  two("due", l.due), two("left", l.left), two("homeless", l.homeless), two("jobless", l.jobless);
+  two("due", l.due), two("left", l.left), two("homeless", l.homeless), two("jobless", l.jobless), two("grain", l.grain), two("timber", l.timber);
   return l;
 }
 Json Link::write() const {
@@ -105,7 +131,7 @@ Json Link::write() const {
   const auto two = [](const auto &x) { Json r = Json::array(); r.items = {Json(x[0]), Json(x[1])}; return r; };
   j["rng"] = static_cast<int>(rng), j["road"] = road;
   if (apart) j["apart"] = true;
-  j["due"] = two(due), j["left"] = two(left), j["homeless"] = two(homeless), j["jobless"] = two(jobless);
+  j["due"] = two(due), j["left"] = two(left), j["homeless"] = two(homeless), j["jobless"] = two(jobless), j["grain"] = two(grain), j["timber"] = two(timber);
   return j;
 }
 } // namespace commcap

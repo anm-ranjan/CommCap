@@ -100,6 +100,21 @@ No buy(State &s, const std::string &g, std::optional<double> n) {
   if (!isOpen(g) || !n || *n < 1 || *n > most) return "Unknown order.";
   if ((g == "tea" || g == "cloth") && !s.plan()) return std::string("The shops bring in foreign ") + goodName(g) + " by themselves.";
   if (s.plan() && store != 0 && !firm(s, makerOf(g))) return std::string("Without a factory of your own, nobody here can sell ") + goodName(g) + " on.";
+  if (g == "timber" && s.local) { // what lies in town comes first, at the price in town
+    Local &l = *s.local;
+    const double here = std::min(std::floor(*n), l.pile), cost = jsRound(here * l.timber), rest = std::floor(*n) - here;
+    if (here > 0 && cost > cash(s)) return "The town does not have that much money. A loan could help.";
+    if (here < 1 && !l.sea) return "No timber is for sale in town, and no ship comes here.";
+    if (here >= 1) {
+      pay(s, "state", seller(s), cost, "Timber");
+      l.pile -= here, l.sold += here;
+      make(s, "timber", here);
+      if (rest < 1) return {};
+      const auto no = l.sea ? buy(s, g, rest) : No("No ship comes here.");
+      if (no) say(s, "You got " + whole(here) + " loads of timber in town. The other " + whole(rest) + " could not be bought: " + *no, "bad");
+      return {};
+    }
+  }
   double coming = 0;
   for (const auto &o : e.orders) if (o.g == g) coming += o.n;
   if (!s.plan() && store != 0 && e.own.at(g) + coming + *n > store) return "Your warehouse holds " + whole(store) + " " + goodName(g) + " at most.";

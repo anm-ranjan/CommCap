@@ -7,7 +7,7 @@
 namespace commcap {
 namespace {
 constexpr double SPARE = 1.04;                       // builders keep some homes ahead of the need, because land is cheap here
-constexpr double WAGES = 1500, TIMBER = 6, BRICKS = 9, BRICK = 96, WOOD = 70; // for one house, as in the old streets
+constexpr double WAGES = 1500, TIMBER = 6, BRICKS = 9, BRICK = 96; // for one house, as in the old streets
 constexpr double PURSE = 4500, TREASURY = 3000, YARD_TIMBER = 26, YARD_BRICKS = 30; // below these nobody starts
 constexpr int EVERY = 6, WEEKS = 10, SHOP_AFTER = 4; // weeks from one start to the next, weeks to build, houses before the shop comes
 bool here(const Lot &l, const std::string &d) { return l.land && l.d == d; }
@@ -36,7 +36,7 @@ std::optional<std::string> landWaits(const State &s, const std::string &d) {
   if (!next) return "Every plot for a house is taken here. Flats bring more homes.";
   const auto started = std::count_if(s.lots.begin(), s.lots.end(), [](const Lot &l) { return l.kind == "cottage" && rising(l); });
   if (next->kind != "shop" && homes(s) + static_cast<double>(started) * 5 >= (taken(s) + s.young / 2.0) * SPARE) return "The town has enough homes now, so nobody builds.";
-  if (s.eco.goods.at("timber") < YARD_TIMBER) return "The builders wait for timber.";
+  if (!timberFor(s, TIMBER, YARD_TIMBER)) return "The builders wait for timber.";
   if (s.eco.goods.at("bricks") < YARD_BRICKS) return "The builders wait for bricks.";
   if (s.plan() ? s.eco.money.at("state") < TREASURY : s.eco.money.at("owners") < PURSE) return s.plan() ? "The treasury has no money for houses." : "The owners have no money for houses now.";
   return {};
@@ -48,8 +48,8 @@ void settle(State &s) {
     if (std::any_of(s.lots.begin(), s.lots.end(), [&](const Lot &l) { return here(l, d) && rising(l); })) continue;
     Lot &l = *nextPlot(s, d);
     if (s.plan()) pay(s, "state", "build", WAGES, "Public works"), pay(s, "state", "kiln", BRICKS * BRICK, "Public works");
-    else pay(s, "owners", "build", WAGES), pay(s, "owners", "state", TIMBER * WOOD, "Timber sold"), pay(s, "owners", "kiln", BRICKS * BRICK);
-    use(s, "timber", TIMBER, l.id);
+    else pay(s, "owners", "build", WAGES), pay(s, "owners", "kiln", BRICKS * BRICK);
+    takeTimber(s, TIMBER, l.id, s.plan() ? "" : "owners");
     use(s, "bricks", BRICKS, l.id);
     l.rise = WEEKS;
     s.eco.workLeft += WEEKS * 12;

@@ -134,13 +134,13 @@ double food(State &s, double n) {
   const double tariff = f.rule("tarFood");
   const bool dry = f.drought != 0;
   Group &farmers = s.group("baraka");
-  const double harvest = jsRound(farmers.n * 9 * (dry ? 0.45 : 1));
+  const double harvest = jsRound(farmers.n * 9 * (dry ? 0.45 : 1) * (s.local ? s.local->fields : 1)), near = s.local ? s.local->grain : 1;
   make(s, "food", harvest, "farm");
   const auto d = std::find_if(e.deals.begin(), e.deals.end(), [](const Deal &x) { return x.good == "food"; });
   const bool cheap = d != e.deals.end();
   const double eased = cheap ? std::min(0.45, d->size / 4 / n) : 0;
-  f.priceOwnFood += (1 - eased * 0.75 + (tariff - 10) * 0.006 - f.priceOwnFood) * 0.06;
-  const double buy = f.quarantine != 0 ? 0 : std::min(std::max(0.0, 1000 - e.goods.at("food")), dry ? 260.0 : 160.0);
+  f.priceOwnFood += ((1 - eased * 0.75 + (tariff - 10) * 0.006) * near - f.priceOwnFood) * 0.06;
+  const double buy = f.quarantine != 0 || (s.local && !s.local->sea) ? 0 : std::min(std::max(0.0, 1000 - e.goods.at("food")), dry ? 260.0 : 160.0);
   if (buy != 0) {
     make(s, "food", buy);
     pays(s, "shop", "abroad", buy * 10);
@@ -148,7 +148,7 @@ double food(State &s, double n) {
     ships += buy;
   }
   if (e.goods.at("food") > 2200) use(s, "food", e.goods.at("food") - 2200); // spoils
-  f.priceFood += (8 * (cheap ? 1 - eased * 0.5 : 1) + (e.goods.at("food") < 300 ? 5 : 0) + (dry ? (cheap ? 2 : 5) : 0) + 8 * (markup(s) - 1 + (tariff - 10) * 0.005) - f.priceFood) * 0.1;
+  f.priceFood += (8 * near * (cheap ? 1 - eased * 0.5 : 1) + (e.goods.at("food") < 300 ? 5 : 0) + (dry ? (cheap ? 2 : 5) : 0) + 8 * (markup(s) - 1 + (tariff - 10) * 0.005) - f.priceFood) * 0.1;
   pays(s, "shop", "farm", harvest * 6.2 * f.priceOwnFood);
   wages(s, "farm", farmers, farmers.n - farmers.out - farmers.moved, 44, By::Own);
   if (e.money.at("farm") > 5000) pay(s, "farm", "baraka", e.money.at("farm") - 5000, nullptr, By::Own);
@@ -210,11 +210,10 @@ void housing(State &s) {
     const auto mine = [&](const Lot &l) { return l.kind == "cottage" && l.d == d && !l.land; }; // new land has its own builders
     const auto lot = std::find_if(s.lots.begin(), s.lots.end(), [&](const Lot &l) { return mine(l) && !l.on; });
     if (!(lacking > 0.02) || lot == s.lots.end() || std::any_of(s.lots.begin(), s.lots.end(), [&](const Lot &l) { return mine(l) && l.rise.value_or(0); })) continue;
-    if (!(e.money.at("owners") > 4500) || e.goods.at("timber") < 26 || e.goods.at("bricks") < 30 || s.week % 6) continue;
+    if (!(e.money.at("owners") > 4500) || !timberFor(s, 6, 26) || e.goods.at("bricks") < 30 || s.week % 6) continue;
     pay(s, "owners", "build", 1500);
-    use(s, "timber", 6, lot->id);
+    takeTimber(s, 6, lot->id, "owners");
     use(s, "bricks", 9, lot->id);
-    pay(s, "owners", "state", 6 * 70, "Timber sold");
     pay(s, "owners", "kiln", 9 * BRICK);
     lot->rise = 10;
     e.workLeft += 10 * 12;
@@ -427,6 +426,7 @@ void stepMarket(State &s) {
   }
   traffic = cloth(s, n, traffic);
   traffic += food(s, n);
+  localWeek(s);
   traffic += bricks(s);
   housing(s);
   jobs(s, traffic);

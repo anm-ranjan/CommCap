@@ -1,4 +1,4 @@
-// What joins two towns. Each town stays a complete State, and this moves families between them once a week. The design is in docs/second-town.md.
+// What joins two towns. Each town stays a complete State, and this moves families and goods between them once a week. The design is in docs/second-town.md.
 // Nothing appears or vanishes: whoever leaves one town arrives in the other in the same week, with purse, children and schooling.
 #pragma once
 #include "state.hpp"
@@ -12,12 +12,15 @@ struct Link {
   bool apart = false;                                // for comparisons: nobody moves
   std::array<double, 2> due{};                       // parts of a family that have not left yet, by the town they leave
   std::array<int, 2> left{}, homeless{}, jobless{};  // who left each town so far, and how many of them had no home or no work
+  std::array<double, 2> grain{}, timber{};           // what each town has sent so far
   static Link read(const Json &);
   Json write() const;
 };
 Passage passage(const Link &);
 /** How much a household is drawn to the other town, 0 to 1. Better life pulls, and only where there is some room and some work. */
 double pull(const State &from, const Household &, const State &to);
+/** What it costs to send one unit of grain or one load of timber. Merchants only send what earns more than that. */
+double cartage(Passage, bool timber);
 /** One week of the way between two towns, after both have had their week */
 void link(Link &, State &, State &);
 } // namespace commcap

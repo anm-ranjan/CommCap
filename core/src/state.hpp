@@ -5,6 +5,7 @@
 #include "foe.hpp"
 #include "households.hpp"
 #include "json.hpp"
+#include "local.hpp"
 #include "num.hpp"
 #include "roads.hpp"
 #include "stores.hpp"
@@ -143,6 +144,7 @@ struct State {
   std::vector<News> news;
   std::optional<Households> houses;  // missing until the groups have been split
   std::optional<Stores> stores;      // where the goods lie. Missing without households or streets.
+  std::optional<Local> local;        // prices of its own. Missing in a town that is alone.
   std::optional<Map> map;            // the streets. Without them nobody has an address.
 
   bool plan() const { return side == "plan"; }

@@ -68,7 +68,7 @@ Numbers produce(State &s, const Hands &h, std::vector<std::string> &lacking) {
     const bool dry = f.drought > 0;
     const double w = std::min(crew(h, k), places(s, k)), level = (k == "farm" ? 1 : reading(s)) * (k == "mill" ? loomLevel(s) : x0 && x0->skilled ? engineFit(s) : 1) * (x0 ? powered(s) : 1), norm = w * firm.rate * level;
     double x = norm * effort(s, k) * fit(s, k);
-    if (k == "farm") x = x * (dry ? 0.5 : 1) + (f.reformed("plots") ? 95 * (dry ? 0.6 : 1) : 0);
+    if (k == "farm") x = x * (dry ? 0.5 : 1) * (s.local ? s.local->fields : 1) + (f.reformed("plots") ? 95 * (dry ? 0.6 : 1) : 0);
     if (k == "kiln") x = std::min(x, f.linked() ? 60.0 : f.ferry2 ? 36.0 : 26.0);
     if (const std::string uses = x0 ? x0->uses : ""; !uses.empty() && w > 0) {
       const double part = std::ceil(w * x0->each);
@@ -540,15 +540,16 @@ void stepPlan(State &s) {
   p.stale = clamp(p.stale + 0.0009 - std::min(f.rule("spread"), 40.0) * 0.00002 - (f.reformed("councils") ? 0.0005 : 0), 0, 0.3);
   if (s.week % 96 == 0 && p.stale > 0.05) say(s, "Davi Santor: \"Whether I do it well or badly, I am paid the same. So people stop asking.\"", "bad", "davi");
   // Grain from abroad, on your order
-  const double order = f.rule("grain"), grain = f.quarantine != 0 ? 0 : std::min(f.broke ? std::min(order, 120.0) : order, std::max(0.0, std::floor((*e.fx - (f.queueFood > 0.1 ? 0 : 2000)) / 10)));
+  const double order = f.rule("grain"), grain = f.quarantine != 0 || (s.local && !s.local->sea) ? 0 : std::min(f.broke ? std::min(order, 120.0) : order, std::max(0.0, std::floor((*e.fx - (f.queueFood > 0.1 ? 0 : 2000)) / 10)));
   p.landed = grain;
-  if (grain < order && f.quarantine == 0) tell(s, "nograin", "The grain ships want foreign money, and we have none left.", "bad", {}, 40);
+  if (grain < order && f.quarantine == 0 && !(s.local && !s.local->sea)) tell(s, "nograin", "The grain ships want foreign money, and we have none left.", "bad", {}, 40);
   if (grain != 0) {
     make(s, "food", grain);
     pay(s, "state", "abroad", grain * 10, "Grain from abroad");
     ships += grain;
   }
   if (e.goods.at("food") > 2200) use(s, "food", e.goods.at("food") - 2200);
+  localWeek(s);
   const double loose = clamp((groupsMoney(s) / n - 140) / 500, 0, 1);
   const Numbers gone = hiddenTrade(s, n, made, loose);
   ships += shops(s, n, h, gone, loose);

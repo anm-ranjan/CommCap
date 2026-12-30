@@ -21,7 +21,8 @@ The rules of the game in C++. The browser uses them through WebAssembly, and Unr
 | `src/land.*` | New land at the edge of a district: who opens it, who builds there, and why nobody does |
 | `src/spirits.*` | The communist side: hours at work with nothing to do, what makes people drink, the price of spirits, and what drinking costs at work and at the machines |
 | `src/who.*` | Whose needs or purse are meant, a group or a household. Shares payments among households, collects bills, and changes trust |
-| `src/link.*` | The way between two towns: which families move, and that nothing gets lost on it. The first part of the second town, not in the game yet |
+| `src/link.*` | The way between two towns: which families move, what merchants send, and that nothing gets lost on it. The first part of the second town, not in the game yet |
+| `src/local.*` | What grain and timber cost in a town that is not alone |
 | `src/roads.*` | The streets as whole steps, and the minutes between two lots on foot, by ferry or by tram, also on the lines to new land |
 | `src/places.*` | Where each household lives and works. People look for a free home near their work |
 | `src/remedies.*` | What the player can do about each need. Each remedy is tried on a copy of the town, and the gain is measured |
@@ -80,7 +81,7 @@ node core/tests/allot.mjs native 0 1 288    # first town, number of towns, weeks
 node core/tests/tram.mjs native market 0 1 432    # the same
 node core/tests/land.mjs native market 0 1 480    # side, first town, number of towns, weeks
 node core/tests/spirits.mjs native 0 1    # the same
-node core/tests/link.mjs wasm market 0 1 road 480   # side, two towns, apart|track|road, weeks
+node core/tests/link.mjs wasm market 0 1 road 480   # side, two towns, apart|track|road, weeks, plain|inland
 node core/tests/answers.mjs native market 0 1  # market or plan, first town, number of towns
 node core/tests/campaign.mjs wasm market 0 houses 4 # market or plan, town, houses or groups, terms. Takes minutes, so run it on Jarvis
 node core/tests/branch.mjs wasm open 0 /tmp/town.json # then: COMMCAP_PIN=jobs=20 COMMCAP_SLUMP=456:528 node core/tests/branch.mjs wasm go 0 /tmp/town.json

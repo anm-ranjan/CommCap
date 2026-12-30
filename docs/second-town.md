@@ -1,6 +1,6 @@
 # The second town
 
-Starting notes for stage 6, written on 29 December 2026, with the decisions of 30 December. **Only the section "Decided" is agreed with Tommie. Everything else is a proposal by Claude, and only the first part of the link is built (see "Built").**
+Starting notes for stage 6, written on 29 December 2026, with the decisions of 30 December. **Only the section "Decided" is agreed with Tommie. Everything else is a proposal by Claude, and only the link and local prices are built (see "Built").**
 
 ## Decided
 
@@ -77,8 +77,28 @@ Looked up on 29 December. It has not been tried out.
 | Communist, three pairs | 25/0, 13/1, 16/0 | 58/0, 27/15, 31/2 |
 
 - Money, goods and people added up in all 18 runs.
-- **Goods need local prices first.** Bread follows a world price and hardly looks at the harvest in town. Timber has no local price at all: the town hall buys it from abroad. Wages are settings. Until that changes, a road cannot make timber cheaper at one end and dearer at the other.
+
+## Built: local prices for timber and grain (30 December)
+
+`core/src/local.*`, and the trade in `link.cpp`. A town only has them when its state holds a part called `local`. Without it everything stays as it was: the same weeks, tested on both sides.
+
+- **Grain:** its price follows the weeks of food in store, from half to 1.6 times the usual. On the capitalist side bread and the pay of farmers both follow it.
+- **Timber:** the merchants have a pile of their own, apart from the yard of the town. A full pile is cheap. People fell more when timber is dear, and nothing below 24 crowns. A harbour ships what is left over abroad for 52. Orders of the town and builders of houses take from the pile first.
+- **The way:** goods only move when the prices differ by more than the cost of the way: 10 crowns a load and 0.5 a unit of grain on a road, 70 and 4 on the track. The larger the gap, the more is sent.
+- `fields`, `woods` and `sea` make a town inland: wide fields, woods, no ships.
+- **Measured** (three pairs, averages of years 3 to 10, capitalist side, no player):
+
+| | Port: apart, track, road | Inland: apart, track, road |
+| --- | --- | --- |
+| Timber | 144, 116, 63 | 22, 24, 43 |
+| Bread | 9.7, 9.7, 8.5 | 6.8, 7.1, 7.8 |
+| What farmers get, against the usual | 1.01, 1.03, 0.88 | 0.61, 0.66, 0.74 |
+| Mood of farmers | 57, 54, 46 | 52, 52, 53 |
+
+- Communist side: timber 144 to 63 in the port and 20 to 42 inland. **Grain hardly moves there**, because everything is eaten within the week and nothing is left to send.
+- Not included yet: furniture works still buy from the yard of the town, felling needs no workers of its own, and the page shows none of these prices. All numbers are Claude's guesses.
 
 ## Still open
 
+- **Grain between communist towns.** Proposal: the player orders how much grain goes from one town to the other each week, like every order on that side.
 - **How renaming works.** Proposal: the name is part of the saved game and changes through `act()`, like every decision. Every text asks for the name. Names are short, and the page must show them as plain text, never as HTML.

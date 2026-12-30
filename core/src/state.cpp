@@ -83,6 +83,7 @@ State State::read(Json j) {
   }
   s.facts = Facts::read(j);
   s.eco = Economy::read(j);
+  if (const Json *l = j.find("local")) s.local = Local::read(*l);
   s.foe = Foe::read(j.at("foe"));
   s.term = j.at("term").integer();
   if (s.plan()) s.party = j.at("party").number(), s.over2 = j.at("over2").number();
@@ -161,6 +162,7 @@ Json State::write() const {
   }
   j["groups"] = std::move(gs);
   eco.write(j);
+  if (local) j["local"] = local->write();
   j["foe"] = foe.write();
   if (plan()) j["party"] = party, j["over2"] = *over2;
   facts.write(j);
