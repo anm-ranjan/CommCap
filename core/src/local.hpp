@@ -26,6 +26,8 @@ struct Local {
   double sendCloth = 0, bales = 0; // communist side: the same as send and parcel, for cloth
   double send = 0;     // communist side: grain you have ordered to the other town each week
   double carts = 0;    // how much grain the way can carry in a week, as link() found it last. 0: there is no way.
+  double deal = 0;     // inland: the size of a grain deal that the port has signed. It counts for both towns.
+  double reach = 0;    // inland: how much of the deal the way lets through, 0 to 1
   double parcel = 0;   // grain that has left and has not arrived yet
   double felled = 0, sold = 0, got = 0, sent = 0; // the pile is what was felled and got, without what was sold and sent
   static Local read(const Json &);
@@ -38,6 +40,8 @@ inline double clothCarts(double grain) { return grain > 100 ? 540 : 200; }
 double freight(const State &);
 /** What everybody in town eats in a week */
 double mouths(const State &);
+/** How many weeks of bread no merchant takes away. In a drought they see it coming and keep more. */
+double kept(const State &);
 /** One week of felling, and prices a step closer to what the stores say. Does nothing in a town that is alone. */
 void localWeek(State &);
 /** A town up the river: no ships, a sawmill in place of the weaving mill, and a carters' yard in place of the harbour */

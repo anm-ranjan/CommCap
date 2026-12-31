@@ -158,7 +158,8 @@ double food(State &s, double n) {
   make(s, "food", harvest, "farm");
   const auto d = std::find_if(e.deals.begin(), e.deals.end(), [](const Deal &x) { return x.good == "food"; });
   const bool cheap = d != e.deals.end();
-  const double eased = cheap ? std::min(0.45, d->size / 4 / n) : 0;
+  const bool shared = !cheap && s.local && s.local->deal > 0; // the port has signed one, and both towns eat from it
+  const double help = cheap ? 1 : shared ? s.local->reach : 0, eased = cheap ? std::min(0.45, d->size / 4 / n) : shared ? std::min(0.45, s.local->deal / 4 / (n + s.local->voters.n)) * help : 0;
   f.priceOwnFood += ((1 - eased * 0.75 + (tariff - 10) * 0.006) * near - f.priceOwnFood) * 0.06;
   const double buy = f.quarantine != 0 || (s.local && !s.local->sea) ? 0 : std::min(std::max(0.0, 1000 - e.goods.at("food")), dry ? 260.0 : 160.0);
   if (buy != 0) {
@@ -168,7 +169,7 @@ double food(State &s, double n) {
     ships += buy;
   }
   if (e.goods.at("food") > 2200) use(s, "food", e.goods.at("food") - 2200); // spoils
-  f.priceFood += (8 * near * (cheap ? 1 - eased * 0.5 : 1) + (e.goods.at("food") < 300 ? 5 : 0) + (dry ? (cheap ? 2 : 5) : 0) + 8 * (markup(s) - 1 + (tariff - 10) * 0.005) - f.priceFood) * 0.1;
+  f.priceFood += (8 * near * (1 - eased * 0.5) + (e.goods.at("food") < 300 ? 5 : 0) + (dry ? 5 - 3 * help : 0) + 8 * (markup(s) - 1 + (tariff - 10) * 0.005) - f.priceFood) * 0.1;
   pays(s, "shop", "farm", harvest * 6.2 * f.priceOwnFood);
   wages(s, "farm", farmers, farmers.n - farmers.out - farmers.moved, 44, By::Own);
   if (e.money.at("farm") > 5000) pay(s, "farm", "baraka", e.money.at("farm") - 5000, nullptr, By::Own);

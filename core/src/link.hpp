@@ -23,6 +23,8 @@ Passage passage(const Link &);
 double pull(const State &from, const Household &, const State &to);
 /** What it costs to send one unit of grain or one load of timber. Merchants only send what earns more than that. */
 double cartage(Passage, bool timber);
+/** Capitalist side: a grain deal of the port makes bread cheaper in the inland town, too, as far as the way carries it */
+void shareDeal(const Link &, const State &port, State &up);
 /** One week of the way between two towns, after both have had their week */
 void link(Link &, State &, State &);
 } // namespace commcap

@@ -14,7 +14,6 @@ constexpr double TRACK = 0.15;    // the same on the old track, against the road
 constexpr double SETTLED = 6;     // so much better must life be elsewhere before anybody thinks of it
 constexpr double ROOF = 0.6;      // what a free home there adds for a family that has none here
 constexpr double BREAD = 8;       // the usual price of a unit of food
-constexpr double KEEP = 2; // weeks of bread that no merchant takes away
 constexpr int FEW = 14;           // a trade with so few households loses no more, as in the rest of the rules
 
 bool free(const State &s, const Household &h) {
@@ -58,6 +57,7 @@ void move(State &a, State &b, size_t at) {
 double cartage(Passage p, bool timber) { return p == Passage::Road ? (timber ? 10 : 0.5) : (timber ? 70 : 4); }
 namespace {
 double grainCarts(Passage p) { return p == Passage::Road ? 180 : 15; }
+constexpr double SHIP_GRAIN = 10; // what foreign grain costs from the ship, as in food()
 constexpr double RAFT = 15, RAFTS = 60, LUMBER = 130; // a load on the river, how many a week, and how many on the road
 void crossed(State &a, State &b, double n) { a.local->crossed += n, b.local->crossed += n; }
 /** Money from a purse in one town into a purse in the other */
@@ -82,7 +82,21 @@ void bringCloth(Link &l, State &port, State &up, size_t from, State &seat) {
   pay(up, "shop", "port", std::min(up.eco.money.at("shop"), jsRound(n * each)));
   up.local->cloth = (own * port.mill.price + ship * (world + duty)) / n + each;
 }
-/** The larger the difference between the prices, the more is sent. The town that sends keeps two weeks of bread. */
+/** Capitalist side: when bread runs short inland, merchants bring foreign grain from the ships in the port, on the carts that are still free. The shorter it is, the more they bring. */
+void bringGrain(Link &l, State &port, State &up, size_t from, State &seat, double loaded) {
+  if (port.plan() || !port.local || !inland(up) || inland(port)) return;
+  const Passage way = passage(l);
+  const double each = cartage(way, false), duty = SHIP_GRAIN * port.facts.rule("tarFood") / 100;
+  const double missing = (kept(up) * mouths(up) - up.eco.goods.at("food")) * 0.5, cash = up.eco.money.at("shop") * 0.6;
+  const double n = std::floor(std::min({missing, grainCarts(way) - loaded, cash / (SHIP_GRAIN + duty + each)}));
+  if (!(n >= 1)) return;
+  make(up, "food", n), l.grain[from] += n, crossed(port, up, n * 0.3);
+  pay(up, "shop", "abroad", n * SHIP_GRAIN);
+  across(up, "shop", seat, "state", n * duty);
+  pay(up, "shop", "port", std::min(up.eco.money.at("shop"), jsRound(n * each)));
+  if (n >= 20) tell(up, "shipgrain", "Bread is short, so merchants bring foreign grain up from the coast.", "note", {}, 48);
+}
+/** The larger the difference between the prices, the more is sent. The town that sends keeps some weeks of bread. */
 void trade(Link &l, State &a, State &b, size_t from, bool timber) {
   const Passage way = passage(l);
   if (!a.local || !b.local) return;
@@ -98,7 +112,7 @@ void trade(Link &l, State &a, State &b, size_t from, bool timber) {
   const bool raft = timber && inland(a) && way == Passage::Track; // timber floats down the river, but nothing floats up
   const double each = raft ? RAFT : cartage(way, timber), carts = raft ? RAFTS : way == Passage::Road ? (timber ? (inland(a) ? LUMBER : 14) : grainCarts(way)) : (timber ? 1 : grainCarts(way)), gain = price(b) - price(a) - each;
   double n = std::floor(carts * clamp(gain / (timber ? (inland(a) ? 12 : 30) : 2), 0, 1));
-  n = std::min(n, timber ? a.local->pile : std::floor(a.eco.goods.at("food") - KEEP * mouths(a)));
+  n = std::min(n, timber ? a.local->pile : std::floor(a.eco.goods.at("food") - kept(a) * mouths(a)));
   if (!a.plan()) n = std::min(n, std::floor(b.eco.money.at("shop") * (inland(a) ? 0.5 : 0.2) / (price(a) + each)));
   if (!(n >= 1)) return;
   if (!a.plan()) { // on the communist side both ends belong to the state
@@ -113,6 +127,13 @@ void trade(Link &l, State &a, State &b, size_t from, bool timber) {
   else use(a, "food", n), make(b, "food", n), l.grain[from] += n;
 }
 } // namespace
+void shareDeal(const Link &l, const State &port, State &up) {
+  if (!inland(up) || !port.local || port.plan()) return;
+  up.local->deal = up.local->reach = 0;
+  const Passage way = passage(l);
+  if (way == Passage::Apart) return;
+  for (const auto &d : port.eco.deals) if (d.good == "food") up.local->deal = d.size, up.local->reach = grainCarts(way) / grainCarts(Passage::Road);
+}
 Passage passage(const Link &l) { return l.apart ? Passage::Apart : l.road ? Passage::Road : Passage::Track; }
 double pull(const State &from, const Household &h, const State &to) {
   if (!free(from, h)) return 0;
@@ -125,7 +146,10 @@ void link(Link &l, State &a, State &b) {
   const Passage way = passage(l);
   if (way == Passage::Apart || !a.houses || !b.houses || !a.over.isNull() || !b.over.isNull() || a.facts.closed || b.facts.closed || a.facts.quarantine != 0 || b.facts.quarantine != 0) return;
   if (a.local && b.local) a.local->crossed = b.local->crossed = 0;
+  const std::array<double, 2> before = l.grain;
   for (const bool timber : {false, true}) trade(l, a, b, 0, timber), trade(l, b, a, 1, timber);
+  const std::array<double, 2> loaded{l.grain[0] - before[0], l.grain[1] - before[1]};
+  bringGrain(l, a, b, 0, a, loaded[0]), bringGrain(l, b, a, 1, a, loaded[1]);
   bringCloth(l, a, b, 0, a), bringCloth(l, b, a, 1, a);
   State *town[] = {&a, &b};
   std::array<std::vector<double>, 2> draw; // both sides look at each other before anybody leaves

@@ -16,6 +16,7 @@ constexpr double YARD = 70;                // from the yard of the town, as befo
 } // namespace
 
 double mouths(const State &s) { double n = 0; for (const auto &g : s.groups) n += eats(g); return n; }
+double kept(const State &s) { return s.facts.drought > 0 ? 4 : 2; }
 void localWeek(State &s) {
   if (!s.local) return;
   Local &l = *s.local;
@@ -70,7 +71,7 @@ void takeTimber(State &s, double n, int lot, const char *payer) {
 Local Local::read(const Json &j) {
   Local l;
   const auto num = [&](const char *k, double &x) { if (const Json *v = j.find(k)) x = v->number(); };
-  num("grain", l.grain), num("timber", l.timber), num("pile", l.pile), num("order", l.order), num("cloth", l.cloth), num("asked", l.asked), num("crossed", l.crossed), num("sendCloth", l.sendCloth), num("bales", l.bales), num("fields", l.fields), num("rest", l.rest), num("send", l.send), num("carts", l.carts), num("parcel", l.parcel), num("voters", l.voters.n), num("support", l.voters.support), num("nation", l.nation);
+  num("grain", l.grain), num("timber", l.timber), num("pile", l.pile), num("order", l.order), num("cloth", l.cloth), num("asked", l.asked), num("crossed", l.crossed), num("sendCloth", l.sendCloth), num("bales", l.bales), num("fields", l.fields), num("rest", l.rest), num("send", l.send), num("carts", l.carts), num("parcel", l.parcel), num("deal", l.deal), num("reach", l.reach), num("voters", l.voters.n), num("support", l.voters.support), num("nation", l.nation);
   num("felled", l.felled), num("sold", l.sold), num("got", l.got), num("sent", l.sent);
   if (j.find("sea")) l.sea = j.truth("sea");
   if (j.find("seat")) l.seat = j.truth("seat");
@@ -80,6 +81,7 @@ Json Local::write() const {
   Json j = Json::object();
   j["grain"] = grain, j["timber"] = timber, j["pile"] = pile, j["order"] = order, j["cloth"] = cloth, j["asked"] = asked, j["crossed"] = crossed, j["sendCloth"] = sendCloth, j["bales"] = bales, j["fields"] = fields, j["sea"] = sea, j["seat"] = seat, j["rest"] = rest, j["send"] = send, j["carts"] = carts, j["parcel"] = parcel;
   if (voters.n > 0) j["voters"] = voters.n, j["support"] = voters.support, j["nation"] = nation;
+  if (deal > 0) j["deal"] = deal, j["reach"] = reach;
   j["felled"] = felled, j["sold"] = sold, j["got"] = got, j["sent"] = sent;
   return j;
 }

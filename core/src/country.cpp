@@ -67,6 +67,7 @@ void week(Country &c) {
   const auto was = powers(c);
   step(c.a);
   if (!c.own) c.b.eco.prices = c.a.eco.prices, laws(c.a, c.b); // the world has one price for everybody
+  if (!c.own) shareDeal(c.link, c.a, c.b);
   holding(c, 1, [](State &s) { step(s); });
   if (!c.own) {
     laws(c.b, c.a);
@@ -151,6 +152,7 @@ std::optional<std::string> act(Country &c, int i, const Json &a) {
     }
   }
   if (no) return no;
+  if (!c.own) shareDeal(c.link, c.a, c.b);
   if (t != "mayor") respect(c, i, a);
   if (!c.own) c.town(1 - i).party = c.town(i).party, c.town(1 - i).foe.inner = c.town(i).foe.inner, hear(c);
   Json entry = Json::array();

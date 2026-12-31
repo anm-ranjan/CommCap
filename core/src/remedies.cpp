@@ -69,7 +69,7 @@ void employ(State &t, const std::string &id) {
 }
 void openBridge(State &t) { t.facts.open = true, t.facts.bridgeShut = 0; }
 void repairAll(State &t) { t.facts.roads = 90, t.facts.roadShut = 0, t.facts.bridgeShut = 0; }
-bool dealFor(const State &s, const std::string &good) { return std::any_of(s.eco.deals.begin(), s.eco.deals.end(), [&](const Deal &d) { return d.good == good; }); }
+bool dealFor(const State &s, const std::string &good) { return (good == "food" && s.local && s.local->deal > 0) || std::any_of(s.eco.deals.begin(), s.eco.deals.end(), [&](const Deal &d) { return d.good == good; }); }
 bool firmHere(const State &s, const char *k) { return std::any_of(s.firms.begin(), s.firms.end(), [&](const Firm &f) { return f.k == k; }); }
 std::vector<std::string> sellers(const State &s, const std::string &good) {
   std::vector<std::string> out;
@@ -268,6 +268,7 @@ void Search::market(const std::string &why) {
     if (f.rule("tariff") > 20) add("tariffdown", "Lower the cloth tariff (the mill will feel it)", {"budget", "tariff"}, [](State &t) { t.facts.priceCloth = std::min(t.facts.priceCloth, 7.4); });
     lessTax();
   } else if (why == "food") {
+    if (remote(s) && s.eco.goods.at("food") < kept(s) * mouths(s)) add("road", "Fund the road to the other town, so more grain gets here", {"act", "road"}, [](State &t) { t.facts.priceFood *= 0.8; }, true);
     if (!dealFor(s, "food")) {
       const auto from = sellers(s, "food");
       const std::string who = from.empty() ? "umbeya" : from[0];

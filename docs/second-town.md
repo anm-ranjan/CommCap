@@ -175,6 +175,14 @@ The player chooses one town or two on the first card. Two towns are marked there
 - **An ignored order is gone:** the capitalist player could order cloth exports in Kestrel Ford, and nothing happened. Now the rules refuse it with a reason, and the page does not offer it.
 - `tools/screens.mjs ... two` fails when a word of the coast shows up in the inland town. New texts about the mill or the harbour need a line in the table.
 
+## Built: grain for the town up the river (31 December)
+
+- **Why:** a drought cuts the harvest inland to 45% for 44 weeks. No ship comes there, and a port of more than about 500 families kept all its bread. Food went from 8 to 20 crowns, and support fell below 25% in most second terms.
+- **Now, capitalist side:** when bread runs short, merchants bring foreign grain from the port on the carts that are still free. In a drought no merchant takes the last four weeks of bread away, otherwise the last two.
+- **A grain deal counts in both towns**, fully by road and a little by the old track. So the mayor's plea for one is worth following.
+- **Measured** over 4 pairs, with a mayor and with a second player: lowest support inland in the second term 13% before and 55% now on average, second vote 63 and 77%.
+- **In the code:** `bringGrain()` and `shareDeal()` in `link.cpp`, `kept()` in `local.cpp`, the price in `food()` in `week.cpp`.
+
 ## Still open
 
 - **Solved on 30 December: under communism the road could empty Kestrel Ford.** Before, in 2 of 4 games it ended with 168 and 186 families, against 422 at the start. Without the road it kept 403 to 557. Cause: the shops there lose their staff, and no remedy says "Move people to the shops". Built on 30 December: the remedy, a card in Today with the numbers, a hint on the plan page, and a test player who staffs the shops. Repeated in four games (`~/commcap-runs/two2-out`): the inland town keeps its families, 554, 620, 571 and 567 at the end against 168, 617, 510 and 186 before. So the way sent-away workers are counted stays as it is. A second way to empty shops showed for a while in towns 6-7, year 20: too few cart drivers, 243% of the work they can do. The game names it first.

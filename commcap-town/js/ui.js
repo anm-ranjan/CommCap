@@ -1707,7 +1707,7 @@ function country() {
       ? '<p>The road between the towns is open. Goods and families move in both directions.</p>'
       : c.link.building
         ? `<p>The crews are building the road. About ${plural(c.link.building, 'week')} of work are left, as long as the treasury can pay 1,500 a week.</p>`
-        : `<p>Only the river and an old track join the towns. Timber floats down, and boats bring a little cloth up.</p>${
+        : `<p>Only the river and an old track join the towns. Timber floats down, and boats bring a little cloth and grain up.</p>${
             open_() ? choices([{ go: 'road', v: '', text: 'Build the road', small: '1,500 a week for 32 weeks, 48,000 in all' }]) : ''
           }`,
     most = c.link.road ? [180, 540] : [15, 200],
@@ -1727,7 +1727,7 @@ function country() {
   ].join('')}</div><h3>The way between them</h3>${way}${roadYear(c)}${
     planned() && open_()
       ? `<h3>What each town sends every week</h3>${send(0, 'cloth', `Cloth from ${names[0]}`)}${send(0, 'food', `Grain from ${names[0]}`)}${send(1, 'food', `Grain from ${names[1]}`)}<p class="soft">What leaves is missing at home. It arrives after a week.</p>`
-      : planned() ? '' : '<p class="soft">Merchants decide what they send. They look at the prices in both towns and at the cost of the way.</p>'
+      : planned() ? '' : '<p class="soft">Merchants decide what they send. They look at the prices in both towns and at the cost of the way. When bread is short up the river, they bring foreign grain there. A grain deal counts in both towns, and fully once the road is open.</p>'
   }`;
 }
 let trips = []; // what has travelled so far, week by week
