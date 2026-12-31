@@ -62,6 +62,7 @@ let S,
   held = false,
   dirty = true,
   seenNews = 0,
+  picture = '', // which town picture runs, for a report
   marks = {},
   tags = [],
   fast = 1, // the pace that the round button starts again
@@ -92,6 +93,8 @@ let ui = {
   offer: null,
   reply: null,
 };
+/** js/report.js listens for this button */
+const REPORT = '<button data-report><b>Report a problem</b><small>Send your game to whoever invited you</small></button>';
 const cap1 = t => t[0].toUpperCase() + t.slice(1),
   low1 = t => t[0].toLowerCase() + t.slice(1),
   num1 = v => (v < 20 ? (+v).toFixed(1) : num(v)),
@@ -271,7 +274,7 @@ async function fallbackToSimple() {
   if (fellBack || !S) return;
   fellBack = true;
   try {
-    ({ makeView } = await import('./view.js'));
+    ({ makeView } = await import('./view.js')), (picture = 'simple');
     start(S);
     draw(true);
     toast('The 3D picture could not start, so the simple picture is shown.', 'bad');
@@ -960,7 +963,7 @@ const PANEL = {
       })
       .join(
         '',
-      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>Name of the town</h3><label class="name"><input id="townname" type="text" maxlength="20" autocomplete="off" aria-label="Name of the town" value="${R.townName(S)}"></label>${btn('rename', '', 'Change the name')}${pictureSettingHtml()}<h3>What this version is</h3><p class="soft">Stage 5 of 9 has begun. Every family has its own home, work, purse and vote, and goods lie in real buildings until a cart moves them. Still to come in this stage: a town that spreads, coal and more goods, culture and the press. Later: a country of several towns (6), a trading world (7), diplomacy and war (8), and 150 years (9).</p>${btn(
+      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>Name of the town</h3><label class="name"><input id="townname" type="text" maxlength="20" autocomplete="off" aria-label="Name of the town" value="${R.townName(S)}"></label>${btn('rename', '', 'Change the name')}${pictureSettingHtml()}<h3>Something wrong?</h3><div class="acts">${REPORT}</div><h3>What this version is</h3><p class="soft">Stage 5 of 9 has begun. Every family has its own home, work, purse and vote, and goods lie in real buildings until a cart moves them. Still to come in this stage: a town that spreads, coal and more goods, culture and the press. Later: a country of several towns (6), a trading world (7), diplomacy and war (8), and 150 years (9).</p>${btn(
       'new',
       '',
       ui.stop === 'new' ? 'Really start a new town?' : 'Start a new town',
@@ -1841,6 +1844,7 @@ function hall() {
     ...(office() ? [row('mayor', 'The mayor', office().mayor ? `${office().mayor.who.name}, ${plural(office().mayor.who.stars, 'star')}` : 'You govern this town yourself')] : []),
     ...(R.country() ? [row('country', 'The country', R.country().link.road ? 'Both towns and the road' : 'Both towns, and a road to build')] : []),
     btn('loan', '1', '<b>Borrow money</b><small>Offers and conditions</small>'),
+    REPORT,
   ].join('')}</div>`;
 }
 /** Settings that belong to a building. The numbers on the scale are the ones in the budget. */
@@ -3277,14 +3281,14 @@ function boot(data) {
     const search = globalThis.location?.search || '', wantGodot = choosePicture({ search, stored: readSetting(), canGodot: true }) === 'godot';
     let pictureNote = '';
     if (wantGodot && canUseGodot()) {
-      try { ({ makeView } = await import('./godot.js')); } catch (e) {
+      try { ({ makeView } = await import('./godot.js')), (picture = 'new, in 3D'); } catch (e) {
         console.error(e);
         makeView = null;
         pictureNote = 'The new town picture could not be loaded, so the simple picture is shown. Reload the page to try the new picture again.';
       }
     }
     if (!makeView) {
-      try { ({ makeView } = await import('./view.js')); } catch (e) {
+      try { ({ makeView } = await import('./view.js')), (picture = 'simple'); } catch (e) {
         console.error(e);
         $('wait').textContent = 'The town picture could not be loaded. Reload the page to try again.';
         return;
@@ -3328,7 +3332,20 @@ window.commcap = {
     return view;
   },
   R,
+  get picture() {
+    return picture;
+  },
+  get speed() {
+    return speed;
+  },
   set speed(v) {
     speed = v;
+    if (S) draw(true);
+  },
+  /** Goes on with another saved game, for example out of a report */
+  load(game) {
+    store.set(game);
+    store.set = () => {}; // the game on the screen may not write over it on the way out
+    location.reload();
   },
 };

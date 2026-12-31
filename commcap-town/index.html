@@ -3,7 +3,7 @@
 <title>CommCap first town</title>
 <meta name="claude:search" content="CommCap first town is a real-time 3D town and trade game in the browser. The player leads a small port town, funds public works by tender, signs trade deals and sets taxes and one tariff, while the town builds itself. Twelve drawn residents say what they need and why. Looks like a sunny model town on a table. A city builder and political economy simulation.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gabarito:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/style.css"></head>
 <body>
 <main id="stage"><svg id="ways" aria-hidden="true"></svg><div id="marks"></div><p id="wait" role="status">Drawing the town…</p><div id="land" hidden></div><div id="towns" role="group" aria-label="Which town" hidden></div><div id="toast" aria-live="polite"></div>
@@ -11,5 +11,6 @@
 <header id="top"><div id="when"></div><button id="stats" data-go="hall" aria-label="Town hall: money, taxes, building, trade and votes"></button><div id="speed" role="group" aria-label="Game speed"></div></header>
 <aside id="side"><div id="grip"><button id="low" data-go="low" aria-label="Show or hide the sheet"></button><h2 id="title"></h2><button id="close" data-go="today" hidden>Close</button></div><section id="panel" tabindex="-1"></section><nav id="lenses" aria-label="Look at the town by"></nav></aside>
 <div id="veil" hidden><section id="card" role="dialog" aria-modal="true" tabindex="-1"></section></div>
+<script type="module" src="js/report.js"></script>
 <script type="module" src="js/ui.js"></script>
 </body></html>

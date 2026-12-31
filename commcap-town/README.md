@@ -26,12 +26,15 @@ Real-time town and trade game in the browser. The player funds and signs; the to
 | `js/life.js` | Who walks where, what the carts carry and who waits for the ferry. Reads the state, never changes it, and knows no graphics. | Port or replace |
 | `js/matters.js` | What needs the player today, most pressing first. Reads the state, knows no page. | Replace |
 | `js/lenses.js` | What the five lenses show on the town: colours, labels, ways of goods. Reads the state, knows no page. | Replace |
+| `js/report.js` | "Report a problem": one text file with the tester's words, the device, faults of the page and the saved game. Sends nothing by itself, and works when the game does not start. | Replace |
 | `js/view.js`, `js/ui.js`, `css/`, `index.html` | Web graphics and screens. | Replace |
 | `js/godot.js`, `engine/` | The normal town picture, drawn by Godot inside the page. The engine is not in git. Without it, or with `?view=old`, the page shows the simple picture from `view.js`. | Keep |
 | `js/crowd.js` | Turns people, carts, trams and ships into one block of numbers for Godot. Knows neither the page nor Godot. | Replace |
 | `js/engine_loader.js`, `js/view_choice.js`, `js/ratio.js` | Load the packed engine, choose the picture, and save on shadows and resolution on slow devices. | Replace |
 
 Run locally: `python3 -m http.server`, then open http://localhost:8000.
+
+`node tools/report.mjs <file>` reads a tester's report and checks that its game plays on. To play it yourself, open the game with `?reports` in the address, press "Report a problem" and choose the file. It replaces the game in that browser.
 
 `node tools/snapshot.mjs <folder>` writes towns and their state as JSON for another engine. The 3D work in Godot reads these files.
 
