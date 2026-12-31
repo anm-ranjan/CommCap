@@ -7,7 +7,7 @@ import { makeTraffic } from './traffic.js';
 import { makeCamera, makeLooks } from './camera.js';
 import { townOf, stateOf, movingOf } from './scene.js';
 import { makeRatio, fixedRatio, fixedLevel } from './ratio.js';
-import { makeCrowd } from './crowd.js';
+import { makeCrowd, BLOCK_VERSION } from './crowd.js';
 import { installPackedFetch, watchEngine, unwatchEngine, loadEngineScript, uninstallPackedFetch, engineDownloadState } from './engine_loader.js';
 
 /** Height of a building for a tap: the first size, and what each level adds. Without chimneys. */
@@ -137,6 +137,11 @@ function* targets(S, life, traffic, rise) {
   for (const c of life.carts) {
     for (const offset of [-.5, -.2, .1, .46]) yield { x: c.x + offset*Math.sin(c.ry), y: c.y+(c.mode==='boat' ? rise : 0), z: c.z + offset*Math.cos(c.ry), height: offset === .46 ? .55 : .45, cart: c };
   }
+  // Rafts and their raftsmen: a tap opens the Goods lens with timber (never a family).
+  for (const r of traffic.rafts ? traffic.rafts(S) : []) {
+    const c = Math.cos(r.ry || 0), s = Math.sin(r.ry || 0), y = r.y - (S.water ? 0.95 : 0) + rise - 0.1;
+    for (const along of [-1.02, -0.3, 0.5, 1.2]) yield { x: r.x + s*along, y, z: r.z + c*along, height: along === -1.02 ? .72 : .45, raft: r };
+  }
 }
 
 export function makeView(host, town, on, base = './engine/town') {
@@ -180,6 +185,7 @@ export function makeView(host, town, on, base = './engine/town') {
     }
     if (f?.rally) return f.topic && on.meet({ rally:f.topic });
     if (f?.cart) return on.goods(f.cart.full ? f.cart.good : null);
+    if (f?.raft) return on.goods('timber');
     on.pick(hit(town, camera.from, camera.ray(x, y), shown));
   } });
 
@@ -268,6 +274,13 @@ export function makeView(host, town, on, base = './engine/town') {
     if (gone) return;
     if (canvas !== x.canvas) place(x.canvas); // the engine was running already, with another town
     door = x.door;
+    if (door.block_version !== BLOCK_VERSION) {
+      const err = new Error(`3D engine moving-block version ${door.block_version} does not match page ${BLOCK_VERSION}`);
+      console.error(err.message);
+      say('The 3D town could not be loaded.');
+      on.fail?.(err);
+      return;
+    }
     contextLost = onLost;
     const tj = townOf(town);
     crowd.reset(tj);
@@ -288,7 +301,7 @@ export function makeView(host, town, on, base = './engine/town') {
   }
   /** What changes from week to week. Godot hears of it only when something really is different. */
   const crowd = makeCrowd();
-  let crowdDirty = true, cTotal = 0, cBuild = 0, cMove = 0, cN = 0;
+  let crowdDirty = true, cTotal = 0, cBuild = 0, cMove = 0, cN = 0, blockFailed = false;
   function refresh(S) {
     now = S; sites = new Set(S.projects.map(p => siteOf(S, p))); life.sync(S);
     if (!door) return;
@@ -298,6 +311,12 @@ export function makeView(host, town, on, base = './engine/town') {
   }
   /** dt in seconds of picture time, run is 0 when paused */
   function frame(S, dt, run) {
+    if (door && door.block_mismatch && !blockFailed) {
+      blockFailed = true;
+      console.error('3D engine rejected the moving block; switching to the simple picture');
+      on.fail?.(new Error('moving block mismatch'));
+      return;
+    }
     if (door && loaded && !document.hidden) {
       ratioCtl.frame(performance.now());
       door.ratio_median = +ratioCtl.median.toFixed(2);
@@ -330,10 +349,10 @@ export function makeView(host, town, on, base = './engine/town') {
     tint: list => { paint = list; door?.set_tint?.(list ? JSON.stringify(list) : ''); },
     whole: at => camera.fit(town.lots.filter(b => now?.lots[b.id].on && !now.lots[b.id].rise), at),
     cover: px => { camera.pad = px; },
-    frame, refresh, sail: traffic.sail, screen: camera.screen, spot: traffic.spot, eye: camera.eye, size, zoom: camera.zoom, turn: camera.turn, ...makeLooks(town, traffic.spot, camera),
+    frame, refresh, sail: traffic.sail, screen: camera.screen, spot: traffic.spot, eye: camera.eye, camera, size, zoom: camera.zoom, turn: camera.turn, ...makeLooks(town, traffic.spot, camera),
     ratio: () => ratioCtl.info(),
-    tapTargets: () => now ? [...targets(now, life, traffic, rise)].map(t => ({ x: t.x, y: t.y, z: t.z, height: t.height, kind: t.cart ? 'cart' : t.rally ? 'rally' : t.rider ? 'rider' : t.person.guard ? 'patrol' : t.person.kid ? 'child' : 'person' })) : [],
-    life, traffic,
+    tapTargets: () => now ? [...targets(now, life, traffic, rise)].map(t => ({ x: t.x, y: t.y, z: t.z, height: t.height, kind: t.raft ? 'raft' : t.cart ? 'cart' : t.rally ? 'rally' : t.rider ? 'rider' : t.person.guard ? 'patrol' : t.person.kid ? 'child' : 'person' })) : [],
+    life, traffic, town,
     dispose: () => { gone = true; observe.disconnect(); document.removeEventListener('visibilitychange', onVis); if (ratioTarget === onRatio) ratioTarget = null; if (contextLost === onLost) contextLost = null; lostBox?.remove(); ratioCtl.setActive(false);
       if (door) { door.show_face(''); door.copy_face = null; }
       watch.disconnect(); camera.dispose(); glass.remove(); note.remove(); canvas?.remove(); },

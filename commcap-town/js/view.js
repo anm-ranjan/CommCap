@@ -187,6 +187,7 @@ export function makeView(host, town, on) {
   }
   // Cars appear one by one as families buy them
   const autos = inst(one(k => k.box(0, .1, 0, .4, .2, .95, C.white).box(0, .3, -.05, .34, .2, .48, C.white).box(0, .32, -.05, .36, .13, .4, C.glass)), new T.MeshLambertMaterial({ vertexColors: true }), 16); autos.count = 0; for (let i = 0; i < 16; i++) autos.setColorAt(i, tint[(i * 5) % 6]);
+  const rafts = inst(one(k => k.box(0, 0, 0, 1.2, .14, 3.2, C.wood)), mat, 6); rafts.count = 0; // step 5: simplest timber raft
   const hull = (k, c, l) => { k.box(0, -.25, 0, 1.5, .8, l, c).box(0, -.25, l / 2 + .35, .9, .8, .75, c).box(0, .5, 0, 1.6, .1, l + .1, C.white); };
   const ship = one(k => { hull(k, C.dark, 5.4); k.box(0, .6, -1.2, 1.1, .9, 1.7, C.white).windows(-.3, .3, .95, -.35, 3, 1, C.slate, .2, .25).cyl(0, 1.5, -1.3, .3, .26, 1.1, C.red, 8).box(0, .6, 1.4, 1.1, .5, 1.6, C.wood).cyl(0, .6, .3, .06, .04, 2.4, C.wood, 4); }), boat = new T.Mesh(one(k => { k.box(0, -.15, 0, 1.3, .4, 2.2, C.wood).box(0, .25, .2, .7, .3, .8, C.brick).cyl(.45, .2, -.8, .05, .05, 1, C.dark, 4); }), mat); scene.add(boat); const boat2 = new T.Mesh(boat.geometry, mat); boat2.visible = false; scene.add(boat2);
   // Tram: rails in the middle of the main road, carts keep to the edges once it runs
@@ -242,6 +243,7 @@ export function makeView(host, town, on) {
   function frame(S, dt, run) {
     clock += dt * run; const k = dt * run;
     camera.follow(dt); aim(); traffic.tick(S, k);
+    { const list = traffic.rafts ? traffic.rafts(S) : [], wl = water.position.y + 2.45; rafts.count = Math.min(6, list.length); for (let i = 0; i < rafts.count; i++) put(rafts, i, list[i].x, wl - .04, list[i].z, list[i].ry, 1); rafts.instanceMatrix.needsUpdate = true; }
     crowds(k);
     const cars = traffic.cars(S); autos.count = cars.length; cars.forEach((c, i) => put(autos, i, c.x, c.y, c.z, c.ry, .85)); if (cars.length) autos.instanceMatrix.needsUpdate = true;
     if (laid) {
@@ -254,5 +256,5 @@ export function makeView(host, town, on) {
     const se = Math.floor(S.week % 48 / 12); leaf[1].color.lerp(rgb(paint ? '#8b9499' : SEASON[se]), Math.min(1, dt * (paint ? 6 : 1.5))); leaf[0].color.copy(mat.color);
     gl.render(scene, cam);
   }
-  return { tint: wash, whole: now => camera.fit([...live.values()], now), cover: px => { if (px !== camera.pad) { camera.pad = px; size(); } }, frame, refresh, sail: traffic.sail, screen, spot, gl, eye, size, zoom: camera.zoom, turn: camera.turn, ...makeLooks(town, spot, camera), dispose: () => { ro.disconnect(); camera.dispose(); gl.dispose(); cv.remove(); } };
+  return { tint: wash, whole: now => camera.fit([...live.values()], now), cover: px => { if (px !== camera.pad) { camera.pad = px; size(); } }, frame, refresh, sail: traffic.sail, traffic, screen, spot, gl, eye, size, zoom: camera.zoom, turn: camera.turn, ...makeLooks(town, spot, camera), dispose: () => { ro.disconnect(); camera.dispose(); gl.dispose(); cv.remove(); } };
 }

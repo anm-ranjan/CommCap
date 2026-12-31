@@ -42,6 +42,8 @@ export function movingOf(S, life, traffic) {
     out.trams = at.flatMap((t, i) => (t.line === 'main' && shut ? [] /* no rails over a broken bridge */ : [{ x: r3(t.x), y: r3(t.y), z: r3(t.z), ry: r3(t.ry), riders: on[i].map(f => ({ id: f.i, job: f.key ?? null, kid: !!f.kid })) }]));
     out.cars = traffic.cars(S).map(c => ({ ...c, x: r3(c.x), y: r3(c.y), z: r3(c.z), ry: r3(c.ry) }));
     out.ships = traffic.ships().map(s => ({ x: r3(s.x), z: r3(s.z), ry: r3(s.ry) }));
+    const rf = traffic.rafts ? traffic.rafts(S) : [];
+    if (rf.length) out.rafts = rf.map(r => ({ id: r.id, x: r3(r.x), y: r3(r.y), z: r3(r.z), ry: r3(r.ry), load: r.load }));
   }
   return out;
 }

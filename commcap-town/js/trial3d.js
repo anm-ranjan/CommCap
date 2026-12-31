@@ -1,19 +1,19 @@
 // Trial: the Godot town shows the running game. Open trial3d.html, with ?seed=9 for another town and ?engine=path for another export.
 // The page keeps the rules and decides who walks where, exactly as in the game. Godot only draws. See contract/WEB.md in the Godot folder.
 import { watchEngine, unwatchEngine, loadEngineScript, uninstallPackedFetch } from './engine_loader.js';
-import { makeTown } from './town.js';
+import { makeTown, upRiver } from './town.js';
 import { makeLife } from './life.js';
 import * as Core from './core.js';
 import { makeTraffic } from './traffic.js';
 import { makeCamera } from './camera.js';
 import { townOf, stateOf, movingOf } from './scene.js';
 import { makeRatio, fixedRatio, fixedLevel } from './ratio.js';
-import { makeCrowd } from './crowd.js';
+import { makeCrowd, BLOCK_VERSION } from './crowd.js';
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search), began = performance.now();
 const base = q.get('engine') || './engine/town', seed = +(q.get('seed') || 9), WEEK = 4; // seconds for one week at normal speed
 const say = t => { $('say').hidden = !t; $('say').textContent = t; };
-const on = { pause: false, fast: false, many: false, built: false, night: false, face: false };
+const on = { pause: false, fast: false, many: false, built: false, night: false, face: false, sixRafts: false };
 const show = { faces: null, face: 0 }, m = { times: [], state: 0, send: 0, sends: 0 };
 const fixed = fixedRatio(location.search), fixedLvl = fixedLevel(location.search), measureMode = q.has('measure');
 let hold = 0, tickNo = 0, panelPixels = 0, measurePixelRatio = 0;
@@ -56,10 +56,10 @@ function measure() {
 
 try {
   await Core.ready;
-  const T = makeTown(seed), S = Core.newGame(T, seed, 'calm', 'market'); for (let i = 0; i < 6; i++) Core.step(S);
-  const life = makeLife(T), traffic = makeTraffic(T, life); life.sync(S); for (let i = 0; i < 400; i++) life.tick(0.05, 0);
+  let T = q.has('inland') ? upRiver(makeTown(seed)) : makeTown(seed); const S = Core.newGame(T, seed, 'calm', 'market'); for (let i = 0; i < 6; i++) Core.step(S);
+  let life = makeLife(T), traffic = makeTraffic(T, life); life.sync(S); for (let i = 0; i < 400; i++) life.tick(0.05, 0);
   // With an export from before step 2 Godot still moves the camera itself, and the clear sheet has to go
-  const camera = makeCamera(document.body, $('glass'), T, { tap() {} }); let seen = '';
+  let camera = makeCamera(document.body, $('glass'), T, { tap() {} }); let seen = '';
   door.eye = camera.eye;
   const size = () => { camera.size(); const k = measurePixelRatio || ratioCtl.ratio, w = Math.round(camera.w * k), h = Math.round(camera.h * k) + panelPixels, c = $('town'); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; ratioCtl.resized(performance.now()); } c.style.height = panelPixels ? `${camera.h + panelPixels / k}px` : ''; };
   size(); addEventListener('resize', size);
@@ -73,6 +73,7 @@ try {
     await ready;
   } finally { unwatchEngine(); uninstallPackedFetch(); }
   if (!door.set_camera) $('glass').remove();
+  if (door.block_version !== BLOCK_VERSION) console.error(`Trial moving-block version mismatch: engine ${door.block_version}, page ${BLOCK_VERSION}`);
   const crowdCtl = makeCrowd();
   crowdCtl.reset(townOf(T));
   door.load_town(JSON.stringify(townOf(T)));
@@ -90,6 +91,21 @@ try {
   };
   let crowdDirty = true;
   const send = () => { const w = whole(); crowdCtl.setState(w); crowdDirty = true; door.set_state(JSON.stringify(w)); };
+  window.trial = { on, m, cam: () => camera, T: () => T, traffic: () => traffic, send, useTown };
+  function useTown(nextT) {
+    camera.dispose();
+    T = nextT; life = makeLife(T); traffic = makeTraffic(T, life);
+    life.sync(S); for (let i = 0; i < 400; i++) life.tick(0.05, 0);
+    camera = makeCamera(document.body, $('glass'), T, { tap() {} });
+    crowdCtl.reset(townOf(T));
+    door.load_town(JSON.stringify(townOf(T)));
+    send(); camera.fit(T.lots.filter(b => S.lots[b.id].on), true); look(0);
+  }
+  // Six display-only rafts on the river for the measurement row (never part of a game state).
+  const sixRafts = () => Array.from({ length: 6 }, (_, i) => {
+    const z = 10 + i * 18, x = T.river[z], ry = Math.atan2(T.river[z + 1] - T.river[z - 1], 2);
+    return { id: 9000 + i, x, y: 0, z, ry, load: 0.35 + i * 0.12 };
+  });
   send(); camera.fit(T.lots.filter(b => S.lots[b.id].on), true); look(0); door.set_speed(1);
   ratioCtl.reset(performance.now());
   say(''); $('info').hidden = $('bar').hidden = false;
@@ -119,7 +135,7 @@ try {
     if (hold !== 1 && ((dt && (hold === 0 || (hold === 2 && tickNo % 2 === 0))) || crowdDirty)) {
       if (dt) { life.tick(dt, 0); traffic.tick(shownNow(), dt); if (on.built) traffic.sail(); }
       const t = performance.now(), x = fill(movingOf(shownNow(), life, traffic)); remember(x.people, dt); const people = crowd(x.people);
-      const block = crowdCtl.build({ ...x, people }, { dt: Math.min(0.1, gap / 1000), speed: on.pause ? 0 : on.fast ? 3 : 1 });
+      const block = crowdCtl.build({ ...x, people, ...(on.sixRafts ? { rafts: sixRafts() } : {}) }, { dt: Math.min(0.1, gap / 1000), speed: on.pause ? 0 : on.fast ? 3 : 1 });
       door.set_moving(block); crowdDirty = false; m.send += performance.now() - t; m.sends++; m.people = people.filter(p => p).length;
     }
     if (now - shown > 1000) { shown = now; measure(); }
@@ -128,10 +144,15 @@ try {
 
   // ?measure: the measurement list from contract/measure, plus one row per quality level and the panel face.
   if (measureMode) {
-    const wait = s => new Promise(ok => setTimeout(ok, s * 1000)), full = Math.min(2, devicePixelRatio || 1), home = { ...camera.eye };
+    const wait = s => new Promise(ok => setTimeout(ok, s * 1000)), full = Math.min(2, devicePixelRatio || 1);
+    let home = { ...camera.eye }, currentInland = false;
     const set = async o => {
-      o = { built: true, many: true, shadows: true, msaa: null, level: full, hold: 0, near: false, qlevel: 0, facePanel: false, ...o };
-      on.built = o.built; on.many = o.many; hold = o.hold;
+      o = { built: true, many: true, shadows: true, msaa: null, level: full, hold: 0, near: false, qlevel: 0, facePanel: false, inland: false, nearWoods: false, sixRafts: false, ...o };
+      if (o.inland !== currentInland) {
+        useTown(o.inland ? upRiver(makeTown(seed)) : makeTown(seed));
+        currentInland = o.inland; home = { ...camera.eye };
+      }
+      on.built = o.built; on.many = o.many; hold = o.hold; on.sixRafts = o.sixRafts;
       measurePixelRatio = o.level;
       if (o.qlevel) {
         const shadowFor = [1, 2, 3, 3, 3, 3][o.qlevel - 1], ratioFor = [full, full, full, 1.5, 1.25, 1][o.qlevel - 1];
@@ -152,26 +173,31 @@ try {
       } else { door.show_face(''); door.copy_face = null; }
       size();
       Object.assign(camera.eye, home); if (o.near) camera.eye.d = 22;
+      if (o.nearWoods) { camera.eye.x = T.river[108] + 10; camera.eye.z = 108; camera.eye.d = 24; }
+      camera.follow(0); look(0);
       send();
     };
+    // Three older single-factor rows ('Edges not smoothed', 'Half resolution', 'People move every 2nd picture')
+    // are left out so the 18 rows with the three inland rows still finish inside two minutes.
     const list = [
-      ['Everything on', {}], ['No shadows', { shadows: false }], ['Edges not smoothed', { msaa: 0 }], ['Half resolution', { level: full / 2 }],
-      ['People stand still', { hold: 1 }], ['People move every 2nd picture', { hold: 2 }], ['Fewer people', { many: false }],
+      ['Everything on', {}], ['No shadows', { shadows: false }],
+      ['People stand still', { hold: 1 }], ['Fewer people', { many: false }],
       ['Town as at the start', { built: false }], ['Close to a street', { near: true }],
       ['All savings together', { shadows: false, msaa: 0, level: full / 2, hold: 1 }],
       ['Level 1 full picture', { qlevel: 1 }], ['Level 2 simpler shadows', { qlevel: 2 }], ['Level 3 spots only', { qlevel: 3 }],
       ['Level 4 ratio 1.5', { qlevel: 4 }], ['Level 5 ratio 1.25', { qlevel: 5 }], ['Level 6 ratio 1', { qlevel: 6 }],
       ['Face in the panel', { facePanel: true }], ['Everything on, again', {}],
+      ['Inland town, everything built', { inland: true }], ['Inland town, close to the woods', { inland: true, nearWoods: true }], ['Inland town, six rafts', { inland: true, sixRafts: true }],
     ];
     const rows = [];
-    const tableHtml = () => `<div style="font-weight:600;margin-bottom:4px">${door.measuredDone ? 'Done. Thank you! You can close the page.' : 'Measuring…'}</div><table style="border-collapse:collapse;background:#fbf7eef2;font-size:11px"><tr><th style="text-align:left;padding:2px 4px">Row</th><th style="padding:2px 4px">fps</th><th style="padding:2px 4px">Move</th><th style="padding:2px 4px">Godot</th><th style="padding:2px 4px">Draws</th><th style="padding:2px 4px">People</th></tr>${
-      rows.map(x => `<tr><td style="padding:2px 4px">${x[0]}</td><td style="padding:2px 4px;text-align:right">${x[1]}</td><td style="padding:2px 4px;text-align:right">${x[2]}</td><td style="padding:2px 4px;text-align:right">${Number(x[3]).toFixed(2)}</td><td style="padding:2px 4px;text-align:right">${x[4]}</td><td style="padding:2px 4px;text-align:right">${x[5]}</td></tr>`).join('')
+    const tableHtml = () => `<div style="font-weight:600;margin-bottom:4px">${door.measuredDone ? 'Done. Thank you! You can close the page.' : 'Measuring…'}</div><table style="border-collapse:collapse;background:#fbf7eef2;font-size:11px"><tr><th style="text-align:left;padding:2px 4px">Row</th><th style="padding:2px 4px">fps</th><th style="padding:2px 4px">Move</th><th style="padding:2px 4px">Godot</th><th style="padding:2px 4px">Draws</th><th style="padding:2px 4px">Tris</th><th style="padding:2px 4px">People</th></tr>${
+      rows.map(x => `<tr><td style="padding:2px 4px">${x[0]}</td><td style="padding:2px 4px;text-align:right">${x[1]}</td><td style="padding:2px 4px;text-align:right">${x[2]}</td><td style="padding:2px 4px;text-align:right">${Number(x[3]).toFixed(2)}</td><td style="padding:2px 4px;text-align:right">${x[4]}</td><td style="padding:2px 4px;text-align:right">${x[6] ?? ''}</td><td style="padding:2px 4px;text-align:right">${x[5]}</td></tr>`).join('')
     }</table>`;
     $('bar').style.display = 'none'; $('info').hidden = false; $('info').style.whiteSpace = 'normal'; $('info').style.maxHeight = '85vh'; $('info').style.overflow = 'auto';
     await wait(3);
     for (const [name, o] of list) {
       await set(o); say(`Measuring ${rows.length + 1} of ${list.length}: ${name}`); await wait(1.5); reset(); await wait(4.5);
-      const l = m.times.slice(), r = [name, +(1000 / mean(l)).toFixed(1), +(m.send / (m.sends || 1)).toFixed(1), door.apply_ms ?? 0, door.draws ?? 0, m.people];
+      const l = m.times.slice(), r = [name, +(1000 / mean(l)).toFixed(1), +(m.send / (m.sends || 1)).toFixed(1), door.apply_ms ?? 0, door.draws ?? 0, m.people, door.prims ?? 0];
       rows.push(r);
       $('info').innerHTML = tableHtml();
       fetch('./result?' + new URLSearchParams({ r: r.join('|') })).catch(() => {});

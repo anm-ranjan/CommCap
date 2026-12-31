@@ -15,15 +15,17 @@ const PAINT_HEX = ['c8452f', '2d6f8a', 'edb33c', '4d7a4a', 'f3e8d2', '7b5a8c'];
 export const CRATE_KEYS = ['cratebricks', 'cratefood', 'cratecloth', 'cratetea', 'cratecoal', 'cratemachines', 'cratetimber', 'cratefish', 'cratefurniture', 'crateengines', 'crateappliances'];
 
 // Slot order is shared with TownBuilder._setup_crowd_slots(). Keep both lists in this exact order.
+export const SLOT_SHADOW_SPOTS = 34, SLOT_RAFTS = 35, SLOT_RAFT_LOADS = 36;
+export const BLOCK_VERSION = 2;
 export const SLOT_NAMES = [
   'ferry', 'people', 'children', 'patrol', 'HandLoads', 'carts', 'ship', 'car', 'Tram', 'Steps', 'Passengers', 'YoungPassengers',
-  ...CRATE_KEYS.map(k => 'CartCargo_' + k), ...CRATE_KEYS.map(k => 'DeckCargo_' + k), 'ShadowSpots',
+  ...CRATE_KEYS.map(k => 'CartCargo_' + k), ...CRATE_KEYS.map(k => 'DeckCargo_' + k), 'ShadowSpots', 'rafts', 'raft_loads',
 ];
 const INITIAL_CAPS = [
   4, 256, 128, 64, 128, 96, 16, 32, 16, 32, 128, 64,
-  ...CRATE_KEYS.map(() => 32), ...CRATE_KEYS.map(() => 32), 512,
+  ...CRATE_KEYS.map(() => 32), ...CRATE_KEYS.map(() => 32), 512, 8, 8,
 ];
-export const HEADER_FLOATS = 80; // 0 version, 1 rise, 2 dt, 3 speed, 4 clock, 5 slotCount; per slot (count, cap) from index 8
+export const HEADER_FLOATS = 88; // 0 version, 1 rise, 2 dt, 3 speed, 4 clock, 5 slotCount; per slot (count, cap) from index 8
 
 const r3 = v => Math.round(v * 1000) / 1000;
 const fposmod = (x, y) => x - Math.floor(x / y) * y;
@@ -36,6 +38,7 @@ const CLOTH_LIN = new Map(Object.entries(CLOTHES_HEX).map(([k, h]) => [k, linRGB
 const WHITE = [1, 1, 1];
 const PAINT_LIN = PAINT_HEX.map(linRGB);
 const CARTER_LIN = linRGB('895738');
+const RAFTSMAN_LIN = linRGB('7a5a3c');
 const STEP_SRGB = [0x50 / 255, 0x4a / 255, 0x44 / 255]; // Steps uses StandardMaterial3D: raw sRGB colour, as in _batch
 
 // Writes one instance into buf at float offset o. Basis is Basis(UP, angle) with columns scaled by (sx, sy, sz).
@@ -45,6 +48,15 @@ function put(buf, o, c, s, sx, sy, sz, ox, oy, oz, cr, cg, cb, ca, c0, c1, c2, c
   buf[o + 8] = -s * sx; buf[o + 9] = 0; buf[o + 10] = c * sz; buf[o + 11] = oz;
   buf[o + 12] = cr; buf[o + 13] = cg; buf[o + 14] = cb; buf[o + 15] = ca;
   buf[o + 16] = c0; buf[o + 17] = c1; buf[o + 18] = c2; buf[o + 19] = c3;
+}
+
+// Writes a full 3x3 basis (row-major m00..m22) with white colour and zero custom data (rafts and their loads).
+function putM(buf, o, m00, m01, m02, m10, m11, m12, m20, m21, m22, ox, oy, oz) {
+  buf[o] = m00; buf[o + 1] = m01; buf[o + 2] = m02; buf[o + 3] = ox;
+  buf[o + 4] = m10; buf[o + 5] = m11; buf[o + 6] = m12; buf[o + 7] = oy;
+  buf[o + 8] = m20; buf[o + 9] = m21; buf[o + 10] = m22; buf[o + 11] = oz;
+  buf[o + 12] = 1; buf[o + 13] = 1; buf[o + 14] = 1; buf[o + 15] = 1;
+  buf[o + 16] = 0; buf[o + 17] = 0; buf[o + 18] = 0; buf[o + 19] = 0;
 }
 
 export function makeCrowd() {
@@ -162,8 +174,8 @@ export function makeCrowd() {
     rise = opts.rise !== undefined ? opts.rise : moveToward(rise, riseTarget, 0.95 * (dt / 1.5));
     let spotCount = 0;
     const spot = (c, s, sx, sz, ox, oy, oz) => {
-      ensureCap(34, spotCount + 1);
-      put(buf, slotOff[34] + spotCount * 20, c, s, sx, 1, sz, ox, oy, oz, 1, 1, 1, 1, 0, 0, 0, 0);
+      ensureCap(SLOT_SHADOW_SPOTS, spotCount + 1);
+      put(buf, slotOff[SLOT_SHADOW_SPOTS] + spotCount * 20, c, s, sx, 1, sz, ox, oy, oz, 1, 1, 1, 1, 0, 0, 0, 0);
       spotCount++;
     };
 
@@ -218,6 +230,25 @@ export function makeCrowd() {
         put(buf, slotOff[4] + counts[4] * 20, c, s, 1, sy, 1, px, oy, pz, 1, 1, 1, 1, move, tr.phase, tr.look, flags + 4);
         counts[4]++;
       }
+    }
+
+    // Rafts (slot 35), their board loads (slot 36), and a raftsman per raft in people (slot 1, before carters).
+    const rafts = moving.rafts || [], nRafts = Math.min(rafts.length, 64);
+    const raftPose = [];
+    for (let i = 0; i < nRafts; i++) {
+      const r = rafts[i], ry = r3(r.ry || 0), id = r.id == null ? i : Math.trunc(r.id);
+      const rock = Math.sin(clock * 2.1 + id * 1.7) * 0.035; // clock stops at speed 0 -> rocking stops on pause
+      const c = Math.cos(ry), s = Math.sin(ry), cr = Math.cos(rock), sr = Math.sin(rock);
+      const m00 = c * cr, m01 = -c * sr, m02 = s, m10 = sr, m11 = cr, m20 = -s * cr, m21 = s * sr, m22 = c;
+      const ox = r3(r.x), oy = waterY - 0.1, oz = r3(r.z); // lie 0.1 deep in the water (rise_node adds high water)
+      raftPose.push({ c, s, m00, m01, m02, m10, m11, m20, m21, m22, ox, oy, oz, id });
+      // Raftsman stands at the back on the logs (local y = 0.23) and holds the steering oar (act 10, flags 0).
+      const lx = -0.08, ly = 0.23, lz = -1.02;
+      const px = ox + m00 * lx + m01 * ly + m02 * lz, py = oy + m10 * lx + m11 * ly, pz = oz + m20 * lx + m21 * ly + m22 * lz;
+      ensureCap(1, counts[1] + 1);
+      put(buf, slotOff[1] + counts[1] * 20, c, s, 1, 1, 1, px, py, pz, RAFTSMAN_LIN[0], RAFTSMAN_LIN[1], RAFTSMAN_LIN[2], 1,
+        10, fposmod(id * 0.618034, 1), posmod(id, 6), 0);
+      counts[1]++;
     }
 
     // Carts (slot 5), carters appended to people (slot 1), cargo loads (slots 12..33).
@@ -314,8 +345,25 @@ export function makeCrowd() {
       }
     }
 
-    counts[34] = spotCount;
-    buf[0] = 1; buf[1] = rise; buf[2] = dt; buf[3] = speed; buf[4] = clock; buf[5] = SLOT_NAMES.length;
+    // Raft bodies in slot 35 and board stacks in slot 36 (stack height scales with load; left out at load 0).
+    counts[SLOT_RAFTS] = nRafts; ensureCap(SLOT_RAFTS, nRafts);
+    let nLoads = 0;
+    for (let i = 0; i < nRafts; i++) {
+      const p = raftPose[i], load = clamp(rafts[i].load ?? 0, 0, 1);
+      putM(buf, slotOff[SLOT_RAFTS] + i * 20, p.m00, p.m01, p.m02, p.m10, p.m11, 0, p.m20, p.m21, p.m22, p.ox, p.oy, p.oz);
+      if (load > 0.001) {
+        ensureCap(SLOT_RAFT_LOADS, nLoads + 1);
+        const o = slotOff[SLOT_RAFT_LOADS] + nLoads * 20;
+        // Load mesh base sits on log tops at local y = 0.23; scale its Y column by load.
+        putM(buf, o, p.m00, p.m01 * load, p.m02, p.m10, p.m11 * load, 0, p.m20, p.m21 * load, p.m22,
+          p.ox + p.m01 * 0.23, p.oy + p.m11 * 0.23, p.oz + p.m21 * 0.23);
+        nLoads++;
+      }
+    }
+    counts[SLOT_RAFT_LOADS] = nLoads;
+
+    counts[SLOT_SHADOW_SPOTS] = spotCount;
+    buf[0] = BLOCK_VERSION; buf[1] = rise; buf[2] = dt; buf[3] = speed; buf[4] = clock; buf[5] = SLOT_NAMES.length;
     for (let s = 0; s < SLOT_NAMES.length; s++) { buf[8 + 2 * s] = counts[s]; buf[8 + 2 * s + 1] = caps[s]; }
     return buf;
   }
