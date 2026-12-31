@@ -238,7 +238,8 @@ struct Desk {
   void work() {
     pay(s, "state", "rosa", salary(m.who.stars, all.wins), "Mayors");
     m.fund = std::min(std::max(m.fund, 0.0) + m.budget - std::max(0.0, m.runs), most());
-    if (!s.local->seat && !s.eco.ask.isNull()) { // questions in the seat can concern the whole country, so the player answers them
+    // Questions in the seat can concern the whole country, so the player answers them. So does a run on the bank: it can cost a hundred times the budget of a mayor.
+    if (!s.local->seat && !s.eco.ask.isNull() && s.eco.ask.at("id").text() != "bankrun") {
       const std::string id = s.eco.ask.at("id").text();
       int v = cash() < 9000 || m.fund < 2000 ? 1 : 0;
       if (m.who.stars < 3 && next(all.rng) < skill.miss) v = 1 - v; // does not think it through

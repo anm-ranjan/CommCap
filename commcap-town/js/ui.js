@@ -1792,7 +1792,7 @@ function mayor() {
       .map(p => `<div class="job"><div class="row"><h3>${p.name}</h3>${stars(p.stars)}</div><p class="soft">${num(p.pay)} crowns a week. ${['Acts twice a year, wastes a third of what buildings cost, and often picks the second best.', 'Acts three times a year. A quarter of the building money is wasted.', 'Acts every two months and weighs what helps the whole town. A sixth of the building money is wasted.', 'Acts every six weeks and makes few mistakes. Little is wasted.', 'Acts every month on several needs at once. Nothing is wasted.'][p.stars - 1]}</p>${open_() ? btn('hire', p.id, m ? `Replace ${m.who.name.split(' ')[0]}` : 'Hire') : ''}</div>`)
       .join(''),
     who_ = `<h3 id="applicants">Who wants the office</h3><p class="soft">Towns with better schools draw better people. ${wins ? `You were re-elected ${wins === 1 ? 'once' : wins + ' times'}, so mayors cost less.` : 'Nobody with five stars applies before you are re-elected. Then mayors also cost less, and yours earns a star.'}</p>${pool}`;
-  if (!m) return `<h2>You govern ${here} yourself</h2><p>A mayor can run this town for you, with a weekly budget. Taxes, laws, deals, loans and the road stay with you, and you can stop any building.</p>${who_}`;
+  if (!m) return `<h2>You govern ${here} yourself</h2><p>A mayor can run this town for you, with a weekly budget. Taxes, laws, deals, loans and the road stay with you, and so does a run on the bank. You can stop any building.</p>${who_}`;
   const weeks = w => (w <= S.week ? 'now' : `in ${plural(w - S.week, 'week')}`),
     plea = m.plea;
   return `<h2>${m.who.name}, mayor of ${here}</h2><p>${stars(m.who.stars)} ${num(m.who.pay)} crowns a week. ${S.foe.power ? `${O.foe(S).name} governs now, so your mayors do not work.` : ''}</p>${
@@ -1803,7 +1803,7 @@ function mayor() {
       : '<p class="soft">No new building is planned. You hear three weeks before one begins.</p>'
   }<h3>Money</h3><label class="set"><span>A week, at most</span><b id="out-mayor">${num(m.budget)}</b><input type="range" data-mayor="1" data-k="mayor" data-u="" min="0" max="1500" step="50" value="${m.budget}" ${open_() ? '' : 'disabled'}></label><p class="soft">${num(m.fund)} are saved up for larger works. The money stays in the treasury until it is spent.${m.runs > 0 ? ` ${num(m.runs)} a week go to services the mayor has added.` : ''}</p><h3>What should come first?</h3><div class="pick">${[['', 'The mayor decides'], ...Object.entries(R.NEEDS).filter(([k]) => k !== 'more')].map(([k, t]) => btn('wish', k, t, on(m.wish === k))).join('')}</div><h3>Lately</h3>${
     m.done.length ? `<div class="news">${m.done.slice(0, 6).map(d => `<p>${d.text}${d.cost ? `, ${num(d.cost)}` : ''} <span class="soft">${S.week - d.w < 2 ? 'now' : `${plural(S.week - d.w, 'week')} ago`}</span></p>`).join('')}</div>` : '<p class="soft">Nothing yet.</p>'
-  }<p class="soft">What you decide in this town yourself, the mayor leaves alone for half a year.</p>${open_() ? btn('unhire', '', ui.stop === 'mayor' ? 'Really govern alone?' : 'Dismiss the mayor and govern alone') : ''}${who_}`;
+  }<p class="soft">What you decide in this town yourself, the mayor leaves alone for half a year. If people run to the bank, the mayor asks you what to do.</p>${open_() ? btn('unhire', '', ui.stop === 'mayor' ? 'Really govern alone?' : 'Dismiss the mayor and govern alone') : ''}${who_}`;
 }
 /** What the mayors of both towns have to say on Today: a warning, a plea or a building */
 function mayors() {

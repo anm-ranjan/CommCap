@@ -37,10 +37,17 @@ function country() {
   if (best[2]) P.act(world.S[best[1]], best[2]);
   world.turn = 0;
 }
+/** A mayor leaves a run on the bank to the player, who tries every answer a little ahead */
+function bankRun() {
+  const S = world.S[1];
+  if (S.ask?.id !== 'bankrun' || S.foe.power || S.over) return;
+  const tried = [0, 1, 2].map(v => { const T = structuredClone(S); if (P.act(T, { t: 'answer', id: 'bankrun', v })) return [-1e9, v]; P.steps(T, 45); return [P.approval(T) + Math.min(0, T.money.state) / 4000 + Math.min(15000, T.money.state) / 9000, v]; });
+  P.act(S, { t: 'answer', id: 'bankrun', v: tried.sort((a, b) => b[0] - a[0])[0][1] });
+}
 for (let done = false; !done;) {
   players.forEach((p, i) => {
     world.turn = i;
-    if (i && kind !== 'player') { if (kind === 'none' && world.S[1].ask) P.act(world.S[1], { t: 'answer', id: world.S[1].ask.id, v: 0 }); return; }
+    if (i && kind !== 'player') { if (kind === 'none' && world.S[1].ask) P.act(world.S[1], { t: 'answer', id: world.S[1].ask.id, v: 0 }); if (kind === 'mayor') bankRun(); return; }
     done = p.next().done || done; });
   if (done) break;
   country(); P.week();

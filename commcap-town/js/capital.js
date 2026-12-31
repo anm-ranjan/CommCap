@@ -41,7 +41,7 @@ export function bank(S) {
   B.mood = clamp(B.mood + (B.land - was) * 60 + (R.approval(S) - 50) * 0.004 + (next(S) - 0.49) * 1.6 + (S.world < 0.8 ? -0.15 : 0) + (60 - B.mood) * 0.004 - sq * 0.5, 5, 98);
   if (S.week % 4 === 0) { B.h.push(round(B.land * 100) / 100); if (B.h.length > 48) B.h.shift(); }
   if (B.land > 1.08 && calm) { const x = B.credit * 0.009 * Math.min(1, (B.land - 1.08) * 4); R.pay(S, 'bank', 'state', x, 'Tax on land sales'); B.credit += round(x) > 0 ? round(x) * 0.5 : 0; } // buyers pay it with borrowed money
-  if (calm && strain(S) > 0.34) R.tell(S, 'bubble', `Karel Voss: "The same plot on the river was sold three times this month, and nobody has built on it."`, 'bad', 'karel', 60);
+  if (calm && strain(S) > 0.34) R.tell(S, 'bubble', `Karel Voss: "The same plot on the river was sold three times this month." The bank in ${R.townName(S)} may crash. ${S.policy.reserve > B.held + 5 ? 'Your stricter rule needs some months to work.' : 'Make it keep more money back, in small steps.'}`, 'bad', 'karel', 60);
   if (calm && !S.ask && !S.todo && S.week - S.lastAsk > 5 && S.week > 60 && next(S) < risk(S)) { B.pulled = sq > 0.15; S.ask = { id: 'bankrun', w: S.week }; S.lastAsk = S.week; }
 }
 /** Big firms buy the small ones. Cheap imports and high profit taxes slow them down, a law with courts stops them. */

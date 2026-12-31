@@ -90,7 +90,11 @@ void bank(State &s) {
     pay(s, "bank", "state", x, "Tax on land sales");
     b.credit += jsRound(x) > 0 ? jsRound(x) * 0.5 : 0;
   }
-  if (calm && strain(s) > 0.34) tell(s, "bubble", "Karel Voss: \"The same plot on the river was sold three times this month, and nobody has built on it.\"", "bad", "karel", 60);
+  if (calm && strain(s) > 0.34) {
+    const Json *name = s.rest.find("name");
+    const std::string town = name && name->type == Json::Type::String && !name->text().empty() ? name->text() : "Port Selwa";
+    tell(s, "bubble", "Karel Voss: \"The same plot on the river was sold three times this month.\" The bank in " + town + " may crash. " + (reserve > b.held + 5 ? "Your stricter rule needs some months to work." : "Make it keep more money back, in small steps."), "bad", "karel", 60);
+  }
   if (calm && e.ask.isNull() && e.todo.isNull() && s.week - e.lastAsk > 5 && s.week > 60 && next(s.rng) < risk(s)) {
     b.pulled = sq > 0.15;
     ask(s, "bankrun");
