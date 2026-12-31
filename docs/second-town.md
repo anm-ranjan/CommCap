@@ -83,7 +83,7 @@ Looked up on 29 December. It has not been tried out.
 `core/src/local.*`, and the trade in `link.cpp`. A town only has them when its state holds a part called `local`. Without it everything stays as it was: the same weeks, tested on both sides.
 
 - **Grain:** its price follows the weeks of food in store, from half to 1.6 times the usual. On the capitalist side bread and the pay of farmers both follow it.
-- **Timber:** the merchants have a pile of their own, apart from the yard of the town. A full pile is cheap. People fell more when timber is dear, and nothing below 24 crowns. A harbour ships what is left over abroad for 52. Orders of the town and builders of houses take from the pile first.
+- **Timber:** the merchants have a pile of their own, apart from the yard of the town. A full pile is cheap. People fell more when timber is dear, and nothing below 24 crowns. A harbour ships what is left over abroad for 52. Orders of the town and builders of houses take from the pile first: merchants leave what the building sites of the town still need, and 12 loads for houses.
 - **The way:** goods only move when the prices differ by more than the cost of the way: 10 crowns a load and 0.5 a unit of grain on a road, 70 and 4 on the track. The larger the gap, the more is sent.
 - `fields`, `woods` and `sea` make a town inland: wide fields, woods, no ships.
 - **Measured** (three pairs, averages of years 3 to 10, capitalist side, no player):

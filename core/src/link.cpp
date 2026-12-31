@@ -13,6 +13,7 @@ constexpr double WEEKLY = 0.006;  // of the families who are drawn as strongly a
 constexpr double TRACK = 0.15;    // the same on the old track, against the road
 constexpr double SETTLED = 6;     // so much better must life be elsewhere before anybody thinks of it
 constexpr double ROOF = 0.6;      // what a free home there adds for a family that has none here
+constexpr double HOUSES = 12;     // loads of timber for two houses
 constexpr double BREAD = 8;       // the usual price of a unit of food
 constexpr int FEW = 14;           // a trade with so few households loses no more, as in the rest of the rules
 
@@ -96,7 +97,16 @@ void bringGrain(Link &l, State &port, State &up, size_t from, State &seat, doubl
   pay(up, "shop", "port", std::min(up.eco.money.at("shop"), jsRound(n * each)));
   if (n >= 20) tell(up, "shipgrain", "Bread is short, so merchants bring foreign grain up from the coast.", "note", {}, 48);
 }
-/** The larger the difference between the prices, the more is sent. The town that sends keeps some weeks of bread. */
+/** Timber that merchants leave in the pile: what the building sites of the town still need beyond its own yard, and enough for the next houses */
+double spoken(const State &s) {
+  double n = -s.eco.goods.at("timber");
+  for (const auto &p : s.projects) {
+    const double all = findPlan(p.plan)->needs("timber");
+    n += all - std::floor(all * p.paid / 4);
+  }
+  return std::max(0.0, n) + HOUSES;
+}
+/** The larger the difference between the prices, the more is sent. The town that sends keeps some weeks of bread, and timber for its own buildings. */
 void trade(Link &l, State &a, State &b, size_t from, bool timber) {
   const Passage way = passage(l);
   if (!a.local || !b.local) return;
@@ -112,7 +122,7 @@ void trade(Link &l, State &a, State &b, size_t from, bool timber) {
   const bool raft = timber && inland(a) && way == Passage::Track; // timber floats down the river, but nothing floats up
   const double each = raft ? RAFT : cartage(way, timber), carts = raft ? RAFTS : way == Passage::Road ? (timber ? (inland(a) ? LUMBER : 14) : grainCarts(way)) : (timber ? 1 : grainCarts(way)), gain = price(b) - price(a) - each;
   double n = std::floor(carts * clamp(gain / (timber ? (inland(a) ? 12 : 30) : 2), 0, 1));
-  n = std::min(n, timber ? a.local->pile : std::floor(a.eco.goods.at("food") - kept(a) * mouths(a)));
+  n = std::min(n, timber ? std::max(0.0, a.local->pile - spoken(a)) : std::floor(a.eco.goods.at("food") - kept(a) * mouths(a)));
   if (!a.plan()) n = std::min(n, std::floor(b.eco.money.at("shop") * (inland(a) ? 0.5 : 0.2) / (price(a) + each)));
   if (!(n >= 1)) return;
   if (!a.plan()) { // on the communist side both ends belong to the state
