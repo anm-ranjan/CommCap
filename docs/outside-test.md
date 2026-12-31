@@ -11,18 +11,25 @@ The steps are checked against Cloudflare's documentation of that day. Nobody has
 - **Choose the final address before the first tester plays.** A saved game belongs to one address and does not move to another.
 - `<project>.pages.dev` also stays open. Do not give it to testers, because a game saved there is missing at the real address.
 
-## Steps for Tommie
+## How it is published
 
-There are two projects: the game and the home page.
+The branch `release` holds only finished files: `game/` (the release from the 3D session) and `home/` (a copy of `slopgames/`). Cloudflare Pages is connected to the GitHub repository and publishes a folder whenever that branch changes. No GitHub Actions and no secret keys are needed. Tags such as `v0.1` mark the versions. **A push to `release` publishes, so it needs Tommie's yes each time.**
+
+The repository is public, so everything in the branch is public, too.
+
+## Steps for Tommie, once
+
+Choose the Git connection from the start. A project made by dragging in files cannot be switched to it later.
 
 ### 1. The game
-1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), go to **Workers & Pages > Create application > Get started > Drag and drop your files**.
-2. Name the project `commcap`. Drag in the release folder that the 3D session names as final, and choose **Deploy site**.
-3. In the project, choose **Custom domains > Set up a custom domain** and enter `commcap.slopgames.stream`. Because the domain is with Cloudflare, it adds the DNS record itself after you confirm. Do not add the record by hand first.
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), go to **Workers & Pages > Create application**, choose **Pages** and connect to Git.
+2. Allow access to the repository `CommCap` only, and choose it.
+3. Project name `commcap`, production branch `release`, no framework. Leave the build command empty. Root directory `game`, build output directory `/`.
+4. After the first deployment, go to **Settings > Build > Branch control** and set preview branches to **None**. Otherwise every push to `stage-3` starts a deployment as well.
+5. Choose **Custom domains > Set up a custom domain** and enter `commcap.slopgames.stream`. Because the domain is with Cloudflare, it adds the DNS record itself after you confirm. Do not add the record by hand first.
 
 ### 2. The home page
-1. Create a second project in the same way, named `slopgames`, with the folder `slopgames/` of this repository.
-2. Set up `slopgames.stream` as its custom domain.
+The same again with a second project: name `slopgames`, root directory `home`, address `slopgames.stream`.
 
 ### 3. Check on your phone, over mobile data
 - `slopgames.stream` opens, and its button leads to the game
@@ -31,7 +38,8 @@ There are two projects: the game and the home page.
 - **Town hall > Report a problem > Send the report** opens the share menu, and the file arrives
 
 ### New versions and the end of the test
-- New version: open the project, choose **Create a new deployment**, then **Production**, and drag in the new folder. Saved games stay, because the address is the same.
+- New version: the 3D session makes a release folder, and the game session puts it into `game/` on `release`, with a new tag. Cloudflare publishes it by itself. Saved games stay, because the address is the same.
+- If a version is bad, choose an older deployment in the project and roll back to it.
 - To take the game offline, delete its DNS record and remove the custom domain, then delete the project.
 
 ## Whom to invite
