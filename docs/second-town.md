@@ -124,7 +124,7 @@ Decided by Tommie on 30 December. The decision is `{ t: 'send', n: 60 }` in the 
 - **Laws** are the same in both towns: taxes, tariffs, pay, prices, pensions, schools, reforms, the border. A decision about one is felt in both.
 - **Chosen for each town:** building works, buying, public works places, places in homes for the old, patrols, and on the communist side grain from abroad, coal, targets, managers and repairs.
 - **One vote.** Every citizen counts the same, wherever they live. One opponent, one party mood, and a change of government concerns both towns. On the communist side an uprising follows the trust of the whole country.
-- The opponent changes laws only from the seat. It does not yet see what the second town would need from them.
+- The opponent changes laws only from the seat. On the capitalist side it counts the income and the building costs of both towns, and it orders the road when the treasury holds more than 60,000. It does not yet see what the second town would need from the laws.
 - A trade deal can only be signed in the town with the harbour. Goods from the open market can be ordered in both. The way inland costs nothing extra yet.
 - Still separate in each town: the bank, the big firms and court cases, and how much lenders trust you.
 - **Not measured:** whether a player who governs both towns well can win. All test players so far decide at random or very simply.

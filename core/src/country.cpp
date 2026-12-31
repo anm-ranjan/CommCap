@@ -1,5 +1,6 @@
 #include "country.hpp"
 #include "decisions.hpp"
+#include "govern.hpp"
 #include "ledger.hpp"
 #include "planning.hpp"
 #include "politics.hpp"
@@ -10,6 +11,7 @@ namespace commcap {
 namespace {
 constexpr double ROAD_WEEK = 1500; // what the road costs in each week of work
 constexpr int ROAD_WEEKS = 32;
+constexpr double ROAD_SAVED = 60000; // the opponent orders the road only with this much in the treasury
 /** The whole treasury moves on. Each town still adds up alone, because the purse 'abroad' stands for everything outside of it. */
 void purse(State &from, State &to) {
   double &x = from.eco.money.at("state");
@@ -29,7 +31,8 @@ void laws(const State &from, State &to) {
 /** Everybody hears how the other town thinks */
 void hear(Country &c) {
   const double na = population(c.a), nb = population(c.b), all = (approval(c.a) * na + approval(c.b) * nb) / (na + nb);
-  c.a.local->voters = {nb, support(c.b)}, c.b.local->voters = {na, support(c.a)};
+  const double road = c.link.building * ROAD_WEEK; // the crews on the road have to be paid, too
+  c.a.local->voters = {nb, support(c.b), balance(c.b), committed(c.b) + road}, c.b.local->voters = {na, support(c.a), balance(c.a), committed(c.a) + road};
   c.a.local->nation = c.b.local->nation = all;
 }
 /** One result for both towns */
@@ -79,6 +82,10 @@ void week(Country &c) {
     c.a.foe.inner = c.b.foe.inner = (c.a.foe.inner * n + c.b.foe.inner * (all - n)) / all;
   }
   link(c.link, c.a, c.b);
+  if (!c.own && c.a.foe.power && !c.a.plan() && !c.link.road && !c.link.building && c.a.eco.money.at("state") > ROAD_SAVED) {
+    c.link.building = ROAD_WEEKS;
+    for (State *s : {&c.a, &c.b}) say(*s, opponent(*s) + " has ordered a road between the two towns. The work takes eight months.");
+  }
   if (c.link.building && c.a.eco.money.at("state") > ROAD_WEEK) { // half of the crew comes from each town
     pay(c.a, "state", "build", ROAD_WEEK / 2, "The road between the towns");
     Numbers &here = c.a.eco.money, &there = c.b.eco.money; // not through pay(): nothing of this is foreign money

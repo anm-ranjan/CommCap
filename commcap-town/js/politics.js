@@ -425,6 +425,7 @@ const STEP = {
   treats: ['treats', 20, 'Brought in goods from abroad'],
   lesstreats: ['treats', -20, 'Brought in fewer goods'],
   wares: ['wares', 20, 'Brought in household machines from abroad'],
+  tarFoodDown: ['tarFood', -5, 'Lowered the grain tariff'],
   tarGoods: ['tarGoods', -10, 'Lowered the tariff on factory goods'],
   home: ['home', 25, 'Sold more factory goods at home'],
   perks: ['perks', -20, 'Cut the privileges of officials'],
@@ -432,7 +433,7 @@ const STEP = {
 };
 const CREWS = { farmhands: 'farm', millhands: 'mill', crews: 'build', service: 'service' };
 /** What an ordinary week brings or costs: loans and building sites come and go, so they are left out */
-const ONCE = ['Loans', 'Public works', 'Printed money', 'Bonuses'];
+const ONCE = ['Loans', 'Public works', 'Printed money', 'Bonuses', 'The road between the towns'];
 const balance = S => {
   const W = S.stat.weeks || [];
   let t = 0;
@@ -440,6 +441,42 @@ const balance = S => {
   return W.length ? t / W.length : 0;
 };
 const committed = S => S.projects.reduce((t, p) => t + p.parts.slice(p.paid).reduce((a, b) => a + b, 0), 0);
+/** What one point of the income tax or of the pensions is worth in a week */
+const point = (S, k) => {
+  const W = S.stat.weeks || [],
+    v = S.policy[k],
+    what = k === 'tax' ? 'Income tax' : 'Pensions',
+    people = all(S);
+  let t = 0;
+  for (const w of W) t += w[what] || 0;
+  return v > 0 && W.length ? ((Math.abs(t) / W.length / v) * people) / people : 0;
+};
+/** Takes gifts back while there is still money, as much as is missing. Capitalist side. */
+function takeBack(S, cash, flow) {
+  if (flow >= 0 || cash + flow * R.YEAR > 12000) return false;
+  const cutter = S.foe.k === 'cutter',
+    a = point(S, 'pension'),
+    b = point(S, 'tax'),
+    { pension, tax } = S.policy;
+  let gap = -flow,
+    did = false,
+    by = Math.min(15, pension - (cutter ? 80 : 100), a > 0 ? Math.ceil(gap / a) : 0);
+  if (by >= 1 && move(S, 'pension', -by, 'Lowered the pensions')) {
+    gap -= by * a;
+    did = true;
+  }
+  by = Math.min(4, (cutter ? 22 : 26) - tax, b > 0 && gap > 0 ? Math.ceil(gap / b) : 0);
+  if (by >= 1) did = move(S, 'tax', by, 'Raised the income tax') || did;
+  // Schooling above what is usual goes next
+  if (!cutter && gap > 0)
+    for (const [k, least] of [
+      ['university', 0],
+      ['trades', 60],
+    ])
+      if (S.policy[k] > least)
+        return move(S, k, -Math.min(20, S.policy[k] - least), 'Cut the budget of the higher schools') || did;
+  return did;
+}
 /** The opponent's decisions of this week. Makes the same kinds of mistakes as a player who follows a creed. */
 export function govern(S) {
   const F = S.foe,
@@ -457,9 +494,10 @@ export function govern(S) {
   if (S.week % 4 !== 2) return;
   const cash = S.money.state - committed(S),
     flow = balance(S),
-    rich = cash > 9000 && (flow > 60 || cash + flow * 100 > 25000);
+    rich = cash > 9000 && (plan ? flow > 60 || cash + flow * 100 > 25000 : flow > 250);
   supply(S);
-  if (cash < 6000 && flow < 150) {
+  const took = !plan && S.week % 12 === 2 && takeBack(S, cash, flow);
+  if (!took && cash < 6000 && flow < 150) {
     if (plan) {
       // Goods bought abroad bring crowns back when they are sold. Prices rise further when people have more than they can spend.
       const full = idleCash(S) > 0.12;
@@ -499,13 +537,13 @@ export function govern(S) {
   }
   // The promises first, then the largest groups with the greatest need
   const list = S.groups
-    .map(g => {
-      const n = R.worst(S, g)[0];
-      return n && { g, k: n.k, x: n.pain * g.n * (F.said.some(s => s.id === g.id && s.k === n.k) ? 2 : 1) };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.x - a.x || (a.g.id < b.g.id ? -1 : 1))
-    .slice(0, 5);
+    .flatMap(g =>
+      R.worst(S, g)
+        .slice(0, plan ? 1 : 3)
+        .map(n => ({ g, k: n.k, x: n.pain * g.n * (F.said.some(s => s.id === g.id && s.k === n.k) ? 2 : 1) })),
+    )
+    .sort((a, b) => b.x - a.x || (a.g.id + a.k < b.g.id + b.k ? -1 : 1))
+    .slice(0, plan ? 5 : 12);
   let acts = 0;
   for (const { g, k } of list) {
     if (acts >= 2) break;
@@ -523,6 +561,10 @@ export function govern(S) {
           )
         )
           continue;
+      } else if (!plan && (x.id === 'law' || (x.id === 'sue' && cash > 9000))) {
+        if (!order(S, { t: x.id }, x.id === 'law' ? 'Passed a competition law' : 'Took Belmonte Stores to court')) continue;
+      } else if (x.id === 'fooddeal' && !plan) {
+        if (!grainDeal(S)) continue;
       } else if (CREWS[x.id]) {
         const to = CREWS[x.id],
           h = hands(S),
@@ -550,10 +592,18 @@ export function govern(S) {
             'rentdown',
             'treats',
             'wares',
+            'tarFoodDown',
             'tarGoods',
             'grain',
           ].includes(x.id);
         if (costs && !rich) continue;
+        // A gift has to fit into what every week leaves over. The books cover eight weeks, so the next one waits until the last one shows in them.
+        if (
+          !plan &&
+          (x.id === 'tax' || x.id === 'pension') &&
+          (S.week % 12 !== 2 || flow < -by * (x.id === 'tax' ? 1 : -1) * point(S, p) + 100)
+        )
+          continue;
         if (x.id === 'clothup' && S.policy.clothPrice >= 12) continue;
         if (F.k === 'hard' && p === 'perks' && by < 0) continue;
         if (F.k === 'reform' && p === 'perks' && by > 0) continue;
@@ -563,6 +613,13 @@ export function govern(S) {
       break;
     }
   }
+}
+function grainDeal(S) {
+  for (const who in R.PARTNERS)
+    if (S.sells[who].includes('food'))
+      for (const offer of ['bricks', 'premium', 'access30', 'cloth'])
+        if (order(S, { t: 'deal', who, good: 'food', size: 240, offer }, 'Signed a deal for grain')) return true;
+  return false;
 }
 /** Buying what the town cannot make, and keeping machines alive */
 function supply(S) {

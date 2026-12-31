@@ -7,8 +7,8 @@
 
 namespace commcap {
 struct State;
-/** What a vote needs to know about the other town under the same government. n is 0 when there is none. */
-struct Voters { double n = 0, support = 0; };
+/** What a vote and the opponent need to know about the other town under the same government. n is 0 when there is none. */
+struct Voters { double n = 0, support = 0, flow = 0, owed = 0; }; // flow and owed: what a week leaves in the treasury, and what building sites still need
 struct Local {
   double grain = 1;    // against the usual price
   double timber = 126; // crowns for one load

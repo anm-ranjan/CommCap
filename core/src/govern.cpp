@@ -59,6 +59,7 @@ constexpr Step STEPS[] = {
     {"treats", "treats", 20, "Brought in goods from abroad", true},
     {"lesstreats", "treats", -20, "Brought in fewer goods", false},
     {"wares", "wares", 20, "Brought in household machines from abroad", true},
+    {"tarFoodDown", "tarFood", -5, "Lowered the grain tariff", true},
     {"tarGoods", "tarGoods", -10, "Lowered the tariff on factory goods", true},
     {"home", "home", 25, "Sold more factory goods at home", false},
     {"patrolup", "patrol", 25, "Sent more patrols", true},
@@ -73,20 +74,18 @@ constexpr Step STEPS[] = {
 };
 constexpr std::pair<const char *, const char *> CREWS[] = {{"farmhands", "farm"}, {"millhands", "mill"}, {"crews", "build"}, {"service", "service"}};
 
-/** What an ordinary week brings or costs: loans and building sites come and go, so they are left out */
-double balance(const State &s) {
+/** The average of one kind of payment over the last weeks, in this town */
+double weekly(const State &s, const char *what) {
   const Json *stat = s.rest.find("stat"), *weeks = stat ? stat->find("weeks") : nullptr;
   if (!weeks || weeks->items.empty()) return 0;
   double t = 0;
-  for (const auto &w : weeks->items)
-    for (const auto &x : w.members)
-      if (x.first != "Loans" && x.first != "Public works" && x.first != "Printed money" && x.first != "Bonuses") t += x.second.number();
-  return t / static_cast<double>(weeks->items.size());
+  for (const auto &w : weeks->items) if (const Json *x = w.find(what)) t += x->number();
+  return std::abs(t) / static_cast<double>(weeks->items.size());
 }
-double committed(const State &s) {
-  double t = 0;
-  for (const auto &p : s.projects) for (size_t i = p.paid; i < p.parts.size(); i++) t += p.parts[i];
-  return t;
+/** What one point of the income tax or of the pensions is worth in a week, in the whole country */
+double point(const State &s, const char *k) {
+  const double v = s.facts.rule(k), people = population(s), all = people + (s.local ? s.local->voters.n : 0);
+  return v > 0 ? weekly(s, std::string(k) == "tax" ? "Income tax" : "Pensions") / v * all / people : 0;
 }
 bool selling(const State &s, const char *g) { const auto x = s.eco.sell.find(g); return x != s.eco.sell.end() && x->second; }
 
@@ -177,6 +176,23 @@ void save(State &s, double cash, double flow) {
   else if (rule("perks") > (k == "hard" ? 60 : 0)) move(s, "perks", -20, "Cut the privileges of officials");
   if (cash < -3000 && flow < 0) order(s, action({{"t", "print"}, {"n", 10000}}), "Printed money");
 }
+/** Takes gifts back while there is still money, as much as is missing. Capitalist side. */
+bool takeBack(State &s, double cash, double flow) {
+  if (flow >= 0 || cash + flow * YEAR > 12000) return false;
+  const bool cutter = s.foe.k == "cutter";
+  double gap = -flow;
+  bool did = false;
+  const double a = point(s, "pension"), b = point(s, "tax"), pension = s.facts.rule("pension"), tax = s.facts.rule("tax");
+  if (const double by = std::min({15.0, pension - (cutter ? 80 : 100), a > 0 ? std::ceil(gap / a) : 0}); by >= 1) {
+    if (move(s, "pension", -by, "Lowered the pensions")) gap -= by * a, did = true;
+  }
+  if (const double by = std::min({4.0, (cutter ? 22 : 26) - tax, b > 0 && gap > 0 ? std::ceil(gap / b) : 0}); by >= 1) did = move(s, "tax", by, "Raised the income tax") || did;
+  // Schooling above what is usual goes next
+  if (!cutter && gap > 0)
+    for (const auto &[k, least] : {std::pair{"university", 0.0}, std::pair{"trades", 60.0}})
+      if (const double v = s.facts.rule(k); v > least) return move(s, k, -std::min(20.0, v - least), "Cut the budget of the higher schools") || did;
+  return did;
+}
 /** Foreign money, repairs, reforms and the border. Only on the communist side. */
 void planPolicy(State &s) {
   const std::string &k = s.foe.k;
@@ -204,7 +220,7 @@ bool sendCrew(State &s, const std::string &to) {
   return from && order(s, action({{"t", "move"}, {"from", from->first}, {"to", to}, {"n", 6}}), "Moved people to other work");
 }
 /** Carries out one remedy. False when this opponent will not, or cannot. */
-bool carryOut(State &s, const Remedy &x, double cash, bool rich) {
+bool carryOut(State &s, const Remedy &x, double cash, bool rich, double flow) {
   const std::string &k = s.foe.k, tab = x.go[0], key = x.go.size() > 1 ? x.go[1] : "";
   if (x.no || x.busy) return false;
   if (const Plan *plan = tab == "build" ? findPlan(key) : nullptr) {
@@ -215,6 +231,14 @@ bool carryOut(State &s, const Remedy &x, double cash, bool rich) {
     for (auto &c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return order(s, a, "Ordered: " + name);
   }
+  if (!s.plan() && (x.id == "law" || (x.id == "sue" && cash > 9000))) return order(s, action({{"t", x.id}}), x.id == "law" ? "Passed a competition law" : "Took Belmonte Stores to court");
+  if (x.id == "fooddeal" && !s.plan())
+    for (const auto &p : partners()) {
+      const auto y = std::find_if(s.eco.sells.begin(), s.eco.sells.end(), [&](const auto &q) { return q.first == p.id; });
+      if (y == s.eco.sells.end() || std::find(y->second.begin(), y->second.end(), "food") == y->second.end()) continue;
+      for (const char *offer : {"bricks", "premium", "access30", "cloth"})
+        if (order(s, action({{"t", "deal"}, {"who", p.id}, {"good", "food"}, {"size", 240}, {"offer", offer}}), "Signed a deal for grain")) return true;
+    }
   for (const auto &c : CREWS) if (x.id == c.first) return sendCrew(s, c.second);
   if (x.id == "target") {
     if (k == "hard") return false;
@@ -226,13 +250,15 @@ bool carryOut(State &s, const Remedy &x, double cash, bool rich) {
   if (tab == "act") return !(key == "border" && k == "hard") && order(s, action({{"t", key}}), x.id == "doctors" ? "Called doctors from abroad" : "Settled a dispute");
   const auto step = std::find_if(std::begin(STEPS), std::end(STEPS), [&](const Step &q) { return x.id == q.id; });
   if (step == std::end(STEPS) || (step->dear && !rich)) return false;
+  // A gift has to fit into what every week leaves over. The books cover eight weeks, so the next one waits until the last one shows in them.
+  if (!s.plan() && (x.id == "tax" || x.id == "pension") && (s.week % 12 != 2 || flow < -step->by * (x.id == "tax" ? 1 : -1) * point(s, step->policy) + 100)) return false;
   if (x.id == "clothup" && s.facts.rule("clothPrice") >= 12) return false;
   const bool perks = std::string(step->policy) == "perks";
   if (perks && ((k == "hard" && step->by < 0) || (k == "reform" && step->by > 0))) return false;
   return move(s, step->policy, step->by, step->text);
 }
 /** The promises first, then the largest groups with the greatest need. Two orders a month. */
-void help(State &s, double cash, bool rich) {
+void help(State &s, double cash, bool rich, double flow) {
   struct Subject { std::string id, k; double x; };
   std::vector<Subject> list;
   const auto all = allNeeds(s);
@@ -241,20 +267,39 @@ void help(State &s, double cash, bool rich) {
     const Feelings &now = all[i];
     const auto order = worst(now);
     if (order.empty()) continue;
-    const std::string k = NEED_NAMES[order[0]];
-    const bool said = std::any_of(s.foe.said.begin(), s.foe.said.end(), [&](const auto &x) { return x.id == g.id && x.k == k; });
-    list.push_back({g.id, k, now.list[order[0]].pain * g.n * (said ? 2 : 1)});
+    for (size_t j = 0; j < std::min<size_t>(order.size(), s.plan() ? 1 : 3); j++) {
+      const std::string k = NEED_NAMES[order[j]];
+      const bool said = std::any_of(s.foe.said.begin(), s.foe.said.end(), [&](const auto &x) { return x.id == g.id && x.k == k; });
+      list.push_back({g.id, k, now.list[order[j]].pain * g.n * (said ? 2 : 1)});
+    }
   }
-  std::stable_sort(list.begin(), list.end(), [](const Subject &a, const Subject &b) { return a.x != b.x ? a.x > b.x : a.id < b.id; });
-  if (list.size() > 5) list.resize(5);
+  std::stable_sort(list.begin(), list.end(), [](const Subject &a, const Subject &b) { return a.x != b.x ? a.x > b.x : a.id + a.k < b.id + b.k; });
+  const size_t most = s.plan() ? 5 : 12;
+  if (list.size() > most) list.resize(most);
   int acts = 0;
   for (const auto &x : list) {
     if (acts >= 2) break;
     for (const auto &r : remedies(s, s.group(x.id), x.k))
-      if (carryOut(s, r, cash, rich)) { acts++; break; }
+      if (carryOut(s, r, cash, rich, flow)) { acts++; break; }
   }
 }
 } // namespace
+
+/** What an ordinary week brings or costs: loans and building sites come and go, so they are left out */
+double balance(const State &s) {
+  const Json *stat = s.rest.find("stat"), *weeks = stat ? stat->find("weeks") : nullptr;
+  if (!weeks || weeks->items.empty()) return 0;
+  double t = 0;
+  for (const auto &w : weeks->items)
+    for (const auto &x : w.members)
+      if (x.first != "Loans" && x.first != "Public works" && x.first != "Printed money" && x.first != "Bonuses" && x.first != "The road between the towns") t += x.second.number();
+  return t / static_cast<double>(weeks->items.size());
+}
+double committed(const State &s) {
+  double t = 0;
+  for (const auto &p : s.projects) for (size_t i = p.paid; i < p.parts.size(); i++) t += p.parts[i];
+  return t;
+}
 
 void firstOrders(State &s) {
   const std::string &k = s.foe.k;
@@ -289,11 +334,13 @@ void govern(State &s) {
   if (!s.foe.power) return;
   if (!s.eco.ask.isNull()) reply(s);
   if (s.week % 4 != 2) return;
-  const double cash = s.eco.money.at("state") - committed(s), flow = balance(s);
-  const bool rich = cash > 9000 && (flow > 60 || cash + flow * 100 > 25000);
+  const bool two = !s.plan() && s.local; // one treasury pays for both towns
+  const double cash = s.eco.money.at("state") - committed(s) - (two ? s.local->voters.owed : 0), flow = balance(s) + (two ? s.local->voters.flow : 0);
+  const bool rich = cash > 9000 && (s.plan() ? flow > 60 || cash + flow * 100 > 25000 : flow > 250);
   supplies(s);
-  if (cash < 6000 && flow < 150) save(s, cash, flow);
+  const bool took = !s.plan() && s.week % 12 == 2 && takeBack(s, cash, flow);
+  if (!took && cash < 6000 && flow < 150) save(s, cash, flow);
   if (s.plan()) planPolicy(s);
-  help(s, cash, rich);
+  help(s, cash, rich, flow);
 }
 } // namespace commcap
