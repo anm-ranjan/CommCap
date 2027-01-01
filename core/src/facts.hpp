@@ -21,7 +21,7 @@ struct Facts {
   std::optional<Strike> strike;
   bool open = false, ferry2 = false, tram = false, clean = false, paved = false, dredged = false, broke = false;
   bool counted = false, driven = false; // whether broke and drive are known: they are, from the first week on
-  double bridgeShut = 0, bridgeCond = 100, bridgeQuality = 1, thin = 0, doctors = 0, part = 1, fever = 0, ward = 0, roads = 0, roadShut = 0, power = 0;
+  double bridgeShut = 0, bridgeCond = 100, bridgeQuality = 1, thin = 0, doctors = 0, part = 1, fever = 0, ward = 0, roads = 0, roadShut = 0, power = 0, turbines = 0;
   double quarantine = 0, dump = 0, drought = 0, water = 0, raid = 0, pits = 0;
   double lamps = 0; // homes that wanted electric power last week. The JSON keeps it with all other wishes, in life.all. // weeks that are left
   double rivalLife = 44; // how good life is in the rival port

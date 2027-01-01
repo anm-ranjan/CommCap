@@ -397,6 +397,7 @@ void Search::wish(const Reason &x) {
     return;
   }
   if (why == "nopower" && f.power != 0) lightsFirst();
+  if (why == "nopower" && f.power >= FULL) return add("turbines", build() + "new turbines for the power station", {"build", "turbines"}, preview("turbines"), "They need more coal");
   if (why == "nopower") return add("power", build() + (f.power != 0 ? "a larger" : "a") + " power station", {"build", "power"}, preview("power"), "Every home can use it from the first day");
   if (why == "nostreets") {
     if (!f.paved) add("streets", build() + "paved streets", {"build", "streets"}, preview("streets"), "Cars and carts stop sinking into the mud");
@@ -494,7 +495,7 @@ void Search::moreRooms(bool homeless) {
 void Search::stand(const Reason &x) {
   const std::string k = x.facts.at("k").text(), by = x.facts.at("by").text();
   if (by == "jam") add("repair", "Replace the worn machines, so work goes on", {"budget", k}, [k](State &t) { t.planned->still.erase(k); }, true);
-  if (by == "power") add("power", "Order a power station, or more coal for it", {"build", "power"}, {}, true);
+  if (by == "power") add("power", f.power >= FULL ? "Order new turbines for the power station, or more coal for it" : "Order a power station, or more coal for it", {"build", growth(s)}, {}, true);
   if (by == "goods" || by == "site") add("material", "Buy what is missing on the market", {"trade", "market"}, [k](State &t) { t.planned->still.erase(k); }, true);
   add("away", "Send some of them where there is work", {"budget", k}, [k](State &t) { t.planned->still.erase(k); }, true);
 }

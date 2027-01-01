@@ -27,6 +27,7 @@ constexpr Plan PLANS[] = {
     {"tram", "Tram line over the bridge", 15000, 24, 20, 3, 28, false, true, 0},
     {"clean", "Tall chimneys and drains", 4500, 4, 24, 0, 10, false, true, 0},
     {"power", "Power station", 14000, 10, 40, 3, 24, false, true, 0},
+    {"turbines", "New turbines", 16000, 0, 10, 10, 20, false, true, 0},
     {"streets", "Paved streets", 12000, 0, 70, 1, 22, false, true, 0},
     {"camp", "Emergency homes", 4200, 18, 0, 0, 5, true, true, 0},
     {"centre", "Youth and family centre", 4000, 8, 4, 0, 10, true, true, 0},
@@ -48,7 +49,8 @@ std::optional<std::string> once(const State &s, const std::string &plan, const s
   if (plan == "roads") return when(f.roads >= 82 && f.roadShut == 0, "The roads are still in good order.");
   if (plan == "tram") return f.tram ? "The tram already runs." : !f.open ? "The tram needs the bridge first." : when(f.bridgeShut != 0, "The bridge has to be repaired first.");
   if (plan == "clean") return when(f.clean, "This is done.");
-  if (plan == "power") return when(f.power >= 4, "The power station cannot grow any larger.");
+  if (plan == "power") return when(f.power >= FULL, "The building has its full size. New turbines give more power.");
+  if (plan == "turbines") return f.power < FULL ? std::optional<std::string>("The station has to reach its full size first.") : when(f.turbines >= TURBINES, "The turbines are the best there are.");
   if (plan == "streets") return when(f.paved, "The streets are paved.");
   if (plan == "centre") { const auto c = f.centre.find(d); return when(c != f.centre.end() && c->second > 0, "This district has its centre."); }
   if (plan == "land") return landLeft(s, d) ? std::nullopt : std::optional<std::string>(landOpen(s, d) ? "This land is open already." : "There is no free land at the edge here.");
@@ -82,6 +84,7 @@ std::string news(const State &s, const Project &p, const Plan &plan, const Lot *
   if (id == "clean") return "The smoke rises over the roofs now, and the drains run clear.";
   if (id == "ward") return "The fever ward is ready. It can stay for a year.";
   if (id == "power") return s.facts.power > 1 ? "The power station has grown. More homes get electric light." : "The first electric lights are on. People stand in the street and look up.";
+  if (id == "turbines") return "The new turbines are running. The power station gives more, and it burns more coal.";
   if (id == "streets") return "The streets are paved. The first cars honk at the carts.";
   if (id == "centre") return "The youth and family centre in " + districtName(p.d) + " is open, in rented rooms. It takes about half a year until people trust it.";
   if (id == "land") return "New land is open at the edge of " + districtName(p.d) + ". " + (s.plan() ? "The building firm puts up houses there as long as homes are short." : "Owners build there as long as homes are short. The further out, the lower the rent and the longer the way.");
@@ -181,6 +184,7 @@ void finished(State &s, const Plan &plan, const std::string &d, int lot) {
     make(s, "coal", FIRST_COAL); // the first coal is part of the price
     for (auto &l : s.lots) if (l.kind == "station") { if (l.on) l.up = l.floors() + 1; else l.on = std::max(1, s.week); }
   }
+  else if (id == "turbines") f.turbines++;
   else if (id == "streets") f.paved = true, f.roads = std::max(f.roads, 90.0);
   else if (Lot *l = s.lot(lot)) {
     if (l->on) l->up = l->floors() + 1;

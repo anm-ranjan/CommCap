@@ -64,7 +64,7 @@ const HELPS = {
   reach: ['bridge', 'ferry', 'tram', 'tramline', 'roads'],
   faith: ['hall'],
   rest: ['park', 'clean'],
-  more: ['power', 'streets'],
+  more: ['power', 'turbines', 'streets'],
 };
 
 export function setupFoe(S) {

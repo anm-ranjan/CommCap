@@ -13,10 +13,11 @@ double factoryWatts(const State &s) {
   for (const auto &f : s.firms) t += watts(s, f);
   return t;
 }
+double capacity(const State &s) { return (s.facts.power + s.facts.turbines) * POWER; }
+const char *growth(const State &s) { return s.facts.power < FULL ? "power" : "turbines"; }
 namespace {
 /** How many homes want power, last week's number */
 double last(const State &s) { return s.facts.lamps; }
-double most(const State &s) { return s.facts.power * POWER; }
 double store(const State &s) { return s.eco.goods.at("coal") / (SAVE * COAL); }
 /** Coal that is in store, at sea, or comes with the next ship of a deal */
 double coming(const State &s) {
@@ -28,9 +29,9 @@ double coming(const State &s) {
 }
 } // namespace
 
-double output(const State &s) { return std::min(most(s), store(s)); }
-double coalNeed(const State &s) { return COAL * std::min(most(s), last(s) + factoryWatts(s)); }
-bool coalShort(const State &s, double homes) { return s.facts.power > 0 && store(s) < std::min(most(s), homes + factoryWatts(s)); }
+double output(const State &s) { return std::min(capacity(s), store(s)); }
+double coalNeed(const State &s) { return COAL * std::min(capacity(s), last(s) + factoryWatts(s)); }
+bool coalShort(const State &s, double homes) { return s.facts.power > 0 && store(s) < std::min(capacity(s), homes + factoryWatts(s)); }
 double gridShare(const State &s, double homes) {
   const double has = output(s), works = factoryWatts(s), first = s.facts.rule("first");
   if (first == 1) return std::min(1.0, has / std::max(1.0, homes));
@@ -48,7 +49,7 @@ std::string smokeAt(const State &s) {
   for (const auto &l : s.lots) if (l.kind == "station") return l.d;
   return "harbour";
 }
-double smoke(const State &s) { return std::min(14.0, 0.15 * COAL * std::min(output(s), last(s) + factoryWatts(s))); }
+double smoke(const State &s) { return std::min(14 + 2 * s.facts.turbines, 0.15 * COAL * std::min(output(s), last(s) + factoryWatts(s))); }
 
 void coalWeek(State &s) {
   Facts &f = s.facts;

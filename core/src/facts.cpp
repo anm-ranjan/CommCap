@@ -61,6 +61,7 @@ Facts Facts::read(const Json &j) {
   f.roads = num(j, "roads");
   f.roadShut = num(j, "roadShut");
   f.power = num(j, "power");
+  f.turbines = num(j, "turbines");
   f.ship = num(life, "ship", 1);
   f.ware = num(life, "ware", 1);
   f.own = num(life, "own");
@@ -139,6 +140,7 @@ void Facts::write(Json &j) const {
   number(j, "roads", roads);
   number(j, "roadShut", roadShut);
   number(j, "power", power);
+  number(j, "turbines", turbines);
   number(j, "thin", thin);
 }
 } // namespace commcap

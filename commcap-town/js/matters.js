@@ -6,7 +6,7 @@ import * as A from './arrivals.js';
 import * as K from './capital.js';
 import * as Foe from './politics.js';
 import { MOOD } from './firms.js';
-import { gridShare, factoryWatts, coalShort, coalNeed } from './electric.js';
+import { TURBINES, gridShare, growth, factoryWatts, coalShort, coalNeed } from './electric.js';
 import { idling, longOut } from './life.js';
 import { where } from './lenses.js';
 import { reason, voice } from './stories.js';
@@ -164,8 +164,8 @@ export function matters(S) {
       ...(seller && !S.deals.some(d => d.good === 'coal') ? [opt('partner', seller, `Talk to ${R.PARTNERS[seller].name}`, 'It sells coal by deal')] : []),
     ]);
   }
-  if (!dim && watts > 60 && grid < 0.8 && !S.projects.some(p => p.plan === 'power'))
-    add('power', 30 + (1 - grid) * 14, feels(S, 'more'), S.power ? 'Too little electric power' : 'No electric power', `Homes and factories ask for ${num(watts)} units and get ${Math.round(grid * 100)}% of them.`, [opt('lens', 'power', 'Look at the power', 'Who asks for it, and who gets it'), project(S, 'power')]);
+  if (!dim && watts > 60 && grid < 0.8 && !S.projects.some(p => ['power', 'turbines'].includes(p.plan)))
+    add('power', 30 + (1 - grid) * 14, feels(S, 'more'), S.power ? 'Too little electric power' : 'No electric power', `Homes and factories ask for ${num(watts)} units and get ${Math.round(grid * 100)}% of them.`, [opt('lens', 'power', 'Look at the power', 'Who asks for it, and who gets it'), ...(S.turbines < TURBINES ? [project(S, growth(S))] : S.policy.first !== 1 ? [opt('first', '1', 'Power for homes first', 'Factories get the rest')] : [])]);
   for (const d of S.deals.filter(d => d.left <= 3))
     add('deal-' + d.who, 38, 'jonah', `${R.PARTNERS[d.who].name}: the deal ends`, `${num(d.size)} ${R.GOODS[d.good]} a month came with it.`, [opt('partner', d.who, `Talk to ${R.PARTNERS[d.who].name}`, 'Look at the terms')], d.left < 1 ? 'now' : `in ${many(d.left, 'month')}`);
   if (!plan && !S.bank.bust && K.strain(S) > 0.45) add('bank', 52, 'ines', 'The bank has lent too much', 'One scare could bring it down. Tightening too fast can do the same.', [opt('page', 'budget#bank', 'Look at the bank', 'Loans, land and reserves')]);

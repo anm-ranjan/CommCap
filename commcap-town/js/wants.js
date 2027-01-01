@@ -11,7 +11,7 @@ const { round } = Math,
   sum = (a, f) => a.reduce((t, x) => t + f(x), 0),
   ramp = (x, a, b) => clamp((x - a) / (b - a), 0, 1);
 /** from, to: the standard of living at which the first and the last households want it. w: how much it matters. cost: a week. */
-import { gridShare, coalShort, coalNeed, coalWeek } from './electric.js';
+import { FULL, gridShare, coalShort, coalNeed, coalWeek } from './electric.js';
 export const LADDER = {
   tea: { name: 'Tea and coffee', from: 0.64, to: 0.8, w: 0.35 },
   appliances: { name: 'Household machines', from: 0.76, to: 1, w: 0.4, cost: 2.6 },
@@ -26,6 +26,7 @@ export function setupWants(S) {
   S.life.std ??= {};
   S.life.leaf ??= 0; // how much of the wish for tea the store has covered lately, planned side
   S.power ??= 0;
+  S.turbines ??= 0;
   S.paved ??= false;
   if (S.side === 'plan') S.policy.wares ??= 0;
   if (!Object.values(S.sells).some(l => l.includes('tea'))) S.sells.umbeya.push('tea');
@@ -222,6 +223,7 @@ export function wantRemedies(S, g, x, add, plus) {
     return;
   }
   if (x.why === 'nopower' && S.power) lightsFirst();
+  if (x.why === 'nopower' && S.power >= FULL) return add('turbines', `${plan ? 'Order' : 'Fund'} new turbines for the power station`, ['build', 'turbines'], plus('turbines'), 'They need more coal');
   if (x.why === 'nopower') return add('power', `${plan ? 'Order' : 'Fund'} ${S.power ? 'a larger' : 'a'} power station`, ['build', 'power'], plus('power'), 'Every home can use it from the first day');
   if (x.why === 'nostreets') {
     if (!S.paved) add('streets', `${plan ? 'Order' : 'Fund'} paved streets`, ['build', 'streets'], plus('streets'), 'Cars and carts stop sinking into the mud');

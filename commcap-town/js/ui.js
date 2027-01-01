@@ -196,14 +196,25 @@ function powerLine() {
   const home = W.wanting(S).appliances,
     works = Grid.factoryWatts(S),
     want = home + works,
-    can = S.power * R.POWER,
-    soon = S.projects.filter(p => p.plan === 'power').length * R.POWER,
+    can = Grid.capacity(S),
+    at = plan => S.projects.filter(p => p.plan === plan).length,
+    soon = (at('power') + at('turbines')) * R.POWER,
+    gap = want - can - soon,
+    more = num(Math.min(R.POWER, gap)),
     share = Grid.gridShare(S, home),
     now = Math.round((Grid.powered(S) - 1) * 100);
   return `Homes ask for ${num(home)} units and factories for ${num(works)}. ${
-    can ? `Your ${S.power === 1 ? 'station gives' : S.power + ' stations give'} ${num(Math.min(can, Grid.output(S)))}, so ${S.policy.first ? `homes get ${pct(share)}% and factories ${pct(Grid.workShare(S))}%` : `everybody gets ${pct(share)}%`} of what they ask for.${Grid.coalShort(S, home) ? ' <b>Coal is short, so it gives less than it could.</b>' : ''}` : 'There is no station yet.'
-  } ${works ? `Factory machines run ${now ? `${Math.abs(now)}% ${now > 0 ? 'above' : 'below'}` : 'at'} their normal output because of it.` : ''} ${soon ? 'More is being built. ' : ''}${
-    want > can + soon ? `${S.power + soon ? 'Another' : 'A'} station would cover ${num(Math.min(R.POWER, want - can - soon))}${can + soon ? ' more' : ' of them'}.` : `<b>${S.power + soon ? 'Another' : 'A'} station would change nothing today.</b> The demand grows with new factory halls, better looms and richer homes.`
+    can ? `Your power station gives ${num(Math.min(can, Grid.output(S)))}, so ${S.policy.first ? `homes get ${pct(share)}% and factories ${pct(Grid.workShare(S))}%` : `everybody gets ${pct(share)}%`} of what they ask for.${Grid.coalShort(S, home) ? ' <b>Coal is short, so it gives less than it could.</b>' : ''}` : 'There is no station yet.'
+  } ${works ? `Factory machines run ${now ? `${Math.abs(now)}% ${now > 0 ? 'above' : 'below'}` : 'at'} their normal output because of it.` : ''} ${soon ? (gap <= 0 ? 'More is being built, and that will be enough for today.' : 'More is being built. ') : ''}${
+    gap <= 0
+      ? soon ? '' : `<b>${can ? 'More power' : 'A station'} would change nothing today.</b> The demand grows with new factory halls, better looms and richer homes.`
+      : S.turbines + at('turbines') >= Grid.TURBINES
+        ? '<b>The station is as large and as modern as it can be.</b> What counts now is who gets power first.'
+        : S.power + at('power') >= Grid.FULL
+          ? `The building has its full size. New turbines would give ${more} more.`
+          : can + soon
+            ? `A larger station would give ${more} more.`
+            : `A station would cover ${more} of them.`
   }`;
 }
 /** The coal in store, where the next of it comes from, and who gets power first */
@@ -536,7 +547,7 @@ const PANEL = {
                       ? 'Hardly anybody would save time on it now. It pays once more families live there.'
                     : ui.plan === 'tram'
                       ? 'People reach work anywhere in town, and firms like a town with a tram.'
-                      : ui.plan === 'power'
+                      : ['power', 'turbines'].includes(ui.plan)
                         ? ''
                         : ui.plan === 'streets'
                           ? `Cars need them. ${num(W.wanting(S).cars)} households want one today, and the number grows.`
@@ -545,7 +556,7 @@ const PANEL = {
                         : ui.plan === 'vocational'
                           ? `The looms and engines need ${num(E.wanted(S))} trained households, and the town has ${num(E.trained(S))}. Teenagers learn for three years, so it takes time. People without work find new work sooner.`
                           : 'Nobody lacks this much right now.'
-            }</p>${ui.plan === 'power' ? `<p class="hold">${powerLine()}</p>` : ''}${ui.plan === 'tramline' ? `<p class="hold">${plural(suburb(ui.d), 'household lives', 'households live')} on the new land in ${R.DISTRICTS[ui.d]}. The tram takes them to the main road, where they change.${planned() ? '' : ' Homes there get a little dearer, because the town is closer.'}</p>` : ''}
+            }</p>${['power', 'turbines'].includes(ui.plan) ? `<p class="hold">${powerLine()}${ui.plan === 'turbines' ? ` At full load the station then burns ${num(Grid.COAL * (Grid.capacity(S) + R.POWER))} coal a week instead of ${num(Grid.COAL * Grid.capacity(S))}, so the store has to be larger.` : ''}</p>` : ''}${ui.plan === 'tramline' ? `<p class="hold">${plural(suburb(ui.d), 'household lives', 'households live')} on the new land in ${R.DISTRICTS[ui.d]}. The tram takes them to the main road, where they change.${planned() ? '' : ' Homes there get a little dearer, because the town is closer.'}</p>` : ''}
       <h3>${planned() ? 'Who builds it' : 'Who gets the job?'}</h3><div class="acts">${bids
         .map(b =>
           btn(
@@ -1715,7 +1726,7 @@ const LENS = {
     }${open_() && (R.OPEN[g] || R.PRODUCTS[g]) && !(g === 'tea' && !planned()) ? row1(g, g === 'cloth' || S.firms.some(f => R.makes(f.k) === g)) : ''}${planned() && ['food', 'cloth'].includes(g) ? shelf(g) : ''}`;
   },
   power: () => `<h2>Power</h2>${key([shade(0), 'gets nothing'], [shade(100), 'gets all it asks for'])}<p>${powerLine()}</p>${S.power ? coalLine() : ''}${
-    open_() ? choices([works('power'), works('looms')]) : ''
+    open_() ? choices([works(Grid.growth(S)), works('looms')]) : ''
   }`,
   work() {
     const n = R.jobless(S),
@@ -1974,7 +1985,7 @@ function deeds(l) {
       hands = planned() ? C.hands(S).mill : S.mill.jobs;
     state += `<div class="bars">${line('Places filled', (100 * hands) / room)}${line('Trained people', skill)}${line('Electric power', grid)}</div>`;
     more = `<h3>Over the years</h3>${curves('mill')}${planned() ? '' : mood(S.mill.mood, Firm.millWeighs(S))}`;
-    acts.push(works('looms'), works('power'), page('trade', 'Sell cloth by deal', 'Partners, for two years'), { go: 'toopen', v: 'cloth', text: 'Sell on the market', small: 'At today’s price' }, works('vocational'));
+    acts.push(works('looms'), works(Grid.growth(S)), page('trade', 'Sell cloth by deal', 'Partners, for two years'), { go: 'toopen', v: 'cloth', text: 'Sell on the market', small: 'At today’s price' }, works('vocational'));
     dials = [planned() ? 'clothPrice' : 'tariff'];
   }
   if (k === 'kiln') more = `<h3>Over the years</h3>${curves('kiln')}`;
@@ -2001,7 +2012,7 @@ function deeds(l) {
   }
   if (k === 'station' && l.on) {
     state += `<p>${powerLine()}</p>${coalLine()}`;
-    acts.push(works('power', null, 'A larger station'), works('clean'), { go: 'lens', v: 'power', text: 'Who gets the power', small: 'See it in the town' });
+    acts.push(works(Grid.growth(S), null, S.power < Grid.FULL ? 'A larger station' : 'New turbines'), works('clean'), { go: 'lens', v: 'power', text: 'Who gets the power', small: 'See it in the town' });
   }
   if (k === 'hall') acts.push(works('hall'), works('ward'));
   if (k === 'park') acts.push(works('park', l.d, 'A larger park'));
@@ -2010,7 +2021,7 @@ function deeds(l) {
       room = R.FIRMS[f.k].jobs * f.size;
     state += `<div class="bars">${line('Places filled', (100 * (planned() ? C.hands(S)[f.k] : f.hands)) / room)}${line('Electric power', grid)}</div>`;
     more = `<h3>Over the years</h3>${curves(f.k)}${planned() ? '' : mood(f.mood, Firm.weighs(S, f), Firm.waits(S, f))}`;
-    acts.push(works('power'), page('trade', `Sell ${R.GOODS[g]} by deal`, 'Partners, for two years'), { go: 'toopen', v: g, text: 'Sell on the market', small: 'At today’s price' });
+    acts.push(works(Grid.growth(S)), page('trade', `Sell ${R.GOODS[g]} by deal`, 'Partners, for two years'), { go: 'toopen', v: g, text: 'Sell on the market', small: 'At today’s price' });
     if (planned()) acts.push({ go: 'plan', v: 'industry', text: 'New machines', small: 'Or a second hall' });
     else dials = ['tarGoods', 'duty'];
   }

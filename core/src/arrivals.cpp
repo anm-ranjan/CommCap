@@ -44,7 +44,7 @@ std::optional<Shortage> shortage(const State &s) {
   add("school places", pupils(s), (count(s, "school") + soon("school")) * 60);
   add("households with a park", n, (count(s, "park") + soon("park")) * PARK);
   const double watts = (wanting(s)[Appliances] * n) / population(s) + factoryWatts(s);
-  if (watts >= 10) add("homes' worth of electric power", watts, (s.facts.power + soon("power")) * POWER);
+  if (watts >= 10) add("homes' worth of electric power", watts, capacity(s) + (soon("power") + soon("turbines")) * POWER);
   const Shortage *worst = nullptr;
   for (const auto &r : rows) if (r.short_ > r.need * 0.03 && (!worst || r.short_ / r.need > worst->short_ / worst->need)) worst = &r;
   return worst ? std::optional<Shortage>(*worst) : std::nullopt;

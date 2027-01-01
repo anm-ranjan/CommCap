@@ -37,7 +37,7 @@ The game saves itself in your browser. The space bar pauses. At normal speed a w
 
 **Trade.** Your hills have clay and grain, but no timber and no machines. Four partner towns sell and want different things, and that changes over the years. You can sign deals, or buy and sell on a market with booms and slumps.
 
-**Firms with a mind of their own.** Private firms weigh prices, deals, skills and taxes. Confident ones hire and build. Worried ones send people home and finally leave. A trade deal in a bad year can save one. Factories share electric power with people's homes, and make less when there is too little. The power station burns coal from abroad, so a miners' strike far away can dim your lamps. You decide how much to keep in store, and who gets power first.
+**Firms with a mind of their own.** Private firms weigh prices, deals, skills and taxes. Confident ones hire and build. Worried ones send people home and finally leave. A trade deal in a bad year can save one. Factories share electric power with people's homes, and make less when there is too little. The power station burns coal from abroad, so a miners' strike far away can dim your lamps. You decide how much to keep in store, and who gets power first. A station at full size can still get new turbines, which give more power and burn more coal.
 
 **Schools.** You fund primary schools, a vocational school and university places. Cutting them saves money at once. The bill comes years later, when those children start work.
 

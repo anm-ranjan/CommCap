@@ -8,21 +8,27 @@ export const HALL = 60, // one hall of a factory
   FIRST = 300, // coal that comes with a new station
   SAVE = 4, // with coal for fewer weeks than this, the stations save
   SEA = 4, // weeks an order is at sea
-  PITS = 8; // weeks the miners stay out
+  PITS = 8, // weeks the miners stay out
+  FULL = 4, // the largest station
+  TURBINES = 3; // how often it can get new turbines. Each set gives as much as one enlargement.
 export const STRIKE = 1.8, CALM = 0.12; // how dear coal gets during a strike, and how fast the price comes down again, each week
 const { round, min, max } = Math;
 /** What one factory, the mill, and all of them ask for */
 export const watts = (S, f) => (S.lots.find(l => l.id === f.lot).on ? HALL * f.size : 0);
 export const millWatts = S => (LOOM * S.mill.level * S.mill.jobs) / 82;
 export const factoryWatts = S => S.firms.reduce((t, f) => t + watts(S, f), millWatts(S));
+/** What the station can give at most */
+export const capacity = S => (S.power + S.turbines) * R.POWER;
+/** The project that gives more power now: a larger station, and at full size new turbines */
+export const growth = S => (S.power < FULL ? 'power' : 'turbines');
 /** How many homes want power, last week's number */
 const last = S => S.life?.all?.appliances || 0;
 /** What the stations can give with the coal in store. With less than four weeks of it they save, so the lights never go out at once. */
-export const output = S => min(S.power * R.POWER, S.goods.coal / (SAVE * COAL));
+export const output = S => min(capacity(S), S.goods.coal / (SAVE * COAL));
 /** What the stations would burn in a week if there were always enough coal */
-export const coalNeed = (S, homes = last(S)) => COAL * min(S.power * R.POWER, homes + factoryWatts(S));
+export const coalNeed = (S, homes = last(S)) => COAL * min(capacity(S), homes + factoryWatts(S));
 /** Coal, and not the size of the stations, holds the power back */
-export const coalShort = (S, homes = last(S)) => S.power > 0 && S.goods.coal / (SAVE * COAL) < min(S.power * R.POWER, homes + factoryWatts(S));
+export const coalShort = (S, homes = last(S)) => S.power > 0 && S.goods.coal / (SAVE * COAL) < min(capacity(S), homes + factoryWatts(S));
 /** The share that homes get of what they ask for, 0 to 1. policy.first: 0 everybody alike, 1 homes first, 2 factories first */
 export function gridShare(S, homes = last(S)) {
   const has = output(S), works = factoryWatts(S);
@@ -41,7 +47,7 @@ export function workShare(S) {
 export const powered = S => 0.85 + 0.3 * workShare(S);
 /** Where the smoke of the stations comes down, and how much of it there is */
 export const smokeAt = S => S.lots.find(l => l.kind === 'station')?.d || 'harbour';
-export const smoke = S => min(14, 0.15 * COAL * min(output(S), last(S) + factoryWatts(S)));
+export const smoke = S => min(14 + 2 * S.turbines, 0.15 * COAL * min(output(S), last(S) + factoryWatts(S)));
 
 /** Coal that is in store, at sea, or comes with the next ship of a deal */
 export const coalComing = S => S.goods.coal + R.ordered(S, 'coal') + (S.pits ? 0 : S.deals.reduce((t, d) => t + (d.good === 'coal' && !S.shut[d.who] ? d.size : 0), 0));

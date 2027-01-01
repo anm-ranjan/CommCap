@@ -4,6 +4,7 @@
 
 namespace commcap {
 constexpr double POWER = 260; // homes one station can serve
+constexpr double FULL = 4, TURBINES = 3; // the largest station, and how often it can get new turbines. Each set gives as much as one enlargement.
 constexpr double HALL_WATTS = 60, LOOM_WATTS = 40, WATT_PRICE = 0.4;
 constexpr double COAL = 30.0 / 260; // coal for one unit in a week: a busy station burns 30
 constexpr double FIRST_COAL = 300;  // comes with a new station
@@ -13,6 +14,10 @@ constexpr double STRIKE = 1.8, CALM = 0.12; // how dear coal gets during a strik
 double watts(const State &, const Firm &);
 double millWatts(const State &);
 double factoryWatts(const State &);
+/** What the station can give at most */
+double capacity(const State &);
+/** The project that gives more power now: a larger station, and at full size new turbines */
+const char *growth(const State &);
 /** What the stations can give with the coal in store. With less than four weeks of it they save, so the lights never go out at once. */
 double output(const State &);
 /** What the stations would burn in a week if there were always enough coal */

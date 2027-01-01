@@ -3,7 +3,7 @@
 import * as R from './rules.js';
 import { arrive, pupils } from './people.js';
 import { powerNeed } from './wants.js';
-import { factoryWatts } from './electric.js';
+import { capacity, factoryWatts, growth } from './electric.js';
 import { next } from './rng.js';
 
 const { round, floor, ceil } = Math,
@@ -37,7 +37,7 @@ export function forecast(S, extra = 0, power = powerNeed(S)) {
   add('learn', 'school places', pupils(S) + extra * 0.37, (R.count(S, 'school') + soon('school')) * r.serves.school, r.serves.school, 'school');
   add('rest', 'households with a park', n, (R.count(S, 'park') + soon('park')) * PARK, PARK, 'park');
   const watts = (power * n) / R.population(S) + factoryWatts(S);
-  if (watts >= 10) add('more', "homes' worth of electric power", watts, (S.power + soon('power')) * R.POWER, R.POWER, 'power');
+  if (watts >= 10) add('more', "homes' worth of electric power", watts, capacity(S) + (soon('power') + soon('turbines')) * R.POWER, R.POWER, growth(S));
   return rows;
 }
 /** Homes that stand empty now */

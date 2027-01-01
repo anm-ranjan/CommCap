@@ -104,7 +104,7 @@ function money(T, calls) {
 /** Building sites, firms, deals and every shared decision, in towns where they can succeed as well as fail */
 function business(T, calls) {
   const go = (fn, more) => calls.push({ fn, ...more }), market = T.side !== 'plan', d = () => one('harbour', 'old', 'quarry'), good = () => one('cloth', 'fish', 'furniture', 'engines', 'appliances'), who = () => one(...Object.keys(X.CAN)), firm = () => one(...Object.keys(R.FIRMS));
-  T.told = {}; T.over = null; T.fever = one(0, 4, 20); T.doctors = one(0, 0, 3); T.quarantine = one(0, 0, 0, 3); T.roads = roll(101); T.roadShut = one(0, 0, 3); T.power = roll(5); T.dredged = !!roll(2); T.ward = one(0, 0, 9); T.tram = !!roll(2); T.part = one(1, 0.7); T.broke = !roll(6);
+  T.told = {}; T.over = null; T.fever = one(0, 4, 20); T.doctors = one(0, 0, 3); T.quarantine = one(0, 0, 0, 3); T.roads = roll(101); T.roadShut = one(0, 0, 3); T.power = roll(5); T.turbines = T.power === 4 ? roll(4) : 0; T.dredged = !!roll(2); T.ward = one(0, 0, 9); T.tram = !!roll(2); T.part = one(1, 0.7); T.broke = !roll(6);
   Object.assign(T.bridge, { open: !!roll(3), shut: one(0, 0, 1, 4), cond: roll(101), quality: one(0.5, 1) }); T.mill.level = roll(7); for (const k in T.camp) T.camp[k] = one(0, 0, 40);
   T.money.state = one(roll(9000) - 8000, roll(20000), 30000 + roll(60000)); if (!market) T.fx = one(roll(4000) - 1000, roll(20000), 30000);
   for (const g in T.goods) { const n = roll(3) * roll(200); T.made[g] += n; T.goods[g] += n; }
@@ -203,7 +203,7 @@ const jobs = [], hits = {}, reasons = {}, helped = {}, governs = {};
 const one = (...list) => list[roll(list.length)];
 function trouble(T) {
   const P = T.policy, F = (n, by = 100) => roll(n) / by;
-  Object.assign(T, { fever: one(0, 6, 20), ward: one(0, 0, 30), roads: roll(101), roadShut: one(0, 3), ferry2: !!roll(2), tram: !!roll(2), clean: !!roll(2), paved: !!roll(2), power: roll(4), quarantine: one(0, 4), broke: !!roll(2), part: 0.4 + F(60), young: roll(120) });
+  Object.assign(T, { fever: one(0, 6, 20), ward: one(0, 0, 30), roads: roll(101), roadShut: one(0, 3), ferry2: !!roll(2), tram: !!roll(2), clean: !!roll(2), paved: !!roll(2), power: one(0, 1, 2, 3, 4), turbines: one(0, 0, 1, 2, 3), quarantine: one(0, 4), broke: !!roll(2), part: 0.4 + F(60), young: roll(120) });
   Object.assign(T.bridge, { open: !!roll(3), shut: one(0, 0, 4) });
   for (const d in T.camp) T.camp[d] = one(0, 40);
   for (const g of T.groups) { T.money[g.id] = roll(g.n * 1500); T.life.std[g.id] = 0.4 + F(110); }
