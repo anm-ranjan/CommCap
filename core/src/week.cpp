@@ -489,7 +489,11 @@ void countDown(State &s) {
   }
 }
 void finishCottages(State &s) {
-  for (auto &l : s.lots) if (l.rise.value_or(0) && --*l.rise == 0) l.rise.reset(), l.on = s.week;
+  for (auto &l : s.lots) {
+    if (!l.rise.value_or(0) || --*l.rise) continue;
+    l.rise.reset(), l.on = s.week;
+    if (l.kind == "shop" && s.stores) s.stores->near.clear(); // it may be nearer. Otherwise the customers would come only after the game is loaded again.
+  }
 }
 double carWear(State &s) {
   s.facts.driven = true;

@@ -90,7 +90,7 @@ void Facts::write(Json &j) const {
   put("camp", camp);
   put("centre", centre);
   put("lines", lines);
-  number(j, "townJobs", townJobs);
+  if (townJobs != 0) j["townJobs"] = townJobs; else j.erase("townJobs"); // missing means none
   put("wage", wage);
   put("policy", policy);
   put("wear", wear);
