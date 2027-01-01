@@ -1468,7 +1468,7 @@ function employment() {
     if (h.job === 'idle') continue;
     else if (h.job === 'other' && left > 0) left--;
     else add(h.work || 'wait');
-  const name = k => (k === 'wait' ? 'Waiting for a place' : k === 'relief' ? 'Public works jobs' : k === 'service' ? (planned() ? 'Canteens and laundries' : 'Small businesses') : cap1((k === 'state' && 'clinics and schools') || (k === 'owner' && (planned() ? 'officials and directors' : 'their own firms')) || (WORK[k] || R.FIRMS[k]?.name || k).replace(/^the /, ''))),
+  const name = k => (k === 'wait' ? 'Waiting for a place' : k === 'relief' ? 'Public works jobs' : k === 'service' ? (planned() ? 'Canteens and laundries' : 'Small businesses') : cap1((k === 'mill' && upstream() && 'sawmill') || (k === 'state' && 'clinics and schools') || (k === 'owner' && (planned() ? 'officials and directors' : 'their own firms')) || (WORK[k] || R.FIRMS[k]?.name || k).replace(/^the /, ''))),
     rows = Object.entries(n).sort((a, b) => b[1] - a[1]);
   if (relief) rows.push(['relief', relief]);
   const bar = (rows, most, c) => `<div class="bars">${rows.map(([t, v]) => `<span>${t}</span><div><i style="width:${(100 * v) / Math.max(1, most)}%;--c:${c}"></i></div><b>${num(v)}</b>`).join('')}</div>`,
