@@ -14,6 +14,7 @@ import {
   congress,
   FOREIGN,
   quality,
+  hands,
 } from './planned.js';
 import {
   setupCapital,
@@ -285,7 +286,7 @@ export const BIDS = {
     note: 'Your own crews, already on the payroll. You pay only for materials and transport.',
   },
   own: {
-    name: 'Town works department',
+    name: 'Town building crew',
     cost: 0.88,
     pace: 0.8,
     quality: 1,
@@ -1489,7 +1490,7 @@ export function step(S) {
   pay(S, 'state', 'shop', bill.primary * 0.2, 'Primary schools');
   pay(S, 'state', 'rosa', bill.trades, 'Vocational school');
   pay(S, 'state', 'abroad', bill.university, 'University places abroad');
-  if (P.dept) pay(S, 'state', 'karel', 520, 'Works department');
+  if (P.dept) pay(S, 'state', 'karel', 520, 'Town building crew');
   if (S.tram && !S.broke) pay(S, 'state', 'build', 150, 'Tram');
   if (S.ward) pay(S, 'state', 'nandi', 90, 'Clinics');
   centres(S, 1);
@@ -1552,7 +1553,12 @@ export function people(S) {
 export function finishWeek(S) {
   politics(S);
   if (S.side !== 'plan') warn(S);
-  if (S.week % 4 === 0) S.hist.push([S.week, R(approval(S)), S.money.state, S.mill.jobs, R(S.price.cloth * 10) / 10]);
+  if (S.week % 4 === 0) {
+    // For the curves: households without work, those out for over half a year, people in public works, and for each factory its people and the price of one piece
+    const firms = { kiln: [S.side === 'plan' ? hands({ groups: S.groups, shift: { ...S.shift } }).kiln : S.kiln.jobs, R(openPrice(S, 'bricks', 1) * 10) / 10] };
+    for (const f of S.firms) firms[f.k] = [f.hands, R(worldPrice(S, makes(f.k)) * 10) / 10];
+    S.hist.push([S.week, R(approval(S)), S.money.state, S.mill.jobs, R(S.price.cloth * 10) / 10, sum(S.groups, g => g.out), (S.households?.list || []).filter(h => h.job === 'idle' && h.weeks > 24).length, S.townJobs || 0, firms]);
+  }
   {
     const m = S.stat.mark || {},
       d = {};
@@ -1727,8 +1733,31 @@ export function block(S, plan, d) {
         (PLANS[plan].where ? ' Another district can still help.' : '')
       : 'This is already built.';
 }
+/** More builders than this never find a place, however much there is to build */
+export const BUILDERS = 38;
+/** How many builders have a place. used: what the open sites need. */
+const buildersWanted = (S, used, dept) =>
+  Math.min(
+    BUILDERS,
+    R(
+      20 +
+        S.policy.upkeep * 0.06 +
+        (dept ? 8 : 0) +
+        (S.bank && S.side !== 'plan' ? Math.min(14, (S.bank.lend || 0) / 45) : 0) +
+        Math.min(10, S.lots.filter(l => l.rise).length * 5) +
+        used,
+    ),
+  );
+/** How many builders have work only because of the town's own crew, or would have with one, and why it is not more. Counted the same way as in works(). */
+export function crewAdds(S) {
+  const used = sum(S.projects.filter(p => !p.wait), p => 20 * BIDS[p.bid].home),
+    men = sum(S.groups.filter(g => person(g.id).work === 'build'), g => g.n - g.moved),
+    poor = S.money.build < 2000,
+    places = dept => Math.min(men, poor ? 12 : 99, buildersWanted(S, used, dept)),
+    without = places(false);
+  return { n: places(true) - without, why: poor ? 'poor' : without >= men ? 'busy' : without >= BUILDERS ? 'full' : '' };
+}
 export function works(S) {
-  const crew = 38;
   let used = 0;
   for (const p of S.projects) {
     const pl = PLANS[p.plan],
@@ -1765,7 +1794,7 @@ export function works(S) {
         p.parts[part + 1] += x;
         say(
           S,
-          `${PLANS[p.plan].name}: the works department needs ${x.toLocaleString('en')} more for the next part.`,
+          `${PLANS[p.plan].name}: the town building crew needs ${x.toLocaleString('en')} more for the next part.`,
           'bad',
         );
       }
@@ -1776,13 +1805,7 @@ export function works(S) {
   }
   S.projects = S.projects.filter(p => p.done < 3.999);
   S.build.work = Math.max(0, S.build.work * 0.985);
-  const base =
-    20 +
-    S.policy.upkeep * 0.06 +
-    (S.policy.dept ? 8 : 0) +
-    (S.bank && S.side !== 'plan' ? Math.min(14, (S.bank.lend || 0) / 45) : 0) +
-    Math.min(10, S.lots.filter(l => l.rise).length * 5);
-  const want = Math.min(crew, R(base + used));
+  const want = buildersWanted(S, used, S.policy.dept);
   S.build.jobs += clamp(want - S.build.jobs, -1, 3);
   if (S.money.build < 2000) S.build.jobs = Math.min(S.build.jobs, 12);
 }
@@ -3066,7 +3089,7 @@ export function act(S, a, byFoe = false) {
       const pl = PLANS[a.plan];
       if (!pl || !BIDS[a.bid] || (pl.where && !DISTRICTS[a.d])) return 'Unknown plan.';
       if ((S.side === 'plan') !== (a.bid === 'state')) return 'This crew does not exist here.';
-      if (a.bid === 'own' && !S.policy.dept) return 'You have no works department. Set one up in the budget.';
+      if (a.bid === 'own' && !S.policy.dept) return 'You have no town building crew. Set one up in the budget.';
       const lot = site(S, a.plan, a.d);
       if (lot == null) return block(S, a.plan, a.d);
       if (S.projects.length >= 4) return 'Four sites are open already. The crews cannot take a fifth.';
