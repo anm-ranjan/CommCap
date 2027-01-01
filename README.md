@@ -20,7 +20,7 @@ python3 -m http.server
 
 Then open <http://localhost:8000>. The newest version is on the branch `stage-3` until that stage is finished: run `git checkout stage-3` first.
 
-The game saves itself in your browser. The space bar pauses. At normal speed a week takes four seconds and a campaign about 100 minutes, and there are three faster speeds.
+The game saves itself in your browser. The space bar pauses. At normal speed a week takes four seconds and a campaign about 100 minutes, and there are one slower and three faster speeds. If you like, the clock also stops when something important happens.
 
 ## How it works
 

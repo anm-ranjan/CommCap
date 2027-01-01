@@ -123,7 +123,7 @@ bool payPart(State &s, Project &p, const Plan &plan, const Bid &bid) {
   if (p.bid == "own" && part < 3 && next(s.rng) < 0.3) {
     const double x = jsRound((p.parts[part + 1] * 0.22) / 100) * 100;
     p.parts[part + 1] += x;
-    say(s, std::string(plan.name) + ": the works department needs " + thousands(x) + " more for the next part.", "bad");
+    say(s, std::string(plan.name) + ": the town building crew needs " + thousands(x) + " more for the next part.", "bad");
   }
   return true;
 }

@@ -26,6 +26,9 @@ const R = { ...Rules, ...Core },
   O = { ...Foe, facts, failures, noRecall, share },
   W = { ...Wants, wanting },
   C = { ...Plan, hands: S => Plan.hands({ groups: S.groups, shift: { ...S.shift } }) }; // counting may tidy up the shifts, so it gets a copy
+const HALT = 'commcap-town-halt', // a choice of this browser, never part of a saved game
+  halting = () => { try { return localStorage.getItem(HALT) === '1'; } catch { return false; } },
+  setHalt = v => { try { localStorage.setItem(HALT, v ? '1' : '0'); } catch {} };
 const $ = id => document.getElementById(id),
   num = v => Math.round(v).toLocaleString('en'),
   esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`),
@@ -764,7 +767,7 @@ const PANEL = {
     ${
       planned() || upstream()
         ? ''
-        : `<h3>Cloth: your mill against the ships</h3>${chart()}${mood(S.mill.mood, Firm.millWeighs(S))}<p class="soft">Mill jobs now ${S.mill.jobs} of ${S.mill.cap}. Foreign mills get about 6% better every year. Imports hold ${Math.round(S.mill.share * 100)}% of the market. Cloth costs ${S.price.cloth.toFixed(1)}.</p>`
+        : `<h3>Cloth: your mill against the ships</h3>${curves('mill')}${mood(S.mill.mood, Firm.millWeighs(S))}<p class="soft">Mill jobs now ${S.mill.jobs} of ${S.mill.cap}. Foreign mills get about 6% better every year. Imports hold ${Math.round(S.mill.share * 100)}% of the market. Cloth costs ${S.price.cloth.toFixed(1)}.</p>`
     }`;
   },
   budget() {
@@ -840,7 +843,7 @@ const PANEL = {
       50,
       '%',
       `Taken every year from savings above a limit and shared out. The gap between rich and poor is ${Math.round(R.gini(S) * 100)} of 100.`,
-    )}${set('dole', 'Jobless pay', 0, 80, '%', 'Share of the last wage for people without work.')}${set('jobs', 'Public works', 0, 40, ' places', `Roads and drains. Takes those who have been out for longest, up to five a week, and each costs 60 a week. They leave as soon as ordinary work wants them. Neighbours of worn-down families see it, and blame the town less. ${num(S.townJobs || 0)} work there now. The jobs end when the money does.`)}${set('patrol', ...PATROL())}${S.households ? set('oldplaces', ...OLD.places()) + set('oldshare', ...OLD.share()) : ''}
+    )}${set('dole', 'Jobless pay', 0, 80, '%', 'Share of the last wage for people without work.')}${set('jobs', 'Public works jobs', 0, 40, ' places', `Roads and drains. Takes those who have been out for longest, up to five a week, and each costs 60 a week. They leave as soon as ordinary work wants them. Neighbours of worn-down families see it, and blame the town less. ${num(S.townJobs || 0)} work there now${S.policy.jobs && !S.townJobs && !R.jobless(S) ? ', because nobody is without work' : ''}. The jobs end when the money does.`)}${set('patrol', ...PATROL())}${S.households ? set('oldplaces', ...OLD.places()) + set('oldshare', ...OLD.share()) : ''}
     ${schools()}
     <h3 id="bank">The bank</h3><p>Loans in town: <b>${num(S.bank.credit)}</b>. Land costs <b>${Math.abs(pct(S.bank.land - 1))}% ${S.bank.land >= 1 ? 'more' : 'less'}</b> than at the start. ${
       S.bank.bust
@@ -918,7 +921,7 @@ const PANEL = {
     <div class="acts">${btn(
       'dept',
       '',
-      `<b>Town works department</b><span>${S.policy.dept ? 'Running' : 'None'}</span><small>520 a week, even with nothing to build. It takes no profit, and it can do any project.</small>`,
+      `<b>Town building crew</b><span>${S.policy.dept ? 'Running' : 'None'}</span><small>520 a week, even with nothing to build. It takes no profit, and it can do any project. ${crewJobs()}${S.policy.dept ? '' : ' To give work to people without a job, use public works jobs.'}</small>`,
       on(S.policy.dept),
     )}</div>
     <h3>Loans</h3>${
@@ -963,7 +966,7 @@ const PANEL = {
       })
       .join(
         '',
-      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>Name of the town</h3><label class="name"><input id="townname" type="text" maxlength="20" autocomplete="off" aria-label="Name of the town" value="${R.townName(S)}"></label>${btn('rename', '', 'Change the name')}${pictureSettingHtml()}<h3>Something wrong?</h3><div class="acts">${REPORT}</div><h3>What this version is</h3><p class="soft">Stage 5 of 9 has begun. Every family has its own home, work, purse and vote, and goods lie in real buildings until a cart moves them. Still to come in this stage: a town that spreads, coal and more goods, culture and the press. Later: a country of several towns (6), a trading world (7), diplomacy and war (8), and 150 years (9).</p>${btn(
+      )}</div><h3>How often crises come</h3><div class="acts">${paces()}</div><h3>Name of the town</h3><label class="name"><input id="townname" type="text" maxlength="20" autocomplete="off" aria-label="Name of the town" value="${R.townName(S)}"></label>${btn('rename', '', 'Change the name')}<h3>Stop the clock</h3><div class="acts">${halts()}</div>${pictureSettingHtml()}<h3>Something wrong?</h3><div class="acts">${REPORT}</div><h3>What this version is</h3><p class="soft">Stage 5 of 9 has begun. Every family has its own home, work, purse and vote, and goods lie in real buildings until a cart moves them. Still to come in this stage: a town that spreads, coal and more goods, culture and the press. Later: a country of several towns (6), a trading world (7), diplomacy and war (8), and 150 years (9).</p>${btn(
       'new',
       '',
       ui.stop === 'new' ? 'Really start a new town?' : 'Start a new town',
@@ -1399,15 +1402,93 @@ const paces = () =>
   Object.entries(R.PACE)
     .map(([k, p]) => btn('pace', k, `<b>${p.name}</b><small>${p.note}</small>`, on(S.pace === k)))
     .join('');
-function chart() {
-  const h = S.hist;
-  if (h.length < 3) return '<p class="soft">The curve appears after a few months.</p>';
-  const X = i => 8 + (i / (h.length - 1)) * 344,
-    line = (k, lo, hi) =>
-      h
-        .map((r, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${(100 - ((r[k] - lo) / (hi - lo)) * 84).toFixed(1)}`)
-        .join('');
-  return `<svg class="line" viewBox="0 0 360 120" role="img" aria-label="Mill jobs and cloth price over time"><path d="M8 100H352" stroke="#d5dfdc"/><path d="${line(3, 0, 84)}" fill="none" stroke="#b8432f" stroke-width="3"/><path d="${line(4, 4, 16)}" fill="none" stroke="#1d6e7c" stroke-width="3" stroke-dasharray="6 4"/><text x="8" y="117" font-size="13" fill="#b8432f" font-weight="600">Mill jobs</text><text x="352" y="117" font-size="13" text-anchor="end" fill="#1d6e7c" font-weight="600">Cloth price (dashed)</text></svg>`;
+const halts = () => [['0', 'Only when I press Pause', 'Questions to you always stop it'], ['1', 'Also when something important happens', 'A few times a year, more often when things go badly']].map(([v, t, n]) => btn('halt', v, `<b>${t}</b><small>${n}</small>`, on(halting() === (v === '1')))).join('');
+// ---------- Curves ----------
+const plots = {}, // how to draw each curve on the screen again when somebody points at it
+  CURVE = { warm: '#b8432f', cool: '#1173a0' };
+let probe = { id: '', f: 0 };
+/** Curves with one scale from zero. rows: [week, ...]. lines: [{ name, colour, at, text }]. ref: [value, words] of a dashed line. */
+function plot(id, title, rows, lines, ref) {
+  if (rows.length < 3) return `<h4>${title}</h4><p class="soft">${S.hist.length > 5 ? 'This game began before the town kept these records. The' : 'The'} curve appears after a few months.</p>`;
+  const draw = () => {
+    const a = rows[0][0],
+      z = rows[rows.length - 1][0],
+      most = Math.max(4, ref?.[0] || 0, ...rows.flatMap(r => lines.map(l => l.at(r)))),
+      step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find(x => x * 4 >= most) || most / 4,
+      top = step * Math.max(1, Math.ceil(most / step)),
+      X = w => 30 + ((w - a) / (z - a)) * 286,
+      Y = v => 92 - (v / top) * 80,
+      hit = probe.id === id ? rows.reduce((p, r) => (Math.abs(X(r[0]) - probe.f * 360) < Math.abs(X(p[0]) - probe.f * 360) ? r : p)) : null,
+      end = hit || rows[rows.length - 1],
+      date = w => `Year ${R.date(w).year}, ${R.date(w).season.toLowerCase()}`,
+      last = lines.map(l => [l, Y(l.at(rows[rows.length - 1]))]);
+    if (last.length > 1 && Math.abs(last[0][1] - last[1][1]) < 13) last.sort((p, q) => p[1] - q[1]).forEach((p, i) => (p[1] = Math.min(79, p[1]) + i * 13)); // the two numbers may not cover each other
+    return `<h4>${title}</h4>${lines.length > 1 ? key(...lines.map(l => [l.colour, l.name])) : ''}<svg viewBox="0 0 360 112" role="img" aria-label="${title}. ${lines.map(l => `${l.name}: ${l.text(l.at(rows[0]))} at first, ${l.text(l.at(rows[rows.length - 1]))} now`).join('. ')}">${[0, top / 2, top]
+      .map(v => `<path d="M30 ${Y(v)}H316" stroke="#d5dfdc"/><text x="24" y="${Y(v) + 4}" text-anchor="end">${+v.toFixed(1)}</text>`)
+      .join('')}${ref ? `<path d="M30 ${Y(ref[0])}H316" stroke="#51656b" stroke-width="1.5" stroke-dasharray="6 4"/>` : ''}${lines
+      .map(l => `<path d="${rows.map((r, i) => `${i ? 'L' : 'M'}${X(r[0]).toFixed(1)} ${Y(l.at(r)).toFixed(1)}`).join('')}" fill="none" stroke="${l.colour}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`)
+      .join('')}${hit ? `<path d="M${X(hit[0]).toFixed(1)} 12V92" stroke="#51656b"/>` : ''}${lines.map(l => `<circle cx="${X(end[0]).toFixed(1)}" cy="${Y(l.at(end)).toFixed(1)}" r="4" fill="${l.colour}" stroke="#fff" stroke-width="2"/>`).join('')}${last
+      .map(([l, y]) => `<text class="end" x="323" y="${(y + 4).toFixed(1)}">${l.text(l.at(rows[rows.length - 1]))}</text>`)
+      .join('')}<text x="30" y="108">Year ${R.date(a).year}</text><text x="316" y="108" text-anchor="end">now</text></svg><p class="soft">${hit ? `<b>${date(hit[0])}:</b> ${lines.map(l => `${lines.length > 1 ? low1(l.name) + ' ' : ''}${l.text(l.at(hit))}`).join(', ')}.` : id.endsWith('-price') ? '' : 'Tap a curve to read a date.'}${ref ? ` Dashed: ${ref[1]}, ${lines[0].text(ref[0])}.` : ''}</p>`;
+  };
+  plots[id] = draw;
+  return `<figure class="plot" data-plot="${id}">${draw()}</figure>`;
+}
+const point = e => {
+  const f = e.target.closest?.('.plot'),
+    svg = f?.querySelector('svg');
+  if (!svg || !plots[f.dataset.plot]) return;
+  const r = svg.getBoundingClientRect();
+  probe = { id: f.dataset.plot, f: (e.clientX - r.left) / r.width };
+  f.innerHTML = plots[f.dataset.plot]();
+};
+const ONE = v => num(v),
+  EACH = v => (v < 20 ? v.toFixed(1) : num(v)),
+  curve = (name, colour, at, text) => [{ name, colour, at, text }];
+/** People and price of one factory over the years. The mill has been counted from the first week, the others since January 2027. */
+function curves(k) {
+  const own = k === 'mill',
+    good = own ? 'cloth' : k === 'kiln' ? 'bricks' : R.makes(k),
+    rows = own ? S.hist : S.hist.filter(r => r[8]?.[k]),
+    P = !own && R.PRODUCTS[good],
+    name = own ? (upstream() ? 'sawmill' : 'mill') : k === 'kiln' ? 'brickworks' : R.FIRMS[k].name.toLowerCase();
+  const people = plot(k + '-jobs', `People at the ${name}`, rows, curve('People', CURVE.warm, r => (own ? r[3] : r[8][k][0]), ONE));
+  if (rows.length < 3 || k === 'kiln' || (own && upstream())) return people; // the price of bricks hardly moves
+  return people + plot(k + '-price', own ? 'Price of cloth in town' : `Price of ${R.GOODS[good] || good} abroad, each`, rows, curve('Price', CURVE.cool, r => (own ? r[4] : r[8][k][1]), EACH), P && !planned() ? [P.base * R.edge(S, good), 'the usual price today'] : null);
+}
+/** Who works where, who is without work for how long, and how that changed */
+function employment() {
+  const list = S.households.list.filter(h => h.group !== 'tomas'),
+    n = {},
+    add = (k, x = 1) => (n[k] = (n[k] || 0) + x),
+    idle = list.filter(h => h.job === 'idle'),
+    relief = Math.min(S.townJobs || 0, list.filter(h => h.job === 'other').length);
+  let left = relief;
+  for (const h of list.slice().sort((a, b) => (b.work === 'port') - (a.work === 'port')))
+    if (h.job === 'idle') continue;
+    else if (h.job === 'other' && left > 0) left--;
+    else add(h.work || 'wait');
+  const name = k => (k === 'wait' ? 'Waiting for a place' : k === 'relief' ? 'Public works jobs' : k === 'service' ? (planned() ? 'Canteens and laundries' : 'Small businesses') : cap1((k === 'state' && 'clinics and schools') || (k === 'owner' && (planned() ? 'officials and directors' : 'their own firms')) || (WORK[k] || R.FIRMS[k]?.name || k).replace(/^the /, ''))),
+    rows = Object.entries(n).sort((a, b) => b[1] - a[1]);
+  if (relief) rows.push(['relief', relief]);
+  const bar = (rows, most, c) => `<div class="bars">${rows.map(([t, v]) => `<span>${t}</span><div><i style="width:${(100 * v) / Math.max(1, most)}%;--c:${c}"></i></div><b>${num(v)}</b>`).join('')}</div>`,
+    span = (a, b) => idle.filter(h => (h.weeks || 0) > a && (h.weeks || 0) <= b).length,
+    kept = S.hist.filter(r => r[5] != null),
+    lines = [{ name: 'Without work', colour: CURVE.warm, at: r => r[5], text: ONE }];
+  if (kept.some(r => r[7])) lines.push({ name: 'In public works jobs', colour: CURVE.cool, at: r => r[7], text: ONE });
+  return `<h3>Who works where</h3><p class="soft">${plural(list.length - idle.length, 'household')} at work, ${num(idle.length)} without work, ${num(S.households.list.length - list.length)} retired.</p>${bar(rows.map(([k, v]) => [name(k), v]), rows[0]?.[1], CURVE.cool)}${
+    planned()
+      ? ''
+      : `${idle.length ? `<h3>How long they have been without work</h3>${bar([['Up to 3 months', span(-1, 12)], ['3 to 6 months', span(12, 24)], ['Over half a year', span(24, 1e9)]], idle.length, CURVE.warm)}` : ''}<h3>Over the years</h3>${plot('work', 'Households without work', kept, lines)}<p class="soft">${S.policy.jobs ? `You pay for up to ${num(S.policy.jobs)} public works jobs. ${relief ? `${num(relief)} ${relief === 1 ? 'is' : 'are'} taken.` : idle.length ? 'People start there within weeks.' : 'None is taken, because nobody is without work.'}` : 'Public works jobs take people without work at once.'}</p>${open_() ? choices([{ go: 'page', v: 'budget#set-jobs', text: 'Public works jobs', small: `${num(S.policy.jobs || 0)} places now` }, { go: 'page', v: 'budget#set-dole', text: 'Jobless pay', small: `${num(S.policy.dole)}% of the last wage now` }]) : ''}`
+  }`;
+}
+/** What the town's own building crew does for jobs, from the same count as in the rules */
+function crewJobs() {
+  const c = R.crewAdds(S),
+    now = S.policy.dept;
+  return c.n > 0
+    ? `${now ? 'It gives' : 'It would give'} up to ${plural(c.n, 'more builder')} work at the moment, and fewer when others build, too.`
+    : `${now ? 'It gives' : 'It would give'} nobody extra work at the moment, because ${{ poor: 'the building trade is out of money', busy: 'every builder has a place already', full: `the building trade has all ${R.BUILDERS} places that it can have` }[c.why] || 'there is too little to build'}.`;
 }
 // ---------- Single households and buildings ----------
 const kin = () => (ui.tab === 'people' && ui.fam != null && S.households.list.find(h => h.id === ui.fam)) || null,
@@ -1650,7 +1731,7 @@ const LENS = {
             ...(planned() ? [{ go: 'page', v: 'budget#targets', text: 'Move people', small: 'Firms, people and targets' }] : []),
           ])
         : ''
-    }${S.households.list.some(h => h.job === 'idle') ? `<h3>Without work, hardest first</h3>${folk(hardest(S.households.list.filter(h => h.job === 'idle')).slice(0, 5))}` : ''}`;
+    }${employment()}${S.households.list.some(h => h.job === 'idle') ? `<h3>Without work, hardest first</h3>${folk(hardest(S.households.list.filter(h => h.job === 'idle')).slice(0, 5))}` : ''}`;
   },
   mood: () => PANEL.people(),
 };
@@ -1892,10 +1973,11 @@ function deeds(l) {
     const room = planned() ? C.room(S, 'mill') : S.mill.cap,
       hands = planned() ? C.hands(S).mill : S.mill.jobs;
     state += `<div class="bars">${line('Places filled', (100 * hands) / room)}${line('Trained people', skill)}${line('Electric power', grid)}</div>`;
-    if (!planned()) more = mood(S.mill.mood, Firm.millWeighs(S));
+    more = `<h3>Over the years</h3>${curves('mill')}${planned() ? '' : mood(S.mill.mood, Firm.millWeighs(S))}`;
     acts.push(works('looms'), works('power'), page('trade', 'Sell cloth by deal', 'Partners, for two years'), { go: 'toopen', v: 'cloth', text: 'Sell on the market', small: 'At today’s price' }, works('vocational'));
     dials = [planned() ? 'clothPrice' : 'tariff'];
   }
+  if (k === 'kiln') more = `<h3>Over the years</h3>${curves('kiln')}`;
   if (k === 'kiln') acts.push(works('bridge'), works('clean'), page('trade', 'Sell bricks by deal', 'Partners, for two years'));
   if (k === 'farm') {
     acts.push(page('trade', 'Food from abroad', 'Partners, for two years'));
@@ -1927,7 +2009,7 @@ function deeds(l) {
     const g = R.makes(f.k),
       room = R.FIRMS[f.k].jobs * f.size;
     state += `<div class="bars">${line('Places filled', (100 * (planned() ? C.hands(S)[f.k] : f.hands)) / room)}${line('Electric power', grid)}</div>`;
-    if (!planned()) more = mood(f.mood, Firm.weighs(S, f), Firm.waits(S, f));
+    more = `<h3>Over the years</h3>${curves(f.k)}${planned() ? '' : mood(f.mood, Firm.weighs(S, f), Firm.waits(S, f))}`;
     acts.push(works('power'), page('trade', `Sell ${R.GOODS[g]} by deal`, 'Partners, for two years'), { go: 'toopen', v: g, text: 'Sell on the market', small: 'At today’s price' });
     if (planned()) acts.push({ go: 'plan', v: 'industry', text: 'New machines', small: 'Or a second hall' });
     else dials = ['tarGoods', 'duty'];
@@ -2349,8 +2431,8 @@ function draw(force) {
   }</small></span><span class="more">Town hall</span>`;
   $('stats').setAttribute('aria-pressed', big);
   switches();
-  $('speed').innerHTML = `${btn('run', '', speed ? 'Pause' : 'Play', `class="run" aria-label="${speed ? 'Pause' : 'Let time run'}"`)}${[1, 2, 6, 16]
-    .map(k => btn('speed', k, k + '×', on((speed || fast) === k)))
+  $('speed').innerHTML = `${btn('run', '', speed ? 'Pause' : 'Play', `class="run" aria-label="${speed ? 'Pause' : 'Let time run'}"`)}${[0.5, 1, 2, 6, 16]
+    .map(k => btn('speed', k, (k < 1 ? '½' : k) + '×', on((speed || fast) === k)))
     .join('')}`;
   faces();
   drawLand(R.country());
@@ -2466,7 +2548,7 @@ const GO = {
     draw(true);
   },
   speed: v => {
-    const next = { 1: 2, 2: 6, 6: 16, 16: 1 };
+    const next = { 0.5: 1, 1: 2, 2: 6, 6: 16, 16: 0.5 };
     if (matchMedia('(max-width:860px)').matches) { // phones have room for one pace button, and each tap goes on to the next. Only Play starts the time.
       fast = next[v];
       if (speed) speed = fast;
@@ -2726,7 +2808,7 @@ const GO = {
       start(S);
     }
     close();
-    speed = 1;
+    speed = Math.min(fast, 1);
     draw(true);
   },
   resume: () => {
@@ -2762,6 +2844,11 @@ const GO = {
     else
       for (const b of $('card').querySelectorAll('[data-go=pace]')) b.setAttribute('aria-pressed', b.dataset.v === v);
   },
+  halt: v => {
+    setHalt(v === '1');
+    if ($('veil').hidden) draw(true);
+    else for (const b of $('card').querySelectorAll('[data-go=halt]')) b.setAttribute('aria-pressed', b.dataset.v === v);
+  },
   visit: id => tell({ t: 'visit', id }),
   plank: v => tell({ t: 'plank', id: v.split(':')[0], k: v.split(':')[1] }),
   expose: v => tell({ t: 'expose', id: v.split(':')[0], k: v.split(':')[1] }),
@@ -2774,7 +2861,7 @@ const GO = {
     if (e) return toast(e, 'bad');
     news();
     store.set(R.save(S));
-    speed = 1;
+    speed = Math.min(fast, 1);
     open({ tab: S.foe.power ? 'rival' : 'people', who: null });
   },
   answer: v => {
@@ -2783,7 +2870,7 @@ const GO = {
     if (id) R.act(S, { t: 'answer', id, v: +v });
     view.refresh(S);
     news();
-    speed = 1;
+    speed = Math.min(fast, 1);
     draw(true);
   },
   close: () => {
@@ -2912,6 +2999,8 @@ document.addEventListener('change', e => {
     draw(true);
   }
 });
+$('panel').addEventListener('pointerdown', point);
+$('panel').addEventListener('pointermove', e => e.pointerType === 'mouse' && point(e));
 $('panel').addEventListener('pointerdown', () => {
   held = true;
 });
@@ -2990,7 +3079,7 @@ function intro(old) {
           .map(([k, a, b]) => btn('side', k, `<b>${a}</b><small>${b}</small>`, on(ui.side === k)))
           .join(
             '',
-          )}</div><h3>How many towns?</h3><div class="acts">${btn('towns', '1', '<b>One town</b><small>A port on the coast. Best for your first game</small>', on(!ui.two))}${btn('towns', '2', '<b>Two towns</b><small>A second town lies up the river, with timber, but without looms or a harbour</small>', on(ui.two))}</div><div id="second" ${ui.two ? '' : 'hidden'}><h3>Who runs the second town?</h3><div class="acts">${btn('begins', '1', '<b>A mayor</b><small>With a budget from you. You can step in at any time</small>', on(ui.mayor))}${btn('begins', '0', '<b>You</b><small>You run both towns from the first week</small>', on(!ui.mayor))}</div></div><h3>How often should crises come?</h3><div class="acts">${paces()}</div><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><h3>How to play</h3><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div>${btn('begin', '', 'Start', 'class="main"')}`,
+          )}</div><h3>How many towns?</h3><div class="acts">${btn('towns', '1', '<b>One town</b><small>A port on the coast. Best for your first game</small>', on(!ui.two))}${btn('towns', '2', '<b>Two towns</b><small>A second town lies up the river, with timber, but without looms or a harbour</small>', on(ui.two))}</div><div id="second" ${ui.two ? '' : 'hidden'}><h3>Who runs the second town?</h3><div class="acts">${btn('begins', '1', '<b>A mayor</b><small>With a budget from you. You can step in at any time</small>', on(ui.mayor))}${btn('begins', '0', '<b>You</b><small>You run both towns from the first week</small>', on(!ui.mayor))}</div></div><h3>How often should crises come?</h3><div class="acts">${paces()}</div><h3>Stop the clock</h3><div class="acts">${halts()}</div><p class="hold"><b>${R.STARTS[S.start].name}.</b> ${R.STARTS[S.start].text}</p><h3>How to play</h3><div class="two">${P('themba')}<p><b>Tap a face</b> to hear what someone needs, why they lack it and what would help.</p>${P('karel')}<p><b>Order buildings.</b> You pay in four parts, and the town finds the site.</p>${P('jonah')}<p><b>Sign trade deals.</b> There is no timber here, and every partner wants something back.</p>${P('nandi')}<p><b>Watch for signs.</b> Partners, rivals, workers and the river will not wait for you. What worked last year may fail this year.</p></div>${btn('begin', '', 'Start', 'class="main"')}`,
   );
 }
 function offer() {
@@ -3200,6 +3289,21 @@ function week() {
     if (!S.deals.some(d => d.who === 'maluwa')) offer();
   } else if (S.week % 48 === 0) review();
   else if (S.ask && !S.foe.power) question();
+  halt();
+}
+/** Stops the clock when something pressing is new, if the player wants that. The same matter does not stop it again within half a year. */
+let pressing = { S: null, ids: [], at: {} };
+function halt() {
+  if (!halting()) return (pressing.S = null);
+  const now = matters(S).filter(m => m.rank >= 60),
+    fresh = pressing.S === S ? now.find(m => !pressing.ids.includes(m.id) && !(S.week - pressing.at[m.id] < 24) && !(ui.later[m.id] > S.week)) : null;
+  pressing = { S, ids: now.map(m => m.id), at: pressing.S === S ? pressing.at : {} };
+  if (!fresh || !speed) return;
+  pressing.at[fresh.id] = S.week;
+  speed = 0;
+  if (ui.tab === 'today') ui.matter = fresh.id;
+  toast(`The clock has stopped: ${fresh.title}. Press Play to go on.`, 'note');
+  draw(true);
 }
 let drawnWays = '';
 function place() {

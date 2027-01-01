@@ -376,7 +376,7 @@ void upkeep(State &s, double n) {
   pay(s, "state", "shop", b.primary * 0.2, "Primary schools");
   pay(s, "state", "rosa", b.trades, "Vocational school");
   pay(s, "state", "abroad", b.university, "University places abroad");
-  if (e.dept) pay(s, "state", "karel", 520, "Works department");
+  if (e.dept) pay(s, "state", "karel", 520, "Town building crew");
   if (f.tram && !f.broke) pay(s, "state", "build", 150 + 50 * lines(s), "Tram");
   if (f.ward != 0) pay(s, "state", "nandi", 90, "Clinics");
   centres(s, 1);
@@ -413,6 +413,16 @@ void records(State &s) {
   if (s.week % 4 == 0) {
     Json row = Json::array();
     row.items = {s.week, jsRound(approval(s)), s.eco.money.at("state"), s.mill.jobs, jsRound(s.facts.priceCloth * 10) / 10};
+    // For the curves: households without work, those out for over half a year, people in public works, and for each factory its people and the price of one piece
+    double out = 0, far = 0;
+    for (const auto &g : s.groups) out += g.out;
+    if (s.houses) for (const auto &h : s.houses->list) far += h.job == Job::Idle && h.weeks > 24;
+    Json firms = Json::object();
+    const auto note = [&](const std::string &k, double hands, double price) { Json x = Json::array(); x.items = {hands, jsRound(price * 10) / 10}; firms[k] = std::move(x); };
+    auto shifts = s.facts.shift; // counting may tidy up the shifts, so it gets a copy
+    note("kiln", s.plan() ? crew(hands(s, shifts), "kiln") : s.kilnJobs, openPrice(s, "bricks", 1));
+    for (const auto &x : s.firms) note(x.k, x.hands, worldPrice(s, findIndustry(x.k)->good));
+    row.items.insert(row.items.end(), {Json(out), Json(far), Json(s.facts.townJobs), std::move(firms)});
     s.rest["hist"].items.push_back(std::move(row));
   }
   const auto all = [&] { Json j = Json::object(); for (const auto &x : flows) j[x.first] = x.second; return j; };

@@ -111,7 +111,7 @@ export function matters(S) {
     for (const h of list) by[h.group] = (by[h.group] || 0) + 1;
     add('idle', 44 + Math.min(36, (n / people) * 300), Object.keys(by).sort((a, b) => by[b] - by[a])[0], `${num(list.length)} families in ${R.DISTRICTS[d]}: over half a year without work`,
       `${worn ? `It has worn ${worn === list.length ? 'all of them' : `${num(worn)} of them`} down. They drink more and fall ill more often.` : 'Their savings go first, and then their health.'} In the whole town ${num(idle)} are without work.`, [
-        opt('page', 'budget#set-jobs', 'Public works', `${num(S.policy.jobs || 0)} places now, ${num(S.townJobs || 0)} taken`),
+        opt('page', 'budget#set-jobs', 'Public works jobs', `${num(S.policy.jobs || 0)} places now, ${num(S.townJobs || 0)} taken`),
         opt('page', 'budget#set-dole', 'Jobless pay', `${num(S.policy.dole)}% of the last wage now`),
         project(S, 'centre', d, `Youth and family centre, ${R.DISTRICTS[d]}`),
         opt('plan', 'industry', 'Invite a new industry', 'It decides by itself'),

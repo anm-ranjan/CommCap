@@ -62,7 +62,7 @@ No build(State &s, const Json &a) {
   if (!plan || !bid || (plan->where && districtName(d).empty())) return "Unknown plan.";
   const std::string crew = bid->id;
   if (s.plan() != (crew == "state")) return "This crew does not exist here.";
-  if (crew == "own" && !s.eco.dept) return "You have no works department. Set one up in the budget.";
+  if (crew == "own" && !s.eco.dept) return "You have no town building crew. Set one up in the budget.";
   const auto at = site(s, *plan, d);
   if (!at) return block(s, *plan, d);
   if (s.projects.size() >= 4) return "Four sites are open already. The crews cannot take a fifth.";
