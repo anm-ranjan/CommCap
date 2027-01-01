@@ -197,6 +197,7 @@ export const PLANS = {
   tram: { name: 'Tram line over the bridge', cost: 15000, timber: 24, bricks: 20, machines: 3, weeks: 28, staff: 150 },
   clean: { name: 'Tall chimneys and drains', cost: 4500, timber: 4, bricks: 24, machines: 0, weeks: 10, staff: 0 },
   power: { name: 'Power station', cost: 14000, timber: 10, bricks: 40, machines: 3, weeks: 24, staff: 0 },
+  turbines: { name: 'New turbines', cost: 16000, timber: 0, bricks: 10, machines: 10, weeks: 20, staff: 0 },
   streets: { name: 'Paved streets', cost: 12000, timber: 0, bricks: 70, machines: 1, weeks: 22, staff: 0 },
   camp: { name: 'Emergency homes', cost: 4200, timber: 18, bricks: 0, machines: 0, weeks: 5, staff: 0, where: true },
   centre: { name: 'Youth and family centre', cost: 4000, timber: 8, bricks: 4, machines: 0, weeks: 10, staff: 90, where: true },
@@ -862,7 +863,7 @@ export const noDoctors = S =>
         ? `This costs ${DOCTORS.cost.toLocaleString('en')}, and the town does not have it.`
         : null;
 /** The building a project works on, by the number of its lot. The power station has only one place. */
-export const siteOf = (S, p) => (typeof p.lot === 'number' ? p.lot : p.plan === 'power' ? (S.lots.find(l => l.kind === 'station')?.id ?? null) : null);
+export const siteOf = (S, p) => (typeof p.lot === 'number' ? p.lot : ['power', 'turbines'].includes(p.plan) ? (S.lots.find(l => l.kind === 'station')?.id ?? null) : null);
 /** What a finished project changes. The builders, the previews and the test players all use this one place. */
 export function finished(T, plan, d, lot) {
   if (plan === 'bridge') Object.assign(T.bridge, { open: true, shut: 0 });
@@ -890,6 +891,7 @@ export function finished(T, plan, d, lot) {
       else l.on = Math.max(1, T.week);
     }
   }
+  else if (plan === 'turbines') T.turbines++;
   else if (plan === 'streets') {
     T.paved = true;
     T.roads = Math.max(T.roads, 90);
@@ -1685,7 +1687,8 @@ const ONCE = {
         ? 'The tram needs the bridge first.'
         : S.bridge.shut && 'The bridge has to be repaired first.',
   clean: S => S.clean && 'This is done.',
-  power: S => S.power >= 4 && 'The power station cannot grow any larger.',
+  power: S => S.power >= Grid.FULL && 'The building has its full size. New turbines give more power.',
+  turbines: S => (S.power < Grid.FULL ? 'The station has to reach its full size first.' : S.turbines >= Grid.TURBINES && 'The turbines are the best there are.'),
   streets: S => S.paved && 'The streets are paved.',
   centre: (S, d) => S.centre?.[d] > 0 && 'This district has its centre.',
   land: (S, d) => {
@@ -1829,6 +1832,7 @@ function finish(S, p) {
       clean: 'The smoke rises over the roofs now, and the drains run clear.',
       ward: 'The fever ward is ready. It can stay for a year.',
       power: S.power > 1 ? 'The power station has grown. More homes get electric light.' : 'The first electric lights are on. People stand in the street and look up.',
+      turbines: 'The new turbines are running. The power station gives more, and it burns more coal.',
       streets: 'The streets are paved. The first cars honk at the carts.',
       centre: `The youth and family centre in ${DISTRICTS[p.d]} is open, in rented rooms. It takes about half a year until people trust it.`,
       land: `New land is open at the edge of ${DISTRICTS[p.d]}.`,
