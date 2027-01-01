@@ -3373,6 +3373,7 @@ addEventListener('visibilitychange', () => {
 });
 function boot(data) {
   let kept = data?.S || store.get();
+  try { if (localStorage.getItem(HALT) == null) setHalt(!kept); } catch {} // new players begin with a clock that stops for important things. Whoever has a game keeps what they know.
   const fits = kept && kept.v === R.VERSION;
   setTimeout(async () => {
     try {
